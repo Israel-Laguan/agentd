@@ -9,7 +9,6 @@ import (
 	"time"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/truncation"
 	"agentd/internal/models"
@@ -78,7 +77,7 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 		}
 		result, runErr := w.sandbox.Execute(ctx, sandbox.Payload{TaskID: task.ID, ProjectID: task.ProjectID,
 			WorkspacePath: project.WorkspacePath, Command: check.CheckCommand,
-			EnvVars: agenttools.BuildSandboxEnv(w.sandboxEnvAllowlist, w.sandboxExtraEnv), WallTimeout: w.sandboxWallTimeout})
+			EnvVars: sandbox.BuildSandboxEnv(w.sandboxEnvAllowlist, w.sandboxExtraEnv), WallTimeout: w.sandboxWallTimeout})
 		if runErr == nil && result.Success && result.ExitCode == 0 && !result.TimedOut && result.Err() == nil {
 			passed++
 			continue

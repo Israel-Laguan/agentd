@@ -4,7 +4,6 @@ import (
 	"fmt"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/models"
 )
 
@@ -13,7 +12,7 @@ import (
 // before the approval gate, so a call outside the list is refused without asking
 // a human.
 func withAllowlistHook(taskHooks *agenthooks.HookChain, profile models.AgentProfile) *agenthooks.HookChain {
-	allowed := agenttools.ProfileAllowlist(profile.AllowedTools)
+	allowed := agenthooks.ProfileAllowlist(profile.AllowedTools)
 	if allowed == nil {
 		return taskHooks
 	}
@@ -33,7 +32,7 @@ func AllowlistHook(allowed map[string]bool) agenthooks.PreHook {
 		Name:   "allowed-tools",
 		Policy: agenthooks.FailClosed,
 		Fn: func(ctx agenthooks.HookContext) (agenthooks.HookVerdict, error) {
-			if agenttools.AllowsTool(allowed, ctx.ToolName) {
+			if agenthooks.AllowsTool(allowed, ctx.ToolName) {
 				return agenthooks.HookVerdict{}, nil
 			}
 			return agenthooks.HookVerdict{
