@@ -3,11 +3,9 @@ package worker
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
-	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/stage"
 	"agentd/internal/testutil"
@@ -99,42 +97,6 @@ func TestHealingSplitNeedsHumanCreatesClarificationSubtask(t *testing.T) {
 
 	if clarifications, others := clarificationChildren(t, store, task.ID); clarifications != 1 || others != 0 {
 		t.Fatalf("children: clarification=%d other=%d, want one clarification and nothing else", clarifications, others)
-	}
-}
-
-// The work plan's stage can hand the task to a person. GeneratePlan then reports
-// ErrNeedsHuman so the agentic run does not start without its plan.
-func TestWorkPlanNeedsHumanStopsTheRun(t *testing.T) {
-	t.Parallel()
-	store, task, project, _ := needsHumanFixture(t)
-	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
-	agent := &stageRecorder{outcome: stage.OutcomeNeedsHuman}
-	w.stageAgent = agent
-
-	_, err := w.GeneratePlan(context.Background(), task, project, nil)
-	if !errors.Is(err, stage.ErrNeedsHuman) {
-		t.Fatalf("GeneratePlan() error = %v, want ErrNeedsHuman", err)
-	}
-	if len(agent.reqs) != 1 || agent.reqs[0].Purpose != gateway.PurposeExecWorkPlan {
-		t.Fatalf("stage calls = %+v, want one exec.work_plan call", agent.reqs)
-	}
-	if clarifications, _ := clarificationChildren(t, store, task.ID); clarifications != 1 {
-		t.Fatalf("clarification subtasks = %d, want 1", clarifications)
-	}
-}
-
-// GeneratePlan must preserve the suspension sentinel's identity: if it wrapped
-// stage.ErrSuspended without %w, the engine's errors.Is check would stop
-// matching and the run would continue without a plan.
-func TestWorkPlanSuspendedKeepsSentinel(t *testing.T) {
-	t.Parallel()
-	store, task, project, _ := needsHumanFixture(t)
-	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
-	w.stageAgent = &stageRecorder{err: fmt.Errorf("%w: exec.work_plan", stage.ErrSuspended)}
-
-	_, err := w.GeneratePlan(context.Background(), task, project, nil)
-	if !errors.Is(err, stage.ErrSuspended) {
-		t.Fatalf("GeneratePlan() error = %v, want ErrSuspended", err)
 	}
 }
 

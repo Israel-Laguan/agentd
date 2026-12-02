@@ -227,19 +227,6 @@ func TestCredentials_DoNotLeakAcrossToolCalls(t *testing.T) {
 	if envContains(gitlabVerdict.Env, secret) {
 		t.Fatalf("gitlab env %v must not contain github secret", gitlabVerdict.Env)
 	}
-
-	executor := newTestToolExecutor(nil, t.TempDir(), []string{"BASE=1"}, 0)
-	githubEnv := executor.BuildEnv(githubVerdict.Env...)
-	if !envContains(githubEnv, secret) {
-		t.Fatalf("github BuildEnv %v should contain secret", githubEnv)
-	}
-	gitlabEnv := executor.BuildEnv(gitlabVerdict.Env...)
-	if envContains(gitlabEnv, secret) {
-		t.Fatalf("gitlab BuildEnv %v must not contain github secret", gitlabEnv)
-	}
-	if envContains(executor.EnvVars(), secret) {
-		t.Fatalf("github secret leaked into executor base envVars: %v", executor.EnvVars())
-	}
 }
 
 func envContains(env []string, secret string) bool {

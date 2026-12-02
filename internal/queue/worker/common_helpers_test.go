@@ -6,13 +6,18 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
+	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
+	"agentd/internal/sandbox"
+	"agentd/internal/testutil"
 )
 
 // mockEventSink records emitted events for testing.
@@ -23,17 +28,6 @@ type mockEventSink struct {
 func (m *mockEventSink) Emit(ctx context.Context, ev models.Event) error {
 	m.events = append(m.events, ev)
 	return nil
-}
-
-// sinkPayloadContains reports whether sink holds an event of type typ whose
-// payload contains want.
-func sinkPayloadContains(sink *mockEventSink, typ models.EventType, want string) bool {
-	for _, ev := range sink.events {
-		if ev.Type == typ && strings.Contains(ev.Payload, want) {
-			return true
-		}
-	}
-	return false
 }
 
 // ToolCallSequence represents a sequence of tool calls for property testing.
@@ -361,4 +355,135 @@ func TestOutputSummaryLengthBound(t *testing.T) {
 	}
 
 	runPropertyTest(t, "OutputSummaryLengthBound", iterations, property)
+}
+
+func withAuditFile(t *testing.T, w *Worker) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	w.auditLogger = newAuditLogger(config.AuditConfig{Enabled: true, Path: path})
+	return path
+}
+
+func auditTypesFor(t *testing.T, path, taskID string) []string {
+	t.Helper()
+	var types []string
+	for _, rec := range readAuditRecords(t, path) {
+		kind, _ := rec["record_type"].(string)
+		if rec["task_id"] != taskID || !strings.HasPrefix(kind, "task_") {
+			continue
+		}
+		types = append(types, kind)
+	}
+	return types
+}
+
+func readAuditRecords(t *testing.T, path string) []map[string]any {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read audit file: %v", err)
+	}
+	var records []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if line == "" {
+			continue
+		}
+		var rec map[string]any
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatalf("unmarshal audit line %q: %v", line, err)
+		}
+		records = append(records, rec)
+	}
+	return records
+}
+
+type fakeCapabilityAdapter struct {
+	tools []gateway.ToolDefinition
+}
+
+func (f fakeCapabilityAdapter) Name() string { return "fake" }
+
+func (f fakeCapabilityAdapter) ListTools(context.Context) ([]gateway.ToolDefinition, error) {
+	return f.tools, nil
+}
+
+func (f fakeCapabilityAdapter) CallTool(context.Context, string, map[string]any) (any, error) {
+	return nil, nil
+}
+
+func (f fakeCapabilityAdapter) Close() error { return nil }
+
+type sequenceGateway struct {
+	responses []gateway.AIResponse
+	callCount int
+	requests  []gateway.AIRequest
+}
+
+func (m *sequenceGateway) Generate(ctx context.Context, req gateway.AIRequest) (gateway.AIResponse, error) {
+	m.requests = append(m.requests, req)
+	if m.callCount >= len(m.responses) {
+		return gateway.AIResponse{Content: "No more responses"}, nil
+	}
+	resp := m.responses[m.callCount]
+	m.callCount++
+	return resp, nil
+}
+
+func (m *sequenceGateway) Embed(ctx context.Context, req gateway.EmbedRequest) (gateway.EmbedResponse, error) {
+	return gateway.EmbedResponse{}, nil
+}
+
+type storeEventSink struct{ store *testutil.FakeKanbanStore }
+
+func (s *storeEventSink) Emit(ctx context.Context, ev models.Event) error {
+	return s.store.AppendEvent(ctx, ev)
+}
+
+func writeInstructionFixtures(t *testing.T, dir string) string {
+	t.Helper()
+	agentsMD := `# Agent Instructions
+
+## Architecture
+Use hexagonal architecture.
+
+## Conventions
+Always write tests first.
+
+## Known Hazards
+Never commit secrets.
+
+## Agent Scope
+Backend services only.
+`
+	if err := os.WriteFile(filepath.Join(dir, "AGENTS.md"), []byte(agentsMD), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	prefsPath := filepath.Join(dir, "prefs.yaml")
+	if err := os.WriteFile(prefsPath, []byte("preferences:\n  style_guide: \"Use American English\""), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return prefsPath
+}
+
+type mockMemoryRetriever struct {
+	memories []models.Memory
+}
+
+func (m *mockMemoryRetriever) Recall(_ context.Context, _, _, _ string) []models.Memory {
+	return m.memories
+}
+
+type mockAgenticSandbox struct {
+	results        map[string]sandbox.Result
+	executionCount int
+	lastCommand    string
+}
+
+func (m *mockAgenticSandbox) Execute(_ context.Context, payload sandbox.Payload) (sandbox.Result, error) {
+	m.executionCount++
+	m.lastCommand = payload.Command
+	if result, ok := m.results[payload.Command]; ok {
+		return result, nil
+	}
+	return sandbox.Result{Success: true, ExitCode: 0, Stdout: "mock output"}, nil
 }

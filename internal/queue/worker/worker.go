@@ -223,10 +223,8 @@ func (w *Worker) setupOptionalLoaders(opts WorkerOptions) {
 	}
 }
 
-// NewWorker performs core construction only: normalize options, scrubber,
-// budget tracker, core Worker, batcher, tool manifest, optional loaders. It
-// does not wire harness state or file context; hosts that need those call
-// NewHostWorker.
+// NewWorker constructs the coordinator Worker, normalizing options and wiring
+// the core hook chain, scrubber, budget tracker, batcher, and optional loaders.
 func NewWorker(
 	store models.KanbanStore,
 	gw gateway.AIGateway,
@@ -242,6 +240,7 @@ func NewWorker(
 		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
 	}
 	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
+	w.hooks = buildCoreHooks(opts, sink, scrubber, store)
 	w.batcher = NewTaskBatcher(opts.Batching, w)
 	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
 	w.batcher.capabilities = opts.Capabilities

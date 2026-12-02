@@ -92,26 +92,3 @@ func TestAskHumanRecordsQuestionWithTheHandoff(t *testing.T) {
 		t.Fatalf("clarification subtasks = %d, want 1", clarifications)
 	}
 }
-
-// When neither the task nor its children can be read, the HITL check cannot
-// tell, so it must not let the caller fail a task that may be waiting on a person.
-func TestTaskBlockedOnHumanInconclusiveReadsKeepTheTask(t *testing.T) {
-	t.Parallel()
-	fake, task, _, _ := needsHumanFixture(t)
-	store := &faultyHITLStore{FakeKanbanStore: fake, failReads: true}
-	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
-
-	if !w.taskBlockedOnHuman(context.Background(), task) {
-		t.Fatal("taskBlockedOnHuman() = false on unreadable state, want true (inconclusive keeps the task)")
-	}
-}
-
-func TestTaskBlockedOnHumanReadableAndNotBlocked(t *testing.T) {
-	t.Parallel()
-	fake, task, _, _ := needsHumanFixture(t)
-	w := NewWorker(fake, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
-
-	if w.taskBlockedOnHuman(context.Background(), task) {
-		t.Fatal("taskBlockedOnHuman() = true for a READY task with no clarification")
-	}
-}

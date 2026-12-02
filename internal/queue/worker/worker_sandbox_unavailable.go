@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 
-	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
 )
@@ -19,13 +18,4 @@ func (w *Worker) handleFailedSandboxResult(ctx context.Context, task models.Task
 		return
 	}
 	w.handleAgentFailure(ctx, task, failurePayload(result, err))
-}
-
-// isSandboxUnavailableResult reports whether a tool result is a refusal by an
-// unavailable required jail.
-func isSandboxUnavailableResult(tr agenthooks.ToolResult) bool {
-	if tr.Error == nil {
-		return false
-	}
-	return tr.Error.Code == agenthooks.ToolErrorCodeSandboxUnavailable
 }

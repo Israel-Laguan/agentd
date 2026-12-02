@@ -141,12 +141,6 @@ func TestOverBudgetAttemptKeepsLastHandoff(t *testing.T) {
 	}
 }
 
-// A loop error also ends with ResultNone but leaves the task RUNNING; only a
-// task handed to a human skips the note.
-type nilTaskStore struct{ models.KanbanStore }
-
-func (nilTaskStore) GetTask(context.Context, string) (*models.Task, error) { return nil, nil }
-
 func TestAttemptHandoffReportsPersistenceFailure(t *testing.T) {
 	w := &Worker{store: handoffWriteFailureStore{KanbanStore: testutil.NewFakeStore()}}
 	if err := w.writeAttemptHandoff(context.Background(), models.Task{}, stage.StageResult{}, errors.New("failed")); err == nil {

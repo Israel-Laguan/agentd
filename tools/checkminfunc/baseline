@@ -4,6 +4,11 @@
 # Format: <path> <FuncName> or <path> (Type).MethodName
 #
 internal/sandbox/platform_windows.go configureProcess
+_harness/internal/queue/worker/worker_permission.go containsSudoToken
+_harness/internal/queue/worker/worker_permission.go safeCommandFence
+_harness/internal/queue/worker/worker_tiered_origin.go (*Worker).completeTieredOrigin
+_harness/internal/queue/worker/worker_tiered_origin.go (*Worker).failTieredOrigin
+_harness/internal/queue/worker/worker_tools.go (*Worker).executeDelegate
 internal/agent/acp/client.go (*client).ReadTextFile
 internal/agent/acp/client.go (*client).WriteTextFile
 internal/agent/acp/client.go (*client).CreateTerminal
@@ -136,16 +141,11 @@ internal/queue/worker/hooks_approval.go NewBlockingApprovalHandler
 internal/queue/worker/hooks_approval.go truncateApprovalArgs
 internal/queue/worker/instructions.go (*UserPreferences).IsEmpty
 internal/queue/worker/instructions.go NewSystemPromptBuilder
-internal/queue/worker/worker_permission.go containsSudoToken
-internal/queue/worker/worker_permission.go safeCommandFence
 internal/queue/worker/worker_retry.go (*Worker).commit
 internal/queue/worker/worker_support.go NewCancelRegistry
 internal/queue/worker/worker_support.go (*Worker).commitText
 internal/queue/worker/worker_support.go (*Worker).providerSupportsAgentic
 internal/queue/worker/worker_support.go (*Worker).SetSandbox
-internal/queue/worker/worker_tiered_origin.go (*Worker).completeTieredOrigin
-internal/queue/worker/worker_tiered_origin.go (*Worker).failTieredOrigin
-internal/queue/worker/worker_tools.go (*Worker).executeDelegate
 internal/sandbox/executor.go containsSudo
 internal/sandbox/interface.go (EnvironmentAdapter).CleanupZombie
 internal/sandbox/limits.go (*headTailBuffer).WriteString
@@ -172,6 +172,9 @@ test/e2e/e2e.go (*Harness).BaseURL
 test/e2e/project.go (*ProjectManager).Name
 test/e2e/project.go (*statusError).Error
 tools/checkminfunc/baseline.go violationKey
+_harness/internal/queue/worker/phase_splitter.go (*Worker).shouldPlan
+_harness/internal/queue/worker/worker_tools.go (*Worker).DispatchTool
+_harness/internal/queue/worker/worker_tools.go (*Worker).dispatchToolWithProject
 cmd/agentd/io.go writeLine
 cmd/agentd/io.go writeFormat
 internal/agent/acp/fakeagent/fakeagent.go (*agent).Initialize
@@ -205,10 +208,7 @@ internal/queue/worker/instructions.go (*SystemPromptBuilder).WithGlobal
 internal/queue/worker/instructions.go (*SystemPromptBuilder).WithProject
 internal/queue/worker/instructions.go (*SystemPromptBuilder).WithTask
 internal/queue/worker/instructions.go (*SystemPromptBuilder).WithUserPreferences
-internal/queue/worker/phase_splitter.go (*Worker).shouldPlan
 internal/queue/worker/worker_support.go (*Worker).handleIterationExceeded
-internal/queue/worker/worker_tools.go (*Worker).DispatchTool
-internal/queue/worker/worker_tools.go (*Worker).dispatchToolWithProject
 internal/sandbox/egress/proxy.go (*Proxy).Serve
 internal/sandbox/egress/proxy.go refuse
 internal/sandbox/jail_options.go (*Egress).bridges

@@ -110,17 +110,6 @@ func (w *Worker) createPromptHandoff(ctx context.Context, task models.Task, payl
 	w.Emit(ctx, task, "PROMPT_HANDOFF", truncate(payload, 1000))
 }
 
-func formatCriteria(criteria []string) string {
-	if len(criteria) == 0 {
-		return "(none)"
-	}
-	var b strings.Builder
-	for _, c := range criteria {
-		fmt.Fprintf(&b, "- %s\n", c)
-	}
-	return b.String()
-}
-
 // createReviewHandoff blocks the task with a HUMAN subtask so a human
 // can review the agent's draft output before the task is marked
 // complete. Review feedback re-enters the loop as task-level context.

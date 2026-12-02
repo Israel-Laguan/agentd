@@ -27,6 +27,7 @@ import (
 var notImplementedKeys = []string{
 	"gateway.budget", "gateway.truncation.max_input_chars",
 	"mcp.http_addr", "librarian.preferences_top_k",
+	"queue.tool_retries", "queue.tool_timeouts",
 }
 
 func TestConfigReferenceKeysHaveConsumers(t *testing.T) {

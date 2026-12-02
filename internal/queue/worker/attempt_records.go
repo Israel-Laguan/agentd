@@ -25,16 +25,6 @@ type attemptRecords struct {
 	byTask map[string]*attemptRecord
 }
 
-// begin starts the record of a new attempt. The failure the last attempt left
-// stays as the one this attempt must not repeat blind.
-func (r *attemptRecords) begin(taskID string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if rec := r.byTask[taskID]; rec != nil {
-		rec.current = nil
-	}
-}
-
 // finish closes the attempt: a success forgets the task, and any other end keeps
 // the attempt's first failure for the next one.
 func (r *attemptRecords) finish(taskID string, succeeded bool) {
@@ -74,15 +64,6 @@ func (r *attemptRecords) lastFailure(taskID string) *attemptFailure {
 	defer r.mu.Unlock()
 	if rec := r.byTask[taskID]; rec != nil {
 		return rec.last
-	}
-	return nil
-}
-
-func (r *attemptRecords) currentFailure(taskID string) *attemptFailure {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if rec := r.byTask[taskID]; rec != nil {
-		return rec.current
 	}
 	return nil
 }
