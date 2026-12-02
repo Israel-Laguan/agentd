@@ -13,7 +13,6 @@ import (
 
 	"agentd/internal/gateway"
 	"agentd/internal/models"
-	"agentd/internal/sandbox"
 )
 
 func TestValidateProjectWorkspaceRejectsOutsideRoot(t *testing.T) {
@@ -100,12 +99,41 @@ func TestEmitToolResultValidJSONWithoutSuccessIsSuccessfulOutput(t *testing.T) {
 
 func TestEmitToolResultExplicitJSONFailures(t *testing.T) {
 	tests := []struct {
-		name   string
-		result string
+		name     string
+		tr       agenthooks.ToolResult
+		wantExit int
 	}{
-		{name: "error", result: agentJSONErrorf("boom")},
-		{name: "fatal", result: `{"FatalError":"boom"}`},
-		{name: "success false", result: agentSandboxFailureJSON(sandbox.Result{ExitCode: 1})},
+		{
+			name: "error",
+			tr: agenthooks.ToolResult{
+				CallID:   "call-json-failure",
+				Status:   agenthooks.ToolStatusError,
+				Content:  agenthooks.ToolErrorPrefix + `{"error":"boom"}`,
+				ExitCode: -1,
+			},
+			wantExit: -1,
+		},
+		{
+			name: "fatal",
+			tr: agenthooks.ToolResult{
+				CallID:   "call-json-failure",
+				Status:   agenthooks.ToolStatusFatal,
+				Content:  `{"FatalError":"boom"}`,
+				ExitCode: -1,
+			},
+			wantExit: -1,
+		},
+		{
+			name: "success false",
+			tr: agenthooks.ToolResult{
+				CallID:      "call-json-failure",
+				Status:      agenthooks.ToolStatusError,
+				Content:     `{"success":false,"exit_code":1}`,
+				ExitCode:    1,
+				ExitCodeSet: true,
+			},
+			wantExit: 1,
+		},
 	}
 
 	for _, tc := range tests {
@@ -121,11 +149,7 @@ func TestEmitToolResultExplicitJSONFailures(t *testing.T) {
 				Function: gateway.ToolCallFunction{Name: "bash"},
 			}
 
-			tr := agentClassifyBuiltinToolResult(call.ID, agenthooks.ToolNameBash, tc.result, 25)
-			if tc.name == "fatal" {
-				tr = agentClassifyPrecomputedToolResult(call.ID, agenthooks.ToolNameBash, tc.result, 25)
-			}
-			w.emitToolResult(context.Background(), task, call, tr)
+			w.emitToolResult(context.Background(), task, call, tc.tr)
 
 			if len(sink.events) != 1 {
 				t.Fatalf("events = %d, want 1", len(sink.events))
@@ -135,12 +159,8 @@ func TestEmitToolResultExplicitJSONFailures(t *testing.T) {
 			if err := json.Unmarshal([]byte(sink.events[0].Payload), &event); err != nil {
 				t.Fatalf("unmarshal payload: %v", err)
 			}
-			wantExit := -1
-			if tc.name == "success false" {
-				wantExit = 1
-			}
-			if event.ExitCode != wantExit {
-				t.Fatalf("ExitCode = %d, want %d", event.ExitCode, wantExit)
+			if event.ExitCode != tc.wantExit {
+				t.Fatalf("ExitCode = %d, want %d", event.ExitCode, tc.wantExit)
 			}
 		})
 	}

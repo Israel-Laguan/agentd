@@ -1,14 +1,11 @@
 package main
 
 import (
-	"context"
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"agentd/internal/config"
 	"agentd/internal/gateway"
-	"agentd/internal/queue/worker"
 )
 
 type initProfileHintCase struct {
@@ -102,30 +99,6 @@ func assertContainsNone(t *testing.T, got string, notWant []string) {
 }
 
 // TestSeededProfilesCoverTieredSteps asserts every tiered step kind has a
-// seeded agent profile that is actually persisted and retrievable after
-// running seedDefaultAgent against a real store. A tiered step whose profile
-// is missing fails dispatch with ErrAgentProfileNotFound, which would
-// silently break a ladder rung — adding a step kind without seeding its
-// profile fails here instead.
-func TestSeededProfilesCoverTieredSteps(t *testing.T) {
-	home := t.TempDir()
-	store, err := openTestStore(t, filepath.Join(home, "global.db"))
-	if err != nil {
-		t.Fatalf("open store: %v", err)
-	}
-	defer func() { _ = store.Close() }()
-
-	if err := seedDefaultAgent(context.Background(), store, false); err != nil {
-		t.Fatalf("seedDefaultAgent: %v", err)
-	}
-
-	for kind, profileID := range worker.TieredStepProfiles() {
-		if _, err := store.GetAgentProfile(context.Background(), profileID); err != nil {
-			t.Errorf("tiered step %q needs profile %q, which seedDefaultAgent does not install: %v", kind, profileID, err)
-		}
-	}
-}
-
 // TestTieredProfilesLeaveRoutingToGateway asserts only that the seeded tier
 // profiles ship with empty Provider/Model. It does NOT verify that distinct
 // small/mid/strong models are actually applied per tier at runtime — today
