@@ -98,7 +98,6 @@ func assertContainsNone(t *testing.T, got string, notWant []string) {
 	}
 }
 
-// TestSeededProfilesCoverTieredSteps asserts every tiered step kind has a
 // TestTieredProfilesLeaveRoutingToGateway asserts only that the seeded tier
 // profiles ship with empty Provider/Model. It does NOT verify that distinct
 // small/mid/strong models are actually applied per tier at runtime — today
