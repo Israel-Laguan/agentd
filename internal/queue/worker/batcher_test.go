@@ -197,3 +197,18 @@ func TestRequiresAgenticTools_AskHumanAloneStillBatches(t *testing.T) {
 		t.Fatalf("requiresAgenticTools = true for a summarize task whose only tool is ask_human, want false")
 	}
 }
+
+// A task that keeps a tool besides ask_human needs the agentic loop, so it
+// must leave the batch path.
+func TestRequiresAgenticTools_OtherToolsLeaveBatchPath(t *testing.T) {
+	t.Parallel()
+	store := &batchTestStore{
+		project: models.Project{BaseEntity: models.BaseEntity{ID: "p1"}, WorkspacePath: "/tmp"},
+		profile: models.AgentProfile{ID: "ag1", Provider: "openai", Model: "gpt-4", AgenticMode: true},
+	}
+	w := NewWorker(store, nil, nil, nil, nil, WorkerOptions{Batching: config.BatchingConfig{Enabled: true, MaxBatchSize: 5}})
+	task := models.Task{BaseEntity: models.BaseEntity{ID: "t1"}, ProjectID: "p1", AgentID: "ag1", Title: "Fix the bug", Description: "edit main.go and run the tests"}
+	if !w.requiresAgenticTools(context.Background(), task, store.project, store.profile) {
+		t.Fatal("requiresAgenticTools = false with the full tool set, want true")
+	}
+}
