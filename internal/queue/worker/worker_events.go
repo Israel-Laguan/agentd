@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 
-	agenttools "agentd/internal/agent/tools"
+	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -96,7 +96,7 @@ func truncateToMax(input string, maxLength int) string {
 }
 
 // emitToolResult emits a TOOL_RESULT event from a structured ToolResult.
-func (w *Worker) emitToolResult(ctx context.Context, task models.Task, call gateway.ToolCall, tr agenttools.ToolResult) {
+func (w *Worker) emitToolResult(ctx context.Context, task models.Task, call gateway.ToolCall, tr agenthooks.ToolResult) {
 	if w.sink == nil {
 		return
 	}
@@ -144,18 +144,18 @@ func (w *Worker) emitToolResult(ctx context.Context, task models.Task, call gate
 }
 
 // toolResultExitCode maps a ToolResult status to a conventional exit code.
-func toolResultExitCode(tr agenttools.ToolResult) int {
-	if tr.Status == agenttools.ToolStatusSuccess {
+func toolResultExitCode(tr agenthooks.ToolResult) int {
+	if tr.Status == agenthooks.ToolStatusSuccess {
 		return 0
 	}
 	if tr.ExitCodeSet {
-		if tr.ExitCode == 0 && tr.Status != agenttools.ToolStatusSuccess {
+		if tr.ExitCode == 0 && tr.Status != agenthooks.ToolStatusSuccess {
 			return -1
 		}
 		return tr.ExitCode
 	}
 	switch tr.Status {
-	case agenttools.ToolStatusError, agenttools.ToolStatusTimeout, agenttools.ToolStatusVetoed, agenttools.ToolStatusFatal:
+	case agenthooks.ToolStatusError, agenthooks.ToolStatusTimeout, agenthooks.ToolStatusVetoed, agenthooks.ToolStatusFatal:
 		return -1
 	default:
 		return parseToolExitCode(tr.Content)

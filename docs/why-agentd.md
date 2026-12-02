@@ -17,7 +17,7 @@ Short contrast for people comparing harnesses. Full plan: [product-plan.md](prod
 ## What that means
 
 - If you want the **best coding agent in the editor**, use Claude Code / Cursor / OpenHands — agentd is not trying to win that race.
-- If you want **Kanban that drives Claude Code**, agent-kanban / HAR are closer cousins; agentd instead **owns the workers** as well as the board.
+- If you want **Kanban that drives Claude Code**, agent-kanban / HAR are closer cousins; agentd owns the board and coordinates external agents.
 - If you want a **self-hosted work runtime** (approved work order → durable tasks → sandboxed execution → human tickets on failure), that is agentd’s slot.
 
 ## Related

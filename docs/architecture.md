@@ -16,10 +16,10 @@ graph LR
     Frontdesk -->|"Approved plan"| Board
     Frontdesk -->|"Project workspace"| FS[File System]
     Daemon[Queue and Cron Daemon] -->|"Poll and reconcile"| Board
-    Daemon -->|"Spawn or cancel"| Worker[Worker Process]
+    Daemon -->|"Dispatch or cancel"| Worker[Coordinator Worker]
+    Worker -->|"ACP execution"| Agent[External Agent]
     Worker -->|"Task state and comments"| Board
-    Worker -->|"Commands and logs"| FS
-    Worker -->|"Action request"| Truncator
+    Agent -->|"Workspace work"| FS
     Board -->|"Events"| API
     API -->|"SSE pulse"| Human
     Daemon -->|"Maintenance jobs"| Librarian[Librarian and Memory]
@@ -59,10 +59,10 @@ graph LR
 - **Today:** Daemon startup and loops live in [`internal/queue/daemon.go`](../internal/queue/daemon.go) and [`internal/queue/loop.go`](../internal/queue/loop.go); worker limits are controlled by [`internal/queue/safety/semaphore.go`](../internal/queue/safety/semaphore.go); LLM outage gating lives in [`internal/queue/safety/breaker.go`](../internal/queue/safety/breaker.go). Each dispatched goroutine is wrapped with `context.WithTimeout(queue.task_deadline)` (default 10 min) for wall-clock timeout enforcement, and polling uses adaptive backoff (doubles up to `queue.poll_max_interval` when idle, resets on claim).
 - **Spec role:** The daemon is the heartbeat. It polls the board, respects configured concurrency, starts workers, cancels workers, reconciles PIDs, and runs maintenance jobs. Maintenance components (disk watchdog, memory curator) are invoked in-process; routing them through `_system` Kanban tasks is a roadmap item.
 
-### Worker Process
+### Coordinator Worker
 
 - **Today:** Task processing lives in [`internal/queue/worker/worker.go`](../internal/queue/worker/worker.go), while command execution is isolated by [`internal/sandbox/executor.go`](../internal/sandbox/executor.go). The worker attaches SQLite `house_rules` (same key as Frontdesk) into the LLM gateway context before the LLM is called.
-- **Spec role:** A worker is an isolated task runner. It reads a task from the board, runs an agentic tool loop with the LLM, executes the tools in the workspace, streams logs, and commits task outcome through SQLite.
+- **Spec role:** A coordinator worker claims a task, routes execution to an external ACP agent in the workspace jail, handles permissions and human handoffs, and records the outcome on the board. The external agent owns its execution loop.
 
 ### Context Truncator
 
@@ -184,22 +184,22 @@ sequenceDiagram
     participant Board
     participant Worker
     participant FS
-    participant Truncator
-    participant LLM
+    participant Agent as External ACP agent
 
     Daemon->>Board: Claim READY tasks
     Board-->>Daemon: QUEUED tasks
     Daemon->>Worker: Spawn bounded worker
     Worker->>Board: Mark RUNNING with PID
-    Worker->>FS: Read workspace
-    loop Until final text, no tool_calls
-        Worker->>Truncator: Prompt with tool definitions
-        Truncator->>LLM: Budgeted prompt
-        LLM-->>Worker: Assistant message with tool_calls or final text
-        Worker->>FS: Run each tool call (bash, read, write) and write logs
-    end
+    Worker->>Agent: Start jailed session with task context
+    Agent->>FS: Work in workspace
+    Agent-->>Worker: Report outcome or request human input
     Worker->>Board: Append events
-    Worker->>Board: Commit COMPLETED or FAILED
+    alt Outcome reported
+        Worker->>Board: Commit COMPLETED or FAILED
+    else Human input requested
+        Worker->>Board: Mark BLOCKED with a HUMAN child task
+        Note over Board,Worker: Task returns to READY after the human answers, and the worker resumes it
+    end
 ```
 
 The execution cycle separates durable intent from active execution. SQLite records what should happen; the daemon and worker processes handle what is happening. The Board atomically transitions READY to QUEUED inside `ClaimNextReadyTasks`; the worker then transitions QUEUED to RUNNING via `MarkTaskRunning`. The circuit breaker trips to OPEN after `breaker.failure_threshold` consecutive **gateway-classified** LLM failures (default 3): only errors wrapping `models.ErrLLMUnreachable` or `models.ErrLLMQuotaExceeded` increment the breaker (see [`internal/queue/safety/breaker.go`](../internal/queue/safety/breaker.go)), not every HTTP 4xx/5xx from a provider. Each worker goroutine runs under a `queue.task_deadline` wall-clock timeout (default 10 min).
@@ -220,7 +220,7 @@ The execution cycle separates durable intent from active execution. SQLite recor
 
 - **Risk:** A worker gets caught in a retry loop, sending millions of tokens to a paid API (Danger A: Silent Wallet Drain).
 - **Mitigation:** The router enforces per-task token budgets via `BudgetTracker`. When accumulated usage reaches `gateway.budget.tokens_per_task`, further requests return `ErrBudgetExceeded` without contacting any provider.
-- **Status today:** Mitigated. [`internal/gateway/budget.go`](../internal/gateway/budget.go) implements `InMemoryBudgetTracker`, wired into `Router.generateOnce`. Workers set `TaskID` on every `AIRequest`.
+- **Status today:** Mitigated for gateway calls only. An external ACP agent uses its own credentials outside the router, and tokens are reported after the run ends, so `gateway.budget.tokens_per_task` does not cap an ACP run. For ACP, the worker's `queue.token_budget` is checked before each agent call and charged after it, so it cannot stop a run in progress; `queue.task_deadline` and the agent's own limits do. [`internal/gateway/budget.go`](../internal/gateway/budget.go) implements `InMemoryBudgetTracker`, wired into `Router.generateOnce`. Workers set `TaskID` on every `AIRequest`.
 
 - **Risk:** A slow local model (e.g., Ollama without GPU) takes 15 minutes, locking up the CPU even after the queue reaps the task (Danger C: Local Model Timeout).
 - **Mitigation:** Each provider applies `cfg.Timeout` via `context.WithTimeout` before the HTTP round-trip. When the queue aborts the task, cancellation propagates and stops inference.
@@ -300,7 +300,7 @@ The detailed Manager's Loop and Memory Recall flows were moved to [`docs/archite
 
 ## Architectural Invariants
 
-1. **The Context Truncator middleware is mandatory.** Every outbound LLM request should pass through a single budget-enforcement node. Today this is structurally enforced by [`Router.generateOnce`](../internal/gateway/routing/router.go) calling `applyTruncation` before provider calls.
+1. **The Context Truncator middleware is mandatory.** Every outbound LLM request made through the gateway should pass through a single budget-enforcement node. An external ACP agent calls its own model outside the gateway and is not covered; the coordinator bounds it with its own run budget and timeouts. Today this is structurally enforced by [`Router.generateOnce`](../internal/gateway/routing/router.go) calling `applyTruncation` before provider calls.
 
 2. **State and process are separate.** SQLite holds intent and lifecycle state; the daemon and workers hold transient execution. Today this is enforced by optimistic locks such as `UPDATE ... WHERE updated_at = ?`, plus `os_process_id` reconciliation at daemon start.
 
@@ -308,7 +308,7 @@ The detailed Manager's Loop and Memory Recall flows were moved to [`docs/archite
 
 4. **There are no direct human-to-agent pipes.** Humans write to SQLite through API calls; agents read from SQLite and react. Today this is enforced by the comment API, the `IN_CONSIDERATION` state, and the queue comment-intake loop.
 
-5. **Per-task token budgets prevent runaway costs.** Every `Router.generateOnce` call checks `BudgetTracker.Reserve(taskID)` before contacting any provider. After a successful call, consumed tokens are recorded via `BudgetTracker.Add`. When accumulated usage exceeds `gateway.budget.tokens_per_task`, the router returns `ErrBudgetExceeded` without touching the network (Danger A: Silent Wallet Drain). Today this is enforced by [`internal/gateway/budget.go`](../internal/gateway/budget.go) wired into [`internal/gateway/routing/router.go`](../internal/gateway/routing/router.go).
+5. **Per-task token budgets prevent runaway costs.** Every gateway `Router.generateOnce` call checks `BudgetTracker.Reserve(taskID)` before contacting any provider. After a successful call, consumed tokens are recorded via `BudgetTracker.Add`. When accumulated usage exceeds `gateway.budget.tokens_per_task`, the router returns `ErrBudgetExceeded` without touching the network (Danger A: Silent Wallet Drain). Today this is enforced by [`internal/gateway/budget.go`](../internal/gateway/budget.go) wired into [`internal/gateway/routing/router.go`](../internal/gateway/routing/router.go).
 
 6. **Purpose routing picks the agent for each call.** Each `AIRequest` carries a `Purpose` (for example `create.elicit`) and, when it runs a task, the task's attributes. `config.agents` and `config.stages` (see [`config-reference.md`](config-reference.md#routing-agents-and-stages)) give a purpose a default agent and ordered rules; the router resolves them in one place, [`internal/gateway/route`](../internal/gateway/route), and logs one `routing decision` per call (at Debug when the call takes the cascade). A non-default explicit `AgentID` is a pin that wins over every rule. With no route, the call takes the gateway cascade, so an empty config routes exactly as before. The decision is made in `Router.Generate`; a routed provider is tried first and `gateway.order` still applies on failure. `Role` (`chat`, `worker`, `memory`) is retired: requests no longer carry it. The router writes the agent it resolved into `ai_calls.role` (the profile on a pin, empty on the cascade), and sends it as `agent` provider metadata when `send_task_metadata` is on.
 

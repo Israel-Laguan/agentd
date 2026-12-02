@@ -3,9 +3,9 @@ package worker
 import (
 	"context"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
+	agentmcp "agentd/internal/mcp"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
 )
@@ -177,7 +177,7 @@ func (w *Worker) requiresAgenticTools(
 	// A batch has no loop to suspend, so ask_human alone does not take a task
 	// out of the batch path.
 	for _, tool := range tools {
-		if tool.Name != agenttools.ToolNameAskHuman {
+		if tool.Name != agentmcp.ToolNameAskHuman {
 			return true
 		}
 	}

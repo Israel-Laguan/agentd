@@ -1,5 +1,5 @@
 # agentd configuration for tiered profile (J12).
-# Tests tiered execution (small model -> full model).
+# Legacy profile for the tiered journey (J12), which is skipped; kept so it still loads.
 
 home: /home/agentd-tiered
 db_path: /home/agentd-tiered/global.db
@@ -30,6 +30,4 @@ healing:
   enabled: false
   outage_handoff_enabled: false
 
-# Tiered execution configuration for J12.
-tiered:
-  enabled: true
+# The legacy tiered journey is skipped; this profile remains loadable.

@@ -54,19 +54,11 @@ gateway:
     policy: "head_tail"
     max_input_chars: 12000
   truncation:
-    strategy: "head_tail" # cuts agent and subagent context over budget: head_tail or middle_out
+    strategy: "head_tail" # legacy builtin harness only: head_tail or middle_out
     head_ratio: 0.5 # head share for head_tail, here and in truncator.policy
     max_input_chars: 12000 # not implemented: parsed and ignored; use truncator.max_input_chars
     stash_threshold: 50000
 agentic:
-  context_warning_threshold: 0.85
-  tool_failure_streak: 3
-  topic_guard:
-    enabled: true
-    sensitivity: 0.5
-  tool_rate_limits: # not implemented: no hook enforces these limits
-    bash: 50
-    default: 100
   approval_gates: # a profile's gated_tools always gate; enabled adds these tools on every profile
     enabled: false
     tools: []
@@ -75,21 +67,7 @@ agentic:
     enabled: false
     path: "audit.jsonl"
   external_tools: []
-  review: # not implemented: the review loop never runs
-    enabled: false
-  skills: # not implemented under agentic: skills are read from queue.skills
-    threshold: 0.1
-    top_k: 3
-    global_path: "skills"
-  file_context:
-    enabled: false
-    top_k: 5
-    cache_path: "file-cache"
-    embedding_model: "text-embedding-3-small"
-  planning:
-    complexity_threshold: 0
-    max_redo_passes: 3
-    plan_context_max_chars: 4000
+  disable_credential_detection: false # true turns off the credential detection hook
   tool_manifest:
     enabled: false
     min_confidence: 0.35
@@ -150,18 +128,9 @@ queue:
   task_deadline: "10m"
   queued_reconcile_after: "10m"
   poll_max_interval: "10s"
-  max_tool_iterations: 10
   token_budget: 0
   rolling_token_window: "5h"
   rolling_token_limit: 0
-  agentic_truncator_max: 30
-  agentic_character_budget: 0
-  agentic_context:
-    anchor_budget: 10000
-    working_budget: 40000
-    compressed_budget: 10000
-    rolling_threshold_turns: 15
-    keep_recent_turns: 5
   instructions:
     project_file: ".agentd/AGENTS.md"
     user_preferences_file: "prefs.yaml"
@@ -200,16 +169,6 @@ librarian:
   preferences_top_k: 3 # not implemented: parsed and ignored; saved preferences are always recalled in full
   dream_cluster_min_size: 3
   dream_similarity_threshold: 0.7
-tiered:
-  enabled: false
-  complexity_threshold: 200
-  context_pack:
-    max_paths: 40
-    max_chars: 48000
-  escalation:
-    max_mid_fix: 2
-    max_escalate: 1
-    max_re_gather: 2
 agents: # purpose routing; see docs/config-reference.md#routing-agents-and-stages
   quick: { provider: openai, model: "gpt-4o-mini" } # kind: model (L1); unused until a stage routes to it
   # coder: { kind: acp, preset: opencode, model: "opencode/deepseek-v4.1-flash-free" } # L3 external agent; model required
@@ -232,7 +191,3 @@ mcp:
   enabled: false
   transport: stdio     # "stdio" (Claude Code/Cline), "http" (Streamable HTTP at /mcp), or "both"
   http_addr: "127.0.0.1:0"  # not implemented: parsed and ignored; the HTTP transport is served on api.address
-plugins: # not implemented: nothing reads these keys; plugins are not loaded yet (B-063)
-  enabled: false
-  path: "~/.agentd/plugins"
-  shell_hook_timeout: "3s"

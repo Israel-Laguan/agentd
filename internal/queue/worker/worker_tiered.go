@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"strings"
 
-	agenttools "agentd/internal/agent/tools"
+	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/models"
 )
 
@@ -210,13 +210,13 @@ func intersectAllowedTools(step, profile []string) []string {
 	if len(profile) == 0 {
 		return append([]string(nil), step...)
 	}
-	allowed := agenttools.ProfileAllowlist(profile)
+	allowed := agenthooks.ProfileAllowlist(profile)
 	if allowed == nil {
 		return nil
 	}
 	out := make([]string, 0, len(step))
 	for _, name := range step {
-		if agenttools.AllowsTool(allowed, name) {
+		if agenthooks.AllowsTool(allowed, name) {
 			out = append(out, name)
 		}
 	}

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway/spec"
+	agentmcp "agentd/internal/mcp"
 	"agentd/internal/models"
 	"agentd/internal/stage"
 )
@@ -41,7 +41,7 @@ func handOffNeedsHuman(ctx context.Context, ask HumanAsker, task models.Task, pu
 // is still read on its own. A reply without a question gets a generic one that
 // names the purpose.
 func needsHumanQuestion(purpose spec.Purpose, output json.RawMessage) (string, []string) {
-	if args, err := agenttools.ParseAskHumanArgs(string(output)); err == nil {
+	if args, err := agentmcp.ParseAskHumanArgs(string(output)); err == nil {
 		return args.Question, args.Options
 	}
 	var partial struct {

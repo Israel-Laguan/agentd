@@ -185,7 +185,7 @@ are documented in [`docs/llm-connector-strategy.md`](llm-connector-strategy.md).
 - **Retry amplification. LiteLLM's router retries can collide with agentd's cascade.**
   agentd's cascade (`internal/gateway/routing/router_cascade.go`) performs
   1-attempt-per-candidate fallback across providers, and the in-task loop applies
-  its own iteration cap (see `queue.max_tool_iterations`). To avoid a provider error
+  its own fixed iteration cap (the `queue.max_tool_iterations` setting was removed). To avoid a provider error
   being retried both by LiteLLM *and* by agentd's cascade (double-latency/quota
   burn), set LiteLLM's per-route retry count low:
   - In `litellm_config.yaml`, place `num_retries` under `router_settings`:

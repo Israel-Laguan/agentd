@@ -168,7 +168,7 @@ stages:
 
 ### Truncation
 
-`truncator.policy`: `head_tail`, `middle_out`, `summarize`, or `reject`; it cuts what is sent to the provider. `truncation.strategy` (`head_tail` or `middle_out`) cuts the agent's own working context, and each subagent's, when it exceeds the `queue.agentic_context` budgets. A task stops with "context character budget exhausted" only when what is never cut (system prompt, task, preferences, summary, corrections) is still over the budget. `truncation.head_ratio` is the share kept from the head wherever `head_tail` applies, in either place. `truncation.stash_threshold` sets the file-stash offload. `truncation.max_input_chars` is not implemented: it is parsed and ignored, so use `truncator.max_input_chars`.
+`truncator.policy` (`head_tail`, `middle_out`, `summarize`, or `reject`) controls gateway request truncation. `truncation.strategy` (`head_tail` or `middle_out`) is still parsed but only the retained legacy harness reads it. `truncation.head_ratio` selects the retained head share, and `truncation.stash_threshold` sets the file-stash offload. `truncation.max_input_chars` is not implemented: use `truncator.max_input_chars`.
 
 ### MCP servers
 
@@ -187,25 +187,25 @@ gateway:
 
 ## Agentic
 
-Every agent profile runs the agentic loop; the API refuses `agentic_mode: false` (see [api-testing.md](api-testing.md)). Keys marked **not implemented** are parsed and ignored (B-065); `config.reference.yaml` carries the same marker and a test fails when the two drift.
+The remaining settings configure shared coordinator controls. External agents own their execution loops.
 
 | Key | Notes |
 | --- | --- |
-| `context_warning_threshold` | Fraction (0–1) of zone budget triggering preemptive summarization; `0` disables. Default `0.85`. |
-| `tool_failure_streak` | Consecutive errors on the same tool before `LoopToolFailure`; `0` = fatal-only. Separately, and not configurable, the same tool call (name and arguments) returning the same result 3 times in one task run stops the loop with `NO_PROGRESS` and moves the task to `FAILED_REQUIRES_HUMAN` without a retry (B-081). |
-| `topic_guard` | Drift detection; opens a fresh in-task session when human input is unrelated. `sensitivity` 0–1 (default `0.5`). |
-| `tool_credentials` | Map tool name → env var (injected per call, never in args). See [`reference.md`](reference.md). |
-| `approval_gates` | A call to a gated tool waits for a human: the task goes to `BLOCKED` with a HUMAN approval subtask, and the call runs once the subtask is completed (failing it rejects the call). A profile's `gated_tools` (agents API) always gate. `enabled: true` gates `tools` on every profile as well; `enabled: false` turns off only that global list. `timeout` (default `30m`) is how long the human has; then the task moves to `FAILED_REQUIRES_HUMAN`. |
-| `tool_rate_limits` | **Not implemented.** Planned: per-session PreToolUse call caps. The unused rate-limit hook was removed; a future implementation starts from the call seam (S18). |
-| `audit` | JSONL log of tool dispatches, turn snapshots, history edits; args stored as SHA-256 hash. |
-| `external_tools` | Wrap in `<external_content>`; empty = all non-builtin; list limits scope. |
-| `review` | **Not implemented.** Planned: review loop; `AgentProfile.RequireReview` is never set. |
-| `skills` | **Not implemented** under `agentic`. Skills are configured under `queue.skills` (`project_dir`, `global_dir`, `threshold`, `top_k`). |
-| `file_context` | Smart file context for `read` (convert → cache → embed → select). Requires `pdftotext` (poppler) on PATH; embeddings use first OpenAI-compatible provider. |
-| `planning` | Plan→execute mode; `complexity_threshold` `0` disables (e.g. `500` enables). |
-| `tool_manifest` | Filter tools by classified task type. Quote wildcard: `code_gen: ["*"]` (unquoted `*` is YAML alias syntax). |
-| `scheduler` | Cron/deferred dispatch, checked every `tick_interval` (default `1m`); task fields: `id`, `cron_expr`, `run_after`, `task_type`, `context_fn`, `context_args`, `output_target`, `title`, `description_template`, `project_id`. A task runs in its `project_id`, else `scheduler.project_id`; with neither, config load fails when the scheduler is enabled (B-076): `_system` is not an executable workspace. A `run_after` task without `cron_expr` runs once, and a restart does not run it again (B-088). |
-| `batching` | Batch independent tool-free tasks in one LLM call (same project + agent). |
+| `approval_gates` | Gates configured tools on a human approval. A profile's `gated_tools` always gate; `enabled` adds the global list. `timeout` defaults to `30m`. |
+| `audit` | Controls the structured JSONL audit log. |
+| `external_tools` | Configures which external tool results receive injection-resistance wrapping; an empty list wraps all non-builtin tools. |
+| `disable_credential_detection` | Disables the credential detection hook when true. |
+| `scheduler` | Cron/deferred dispatch, checked every `tick_interval` (default `1m`); task fields: `id`, `cron_expr`, `run_after`, `task_type`, `context_fn`, `context_args`, `output_target`, `title`, `description_template`, `project_id`. A task runs in its `project_id`, else `scheduler.project_id`; with neither, config load fails when the scheduler is enabled (B-076). A `run_after` task without `cron_expr` runs once, and a restart does not run it again (B-088). |
+| `batching` | Configures grouping of eligible claimed tasks; ACP execution tasks run separately. |
+| `tool_manifest` | Filters tool definitions by task type and affects batch eligibility. |
+
+### Removed execution settings
+
+Config loading rejects these former builtin-harness settings in config files, environment variables and `.env` files. Delete them; external ACP agents configure their own execution behavior.
+
+- `agentic.context_warning_threshold`, `agentic.tool_failure_streak`, `agentic.topic_guard`, `agentic.tool_rate_limits`, `agentic.review`, `agentic.skills`, `agentic.file_context`, `agentic.planning` and `agentic.tool_credentials`.
+- `queue.max_tool_iterations` and all `queue.agentic_*` settings, including `queue.agentic_truncator_max`, `queue.agentic_character_budget` and `queue.agentic_context`.
+- `tiered` and `plugins`, including their nested settings.
 
 ## Healing
 
@@ -244,7 +244,6 @@ Cron schedules live in `<home>/agentd.crontab`.
 | `golden_cycle_cap` | Failed golden-check cycles before a task goes to `FAILED_REQUIRES_HUMAN` (default `5`). |
 | `golden_stall_cap` | Consecutive failed cycles without more passing checks before `FAILED_REQUIRES_HUMAN` (default `2`). |
 | `token_budget` | Worker-level per-task token cap; `0` = unlimited. `gateway.budget` (`tokens_per_task`) is not implemented (parsed and ignored); use this key. |
-| `agentic_character_budget` | `0` inherits `gateway.truncator.max_input_chars`. |
 | `hitl.legacy_handoff_timeout` | Prompt/permission/healing/provider handoffs. Tool approval uses `agentic.approval_gates.timeout`; review and clarification use a fixed 30m. |
 | `split.max_depth` | Max parent→child split generations before a HUMAN handoff, for the healing split (`0` = no cap; default `2`). Replaces the removed legacy `max_breakdown_depth` key. |
 | `split.max_subtasks` | Max subtasks from one split (`0` = no cap; default `5`). Replaces the removed legacy `max_subtasks_per_breakdown` key. |
@@ -261,6 +260,4 @@ Load refuses the removed legacy keys under `queue`: `legacy.max_breakdown_depth`
 
 ## Plugins
 
-> **Not loaded yet (B-063).** The daemon does not mount plugins. The `plugins` block in `config.reference.yaml` (`enabled`, `path`, `shell_hook_timeout`) is not implemented: nothing reads it. The format below is the planned one.
-
-Plugins are directories inside a plugins directory, each containing a `manifest.json` declaring hooks, capabilities, and env requirements. Load order follows numeric directory prefix (`01-security/`, `02-observability/`, `10-code-quality/`) or the manifest `priority` field. A restart is required to pick up new or changed plugins.
+The former top-level `plugins` configuration is removed and fails at load. External ACP agents manage their own extensions.
