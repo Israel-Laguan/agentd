@@ -103,58 +103,18 @@ func TestEmitToolResultExplicitJSONFailures(t *testing.T) {
 		tr       agenthooks.ToolResult
 		wantExit int
 	}{
-		{
-			name: "error",
-			tr: agenthooks.ToolResult{
-				CallID:   "call-json-failure",
-				Status:   agenthooks.ToolStatusError,
-				Content:  agenthooks.ToolErrorPrefix + `{"error":"boom"}`,
-				ExitCode: -1,
-			},
-			wantExit: -1,
-		},
-		{
-			name: "fatal",
-			tr: agenthooks.ToolResult{
-				CallID:   "call-json-failure",
-				Status:   agenthooks.ToolStatusFatal,
-				Content:  `{"FatalError":"boom"}`,
-				ExitCode: -1,
-			},
-			wantExit: -1,
-		},
-		{
-			name: "success false",
-			tr: agenthooks.ToolResult{
-				CallID:      "call-json-failure",
-				Status:      agenthooks.ToolStatusError,
-				Content:     `{"success":false,"exit_code":1}`,
-				ExitCode:    1,
-				ExitCodeSet: true,
-			},
-			wantExit: 1,
-		},
+		{name: "error", tr: agenthooks.ToolResult{CallID: "c1", Status: agenthooks.ToolStatusError, Content: agenthooks.ToolErrorPrefix + `{"error":"boom"}`, ExitCode: -1}, wantExit: -1},
+		{name: "fatal", tr: agenthooks.ToolResult{CallID: "c1", Status: agenthooks.ToolStatusFatal, Content: `{"FatalError":"boom"}`, ExitCode: -1}, wantExit: -1},
+		{name: "success false", tr: agenthooks.ToolResult{CallID: "c1", Status: agenthooks.ToolStatusError, Content: `{"success":false,"exit_code":1}`, ExitCode: 1, ExitCodeSet: true}, wantExit: 1},
 	}
-
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			sink := &mockEventSink{}
 			w := &Worker{sink: sink}
-			task := models.Task{
-				BaseEntity: models.BaseEntity{ID: "task-test-123"},
-				ProjectID:  "proj-test-456",
-			}
-			call := gateway.ToolCall{
-				ID:       "call-json-failure",
-				Function: gateway.ToolCallFunction{Name: "bash"},
-			}
-
-			w.emitToolResult(context.Background(), task, call, tc.tr)
-
+			w.emitToolResult(context.Background(), models.Task{BaseEntity: models.BaseEntity{ID: "t1"}, ProjectID: "p1"}, gateway.ToolCall{ID: "c1", Function: gateway.ToolCallFunction{Name: "bash"}}, tc.tr)
 			if len(sink.events) != 1 {
 				t.Fatalf("events = %d, want 1", len(sink.events))
 			}
-
 			var event ToolResultEvent
 			if err := json.Unmarshal([]byte(sink.events[0].Payload), &event); err != nil {
 				t.Fatalf("unmarshal payload: %v", err)

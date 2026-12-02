@@ -206,15 +206,6 @@ func (w *Worker) loadContext(
 	return project, profile, err
 }
 
-func (w *Worker) commitText(ctx context.Context, task models.Task, content string) {
-	w.CommitTextWithProfile(ctx, task, content, nil)
-}
-
-func (w *Worker) handleIterationExceeded(ctx context.Context, task models.Task) {
-	payload := "task exceeded maximum tool iterations without producing a final result"
-	w.handleAgentFailure(ctx, task, payload)
-}
-
 // providerSupportsAgentic returns true if the provider supports agentic mode
 // (tool round-tripping with message accumulation).
 func (w *Worker) providerSupportsAgentic(profile models.AgentProfile) bool {
