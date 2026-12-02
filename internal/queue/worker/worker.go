@@ -223,10 +223,8 @@ func (w *Worker) setupOptionalLoaders(opts WorkerOptions) {
 	}
 }
 
-// NewWorker performs core construction only: normalize options, scrubber,
-// budget tracker, core Worker, batcher, tool manifest, optional loaders. It
-// does not wire harness state or file context; hosts that need those call
-// NewHostWorker.
+// NewWorker constructs the coordinator Worker, normalizing options and wiring
+// the core hook chain, scrubber, budget tracker, batcher, and optional loaders.
 func NewWorker(
 	store models.KanbanStore,
 	gw gateway.AIGateway,
@@ -242,11 +240,40 @@ func NewWorker(
 		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
 	}
 	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
+	w.hooks = buildCoreHooks(opts, sink, scrubber, store)
 	w.batcher = NewTaskBatcher(opts.Batching, w)
 	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
 	w.batcher.capabilities = opts.Capabilities
 	w.setupOptionalLoaders(opts)
 	return w
+}
+
+func buildCoreHooks(
+	opts WorkerOptions,
+	sink models.EventSink,
+	scrubber sandbox.Scrubber,
+	store models.KanbanStore,
+) *agenthooks.HookChain {
+	base := opts.Hooks
+	if base == nil {
+		base = agenthooks.NewHookChain()
+	}
+	hooks := base.Clone()
+	if !opts.DisableCredentialDetection {
+		hooks.RegisterPre(agenthooks.CredentialDetectionHook())
+	}
+	if len(opts.ToolCredentials) > 0 {
+		secretStore := agenthooks.NewEnvSecretStore(opts.ToolCredentials)
+		hooks.RegisterPre(agenthooks.CredentialInjectionHook(secretStore))
+		hooks.RegisterSessionStart(agenthooks.CredentialValidationSessionHook(secretStore))
+	}
+	hooks.PrependPost(agenthooks.ScrubResultHook(scrubber))
+	hooks.RegisterPost(agenthooks.InjectionResistanceHook(agenthooks.ExternalToolsSet(opts.ExternalTools)))
+	hooks.RegisterPost(agenthooks.AuditHook(sink, scrubber))
+	if rec, ok := store.(agenthooks.ToolCallRecorder); ok {
+		hooks.RegisterPost(agenthooks.ToolUseHook(rec))
+	}
+	return hooks
 }
 
 func (w *Worker) Process(ctx context.Context, task models.Task) {

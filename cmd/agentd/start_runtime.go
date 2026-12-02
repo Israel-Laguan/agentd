@@ -86,7 +86,7 @@ func buildWorker(store models.KanbanStore, deps runtimeDeps, cfg config.Config, 
 		}
 	}
 	opts.ACP = acp
-	return queue.NewHostWorker(store, deps.gateway, deps.sandbox, deps.breaker, deps.emitter, opts), nil
+	return queue.NewWorker(store, deps.gateway, deps.sandbox, deps.breaker, deps.emitter, opts), nil
 }
 
 func buildWorkerOptions(store models.KanbanStore, deps runtimeDeps, cfg config.Config, userPrefsPath string, tokenHook func(int)) queue.WorkerOptions {

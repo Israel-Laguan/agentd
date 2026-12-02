@@ -35,7 +35,6 @@ type ACPRuntime = qw.ACPRuntime
 type ACPRun = qw.ACPRun
 
 var NewWorker = qw.NewWorker
-var NewHostWorker = qw.NewHostWorker
 var NewACPRuntime = qw.NewACPRuntime
 var HasACPAgent = qw.HasACPAgent
 
