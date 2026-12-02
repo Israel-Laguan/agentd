@@ -43,7 +43,7 @@ func newInjectionTestWorker(t interface {
 		name:  "fake",
 		tools: []gateway.ToolDefinition{{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}}},
 	})
-	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{Capabilities: registry, MaxToolIterations: 5})
+	w := NewHostWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{Capabilities: registry, MaxToolIterations: 5})
 	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	return w, executor, sink, map[string]string{"capability_tool": "fake"}
 }

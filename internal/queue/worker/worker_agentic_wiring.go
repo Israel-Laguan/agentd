@@ -13,18 +13,14 @@ import (
 
 	capabilities "agentd/internal/capability"
 	"agentd/internal/gateway"
-	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
-	"agentd/internal/queue/planning"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
 
 	agentcontext "agentd/internal/agent/context"
 	wfilecontext "agentd/internal/agent/filecontext"
-	agenthooks "agentd/internal/agent/hooks"
 	agentruntime "agentd/internal/agent/runtime"
 	wsession "agentd/internal/agent/session"
-	wskills "agentd/internal/agent/skills"
 	agenttools "agentd/internal/agent/tools"
 )
 
@@ -57,6 +53,24 @@ const (
 	LoopToolFailure          = agentruntime.LoopToolFailure
 )
 
+// NewHostWorker constructs a Worker with full harness wiring. It calls the
+// core constructor, then wires harness state, sets up file context, and installs
+// the tiered needs-context interceptor.
+func NewHostWorker(
+	store models.KanbanStore,
+	gw gateway.AIGateway,
+	sb sandbox.Executor,
+	breaker *safety.CircuitBreaker,
+	sink models.EventSink,
+	opts WorkerOptions,
+) *Worker {
+	w := NewWorker(store, gw, sb, breaker, sink, opts)
+	w.wireHarness(gw, sb, sink, w.sandboxScrubber, store, opts)
+	w.setupFileContext(opts)
+	w.needsContextInterceptor = w.interceptTieredNeedsContext
+	return w
+}
+
 func (w *Worker) setupFileContext(opts WorkerOptions) {
 	if !opts.FileContext.Enabled || opts.FileContextCachePath == "" {
 		return
@@ -66,50 +80,6 @@ func (w *Worker) setupFileContext(opts WorkerOptions) {
 	} else {
 		slog.Warn("file context cache disabled", "error", err)
 	}
-}
-
-func (w *Worker) setupOptionalLoaders(opts WorkerOptions) {
-	if opts.InstructionsProjectFile != "" || opts.InstructionsUserPrefsPath != "" {
-		w.instructionLoader = &InstructionLoader{
-			ProjectFile:         opts.InstructionsProjectFile,
-			UserPreferencesPath: opts.InstructionsUserPrefsPath,
-		}
-	}
-	if opts.SkillsProjectDir != "" || opts.SkillsGlobalDir != "" {
-		w.skillLoader = &wskills.SkillLoader{
-			ProjectDir: opts.SkillsProjectDir,
-			GlobalDir:  opts.SkillsGlobalDir,
-		}
-		w.skillRouter = &wskills.SkillRouter{
-			Threshold: opts.SkillsThreshold,
-			TopK:      opts.SkillsTopK,
-		}
-	}
-}
-
-func NewWorker(
-	store models.KanbanStore,
-	gw gateway.AIGateway,
-	sb sandbox.Executor,
-	breaker *safety.CircuitBreaker,
-	sink models.EventSink,
-	opts WorkerOptions,
-) *Worker {
-	opts = normalizeOpts(opts)
-	scrubber := sandbox.NewScrubber(opts.SandboxScrubPatterns)
-	var budgetTracker spec.BudgetTracker
-	if opts.TokenBudget > 0 {
-		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
-	}
-
-	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
-	w.wireHarness(gw, sb, sink, scrubber, store, opts)
-	w.batcher = NewTaskBatcher(opts.Batching, w)
-	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
-	w.batcher.capabilities = opts.Capabilities
-	w.setupFileContext(opts)
-	w.setupOptionalLoaders(opts)
-	return w
 }
 
 // wireHarness constructs the harness state read only by host files (T-082).
@@ -129,55 +99,6 @@ func (w *Worker) wireHarness(
 	w.h().messageEditor = agentcontext.NewMessageEditor(w.h().checkpointStore, w.auditLogger, nil)
 	w.h().topicGuard = agentruntime.NewTopicGuard(gw, opts.TopicGuard)
 	w.h().toolManifest = agenttools.NewToolManifest(opts.ToolManifest)
-}
-
-// newWorkerCore constructs the core (non-harness) Worker fields.
-func newWorkerCore(
-	store models.KanbanStore, gw gateway.AIGateway, sb sandbox.Executor, breaker *safety.CircuitBreaker, sink models.EventSink,
-	scrubber sandbox.Scrubber, budgetTracker spec.BudgetTracker, opts WorkerOptions,
-) *Worker {
-	return &Worker{
-		store: store, gateway: gw, sandbox: sb, breaker: breaker, sink: sink,
-		maxTasksPerPhase: opts.MaxTasksPerPhase,
-		projectsDir:      opts.ProjectsDir,
-		providerBreakers: opts.ProviderBreakers,
-		canceller:        opts.Canceller, tuner: opts.Tuner, retriever: opts.Retriever,
-		heartbeatInterval:   opts.HeartbeatInterval,
-		sandboxWallTimeout:  opts.SandboxWallTimeout,
-		sandboxEnvAllowlist: append([]string(nil), opts.SandboxEnvAllowlist...),
-		sandboxExtraEnv:     append([]string(nil), opts.SandboxExtraEnv...),
-		sandboxScrubber:     scrubber,
-		maxRetries:          opts.MaxRetries,
-		goldenCycleCap:      opts.GoldenCycleCap, goldenStallCap: opts.GoldenStallCap,
-		maxToolIterations:       opts.MaxToolIterations,
-		truncatorMax:            opts.AgenticTruncatorMax,
-		characterBudget:         opts.AgenticCharacterBudget,
-		toolTimeouts:            opts.ToolTimeouts,
-		toolRetries:             opts.ToolRetries,
-		tokenBudget:             opts.TokenBudget,
-		budgetTracker:           budgetTracker,
-		pluginMounter:           opts.PluginMounter,
-		contextCfg:              opts.AgenticContext,
-		contextTruncation:       opts.ContextTruncation,
-		legacyHandoffTimeout:    opts.LegacyHandoffTimeout,
-		externalTools:           agenthooks.ExternalToolsSet(opts.ExternalTools),
-		auditLogger:             newAuditLogger(opts.Audit),
-		approvalGates:           opts.ApprovalGates,
-		contextWarningThreshold: opts.ContextWarningThreshold,
-		toolFailureStreak:       opts.ToolFailureStreak,
-		tokenUsageHook:          opts.TokenUsageHook,
-		tokenStore:              opts.TokenStore,
-		disableTokenRecording:   opts.DisableTokenRecording,
-		fileContextCfg:          opts.FileContext,
-		planningCfg:             opts.Planning,
-		tieredCfg:               opts.Tiered,
-		routes:                  opts.Routes,
-		acp:                     opts.ACP,
-		healingEnabled:          !opts.HealingDisabled,
-		maxHealingTasks:         opts.MaxHealingTasks,
-		splitMaxDepth:           opts.Split.MaxDepth,
-		splitMaxSubtasks:        opts.Split.MaxSubtasks,
-	}
 }
 
 // harnessStates holds each Worker's harness state, so the core Worker struct

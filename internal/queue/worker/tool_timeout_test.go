@@ -30,7 +30,7 @@ func (s *slowSandbox) Execute(ctx context.Context, _ sandbox.Payload) (sandbox.R
 func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	w := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{
 			"bash": 50 * time.Millisecond,
@@ -57,9 +57,9 @@ func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
+	executor := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
-	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, nil, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{
 			"bash":    50 * time.Millisecond,
@@ -88,9 +88,9 @@ func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
+	executor := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
-	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, nil, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{
 			"default": 50 * time.Millisecond,
@@ -112,9 +112,9 @@ func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 func TestDispatchTool_NoTimeout_FastTool(t *testing.T) {
 	t.Parallel()
 	sb := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
+	executor := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
-	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, nil, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{
 			"bash":    10 * time.Second,
@@ -142,7 +142,7 @@ func TestDispatchTool_NoTimeout_FastTool(t *testing.T) {
 func TestDispatchToolWithHooks_Timeout(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	w := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{
 			"bash": 50 * time.Millisecond,
@@ -176,7 +176,7 @@ func TestDispatchToolWithHooks_Timeout(t *testing.T) {
 func TestDispatchTool_Timeout_DistinguishableFromError(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	w := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{
 			"bash": 50 * time.Millisecond,
@@ -195,8 +195,8 @@ func TestDispatchTool_Timeout_DistinguishableFromError(t *testing.T) {
 		Success: false, ExitCode: 1,
 		Stdout: "", Stderr: "command not found",
 	}}
-	errExecutor := NewWorker(nil, nil, errSB, nil, nil, WorkerOptions{}).h().toolExecutor
-	w2 := NewWorker(nil, nil, errSB, nil, nil, WorkerOptions{})
+	errExecutor := NewHostWorker(nil, nil, errSB, nil, nil, WorkerOptions{}).h().toolExecutor
+	w2 := NewHostWorker(nil, nil, errSB, nil, nil, WorkerOptions{})
 	w2.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{"bash": 10 * time.Second},
 	}

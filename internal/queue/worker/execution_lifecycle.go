@@ -20,7 +20,7 @@ func (w *Worker) registerRunCancel(ctx context.Context, taskID string) (context.
 // commitExecution applies coordinator checks to a completed execution before
 // handing its result to review or persisting it.
 func (w *Worker) commitExecution(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile, text string) bool {
-	if w.interceptTieredNeedsContext(ctx, task, text) {
+	if w.runNeedsContextInterceptor(ctx, task, text) {
 		return true
 	}
 	if !w.checkGoldenCriteria(ctx, task) {

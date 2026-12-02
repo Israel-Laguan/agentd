@@ -179,3 +179,13 @@ func TestEmitToolResultJSONEnvelopeByteCounts(t *testing.T) {
 		t.Fatalf("StderrBytes = %d, want %d", event.StderrBytes, len("warn"))
 	}
 }
+
+func TestNilNeedsContextInterceptorReturnsFalse(t *testing.T) {
+	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	ctx := context.Background()
+	task := models.Task{BaseEntity: models.BaseEntity{ID: "test-task"}}
+	content := "some decision output"
+	if got := w.runNeedsContextInterceptor(ctx, task, content); got {
+		t.Fatal("runNeedsContextInterceptor with nil field returned true, want false")
+	}
+}

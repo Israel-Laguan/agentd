@@ -34,7 +34,7 @@ func (w *Worker) CommitTextWithProfile(ctx context.Context, task models.Task, co
 		}
 		return w.createReviewHandoff(ctx, task, content)
 	}
-	if w.interceptTieredNeedsContext(ctx, task, content) {
+	if w.runNeedsContextInterceptor(ctx, task, content) {
 		return true
 	}
 	return w.commitSucceeded(ctx, task, sandbox.Result{

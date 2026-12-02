@@ -78,7 +78,7 @@ func agenticFixtureWith(t *testing.T, gw gateway.AIGateway, sb sandbox.Executor,
 		t.Fatalf("MarkTaskRunning: %v", err)
 	}
 	sink := &mockEventSink{}
-	w := NewWorker(store, gw, sb, nil, sink, opts)
+	w := NewHostWorker(store, gw, sb, nil, sink, opts)
 	return w, sink, *running, *proj, profile
 }
 

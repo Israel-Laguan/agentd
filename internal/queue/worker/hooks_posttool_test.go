@@ -24,7 +24,7 @@ func TestNewWorker_RegistersScrubAndAuditHooks(t *testing.T) {
 		Success: true,
 	}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,
@@ -71,7 +71,7 @@ func TestAuditHook_DispatchToolEmitsConsistently(t *testing.T) {
 	sink := &mockEventSink{}
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,
@@ -170,7 +170,7 @@ func TestNewWorker_SharedHookChainNotMutated(t *testing.T) {
 	beforeLen := shared.PostHookCount()
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
-	_ = NewWorker(&mockAgenticStore{}, nil, mockSB, nil, nil, WorkerOptions{
+	_ = NewHostWorker(&mockAgenticStore{}, nil, mockSB, nil, nil, WorkerOptions{
 		MaxToolIterations: 5,
 		Hooks:             shared,
 	})
@@ -190,7 +190,7 @@ func TestErrorPathsRunThroughPostHooks(t *testing.T) {
 	sink := &mockEventSink{}
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,
@@ -234,7 +234,7 @@ func TestAuditHook_ClassifiedBashErrorExitCode(t *testing.T) {
 		Stdout: "", Stderr: "command not found",
 	}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,

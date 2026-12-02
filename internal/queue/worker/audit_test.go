@@ -16,7 +16,7 @@ import (
 func TestDispatchToolWithHooks_WritesStructuredAudit(t *testing.T) {
 	t.Parallel()
 	path := filepathJoinTemp(t, "audit-dispatch.jsonl")
-	w := NewWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
+	w := NewHostWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
 		MaxToolIterations: 5,
 		Audit: config.AuditConfig{
 			Enabled: true,

@@ -270,7 +270,7 @@ func TestInjectionResistanceHook_WrapsCapabilityErrorBeforeAudit(t *testing.T) {
 	registry.Register("fake", failingCapabilityCallAdapter{
 		tools: []gateway.ToolDefinition{{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}}},
 	})
-	w := NewWorker(&mockAgenticStore{}, nil, &mockExecSandbox{}, nil, sink, WorkerOptions{Capabilities: registry, MaxToolIterations: 5})
+	w := NewHostWorker(&mockAgenticStore{}, nil, &mockExecSandbox{}, nil, sink, WorkerOptions{Capabilities: registry, MaxToolIterations: 5})
 	executor := newTestToolExecutor(&mockExecSandbox{}, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	toolToAdapter := map[string]string{"capability_tool": "fake"}
 

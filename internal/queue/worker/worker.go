@@ -78,6 +78,7 @@ type Worker struct {
 	tokenStore              TokenUsageStore
 	disableTokenRecording   bool
 	fileContextCfg          config.FileContextConfig
+	needsContextInterceptor func(context.Context, models.Task, string) bool
 	planningCfg             config.AgenticPlanningConfig
 	tieredCfg               config.TieredConfig
 	batcher                 *TaskBatcher
@@ -152,6 +153,102 @@ func (w *Worker) RecordTaskTokenUsage(ctx context.Context, task models.Task, tok
 	w.Emit(ctx, task, string(models.EventTypeTokenUsage), string(payload))
 }
 
+func newWorkerCore(
+	store models.KanbanStore, gw gateway.AIGateway, sb sandbox.Executor, breaker *safety.CircuitBreaker, sink models.EventSink,
+	scrubber sandbox.Scrubber, budgetTracker spec.BudgetTracker, opts WorkerOptions,
+) *Worker {
+	return &Worker{
+		store: store, gateway: gw, sandbox: sb, breaker: breaker, sink: sink,
+		maxTasksPerPhase: opts.MaxTasksPerPhase,
+		projectsDir:      opts.ProjectsDir,
+		providerBreakers: opts.ProviderBreakers,
+		canceller:        opts.Canceller, tuner: opts.Tuner, retriever: opts.Retriever,
+		heartbeatInterval:   opts.HeartbeatInterval,
+		sandboxWallTimeout:  opts.SandboxWallTimeout,
+		sandboxEnvAllowlist: append([]string(nil), opts.SandboxEnvAllowlist...),
+		sandboxExtraEnv:     append([]string(nil), opts.SandboxExtraEnv...),
+		sandboxScrubber:     scrubber,
+		maxRetries:          opts.MaxRetries,
+		goldenCycleCap:      opts.GoldenCycleCap, goldenStallCap: opts.GoldenStallCap,
+		maxToolIterations:       opts.MaxToolIterations,
+		truncatorMax:            opts.AgenticTruncatorMax,
+		characterBudget:         opts.AgenticCharacterBudget,
+		toolTimeouts:            opts.ToolTimeouts,
+		toolRetries:             opts.ToolRetries,
+		tokenBudget:             opts.TokenBudget,
+		budgetTracker:           budgetTracker,
+		pluginMounter:           opts.PluginMounter,
+		contextCfg:              opts.AgenticContext,
+		contextTruncation:       opts.ContextTruncation,
+		legacyHandoffTimeout:    opts.LegacyHandoffTimeout,
+		externalTools:           agenthooks.ExternalToolsSet(opts.ExternalTools),
+		auditLogger:             newAuditLogger(opts.Audit),
+		approvalGates:           opts.ApprovalGates,
+		contextWarningThreshold: opts.ContextWarningThreshold,
+		toolFailureStreak:       opts.ToolFailureStreak,
+		tokenUsageHook:          opts.TokenUsageHook,
+		tokenStore:              opts.TokenStore,
+		disableTokenRecording:   opts.DisableTokenRecording,
+		fileContextCfg:          opts.FileContext,
+		planningCfg:             opts.Planning,
+		tieredCfg:               opts.Tiered,
+		routes:                  opts.Routes,
+		acp:                     opts.ACP,
+		healingEnabled:          !opts.HealingDisabled,
+		maxHealingTasks:         opts.MaxHealingTasks,
+		splitMaxDepth:           opts.Split.MaxDepth,
+		splitMaxSubtasks:        opts.Split.MaxSubtasks,
+	}
+}
+
+// setupOptionalLoaders initializes optional loaders (instructions project file,
+// skills project dir, skills global dir, skills threshold, skills top K) from
+// WorkerOptions. It is core-safe: no harness or host dependencies.
+func (w *Worker) setupOptionalLoaders(opts WorkerOptions) {
+	if opts.InstructionsProjectFile != "" || opts.InstructionsUserPrefsPath != "" {
+		w.instructionLoader = &InstructionLoader{
+			ProjectFile:         opts.InstructionsProjectFile,
+			UserPreferencesPath: opts.InstructionsUserPrefsPath,
+		}
+	}
+	if opts.SkillsProjectDir != "" || opts.SkillsGlobalDir != "" {
+		w.skillLoader = &wskills.SkillLoader{
+			ProjectDir: opts.SkillsProjectDir,
+			GlobalDir:  opts.SkillsGlobalDir,
+		}
+		w.skillRouter = &wskills.SkillRouter{
+			Threshold: opts.SkillsThreshold,
+			TopK:      opts.SkillsTopK,
+		}
+	}
+}
+
+// NewWorker performs core construction only: normalize options, scrubber,
+// budget tracker, core Worker, batcher, tool manifest, optional loaders. It
+// does not wire harness state or file context; hosts that need those call
+// NewHostWorker.
+func NewWorker(
+	store models.KanbanStore,
+	gw gateway.AIGateway,
+	sb sandbox.Executor,
+	breaker *safety.CircuitBreaker,
+	sink models.EventSink,
+	opts WorkerOptions,
+) *Worker {
+	opts = normalizeOpts(opts)
+	scrubber := sandbox.NewScrubber(opts.SandboxScrubPatterns)
+	var budgetTracker spec.BudgetTracker
+	if opts.TokenBudget > 0 {
+		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
+	}
+	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
+	w.batcher = NewTaskBatcher(opts.Batching, w)
+	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
+	w.batcher.capabilities = opts.Capabilities
+	w.setupOptionalLoaders(opts)
+	return w
+}
+
 func (w *Worker) Process(ctx context.Context, task models.Task) {
 	defer w.recoverPanic(ctx, task)
 	slog.DebugContext(ctx, "worker: processing task",
@@ -181,4 +278,13 @@ func (w *Worker) Process(ctx context.Context, task models.Task) {
 	stopHeartbeat := w.startHeartbeat(ctx, task.ID)
 	defer stopHeartbeat()
 	w.dispatchProcess(ctx, task, *project, *profile)
+}
+
+// runNeedsContextInterceptor invokes the tiered needs-context interceptor if
+// one is set; returns false when nil so core-only builds never divert commits.
+func (w *Worker) runNeedsContextInterceptor(ctx context.Context, task models.Task, content string) bool {
+	if w.needsContextInterceptor == nil {
+		return false
+	}
+	return w.needsContextInterceptor(ctx, task, content)
 }

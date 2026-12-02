@@ -16,7 +16,7 @@ func TestNewWorker_CredentialDetectionBlocksArgs(t *testing.T) {
 	const envKey = "TEST_WIRING_GH_TOKEN"
 	t.Setenv(envKey, "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij")
 
-	w := NewWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
+	w := NewHostWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
 		ToolCredentials: map[string]string{"github": envKey},
 	})
 
@@ -48,7 +48,7 @@ func TestNewWorker_DisableCredentialDetection_SkipsHook(t *testing.T) {
 	const envKey = "TEST_WIRING_DISABLE_DETECTION"
 	t.Setenv(envKey, "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij")
 
-	w := NewWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
+	w := NewHostWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
 		ToolCredentials:            map[string]string{"github": envKey},
 		DisableCredentialDetection: true,
 	})
@@ -78,7 +78,7 @@ func TestWorker_runSessionStart_FailsOnMissingCredential(t *testing.T) {
 	envKey := "TEST_MISSING_" + strings.ReplaceAll(t.Name(), "/", "_")
 	t.Setenv(envKey, "")
 
-	w := NewWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
+	w := NewHostWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
 		ToolCredentials: map[string]string{"github": envKey},
 	})
 	task := models.Task{BaseEntity: models.BaseEntity{ID: "task-session-start"}}
@@ -97,7 +97,7 @@ func TestWorker_RunSessionStart_SucceedsWhenCredentialsPresent(t *testing.T) {
 	const envKey = "TEST_PRESENT_SESSION_START"
 	t.Setenv(envKey, "present-value")
 
-	w := NewWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
+	w := NewHostWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
 		ToolCredentials: map[string]string{"github": envKey},
 	})
 	task := models.Task{BaseEntity: models.BaseEntity{ID: "task-session-start-ok"}}

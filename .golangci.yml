@@ -98,6 +98,8 @@ linters:
             - "!**/internal/queue/worker/targeted_redo*.go"
             - "!**/internal/queue/worker/phase_splitter*.go"
             - "!**/internal/queue/worker/worker_plugins*.go"
+            - "!**/internal/queue/worker/worker_tiered*.go"
+            - "!**/internal/queue/worker/escalation*.go"
             - "**/internal/queue/runaudit/**"
             - "**/internal/queue/hostreport/**"
             - "**/internal/queue/planning/**"

@@ -168,7 +168,7 @@ func TestProcessAgentic_ExecutesToolCalls(t *testing.T) {
 	// Create a mock sandbox that returns expected result
 	mockSandbox := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
 	// Worker now uses DispatchTool which uses the internal toolExecutor
-	w := NewWorker(nil, nil, mockSandbox, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, mockSandbox, nil, nil, WorkerOptions{})
 
 	// Test bash tool with echo command
 	bashCall := gateway.ToolCall{

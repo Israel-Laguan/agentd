@@ -131,7 +131,7 @@ func TestTieredVerify_FailRoutesToMidFix(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"results":[{"check":"go test ./...","outcome":"fail","detail":"boom"}],"overall":"fail"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{
+	w := NewHostWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{
 		MaxToolIterations: 10,
 		Tiered:            config.TieredConfig{Escalation: config.TieredEscalationConfig{MaxMidFix: 2, MaxEscalate: 1}},
 	})
@@ -178,7 +178,7 @@ func TestTieredVerify_ConflictRoutesToEscalation(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"results":[{"check":"merge","outcome":"conflict","detail":"merge conflict"}],"overall":"fail"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{
+	w := NewHostWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{
 		MaxToolIterations: 10,
 		Tiered:            config.TieredConfig{Escalation: config.TieredEscalationConfig{MaxMidFix: 2, MaxEscalate: 1}},
 	})
@@ -196,7 +196,7 @@ func TestTieredVerify_PassCompletesOrigin(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"results":[{"check":"go test ./...","outcome":"pass","detail":""}],"overall":"pass"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &storeEventSink{store: store}, WorkerOptions{MaxToolIterations: 10})
+	w := NewHostWorker(store, gw, sb, nil, &storeEventSink{store: store}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, context.Background(), w, verify)
 

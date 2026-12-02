@@ -17,7 +17,7 @@ func TestAuditHook_DelegateJSONErrorExitCode(t *testing.T) {
 	sink := &mockEventSink{}
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,
@@ -55,7 +55,7 @@ func TestAuditHook_CapabilityJSONErrorExitCode(t *testing.T) {
 	sink := &mockEventSink{}
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,
@@ -96,7 +96,7 @@ func TestAuditHook_BashExitCode127(t *testing.T) {
 		Stdout: "", Stderr: "command not found",
 	}}
 
-	w := NewWorker(
+	w := NewHostWorker(
 		&mockAgenticStore{},
 		nil,
 		mockSB,
@@ -136,7 +136,7 @@ func TestAuditHook_CommandPolicyDenyEmitsToolResult(t *testing.T) {
 
 	sink := &mockEventSink{}
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
-	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{MaxToolIterations: 5})
+	w := NewHostWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{MaxToolIterations: 5})
 
 	executor := newTestToolExecutor(mockSB, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	call := gateway.ToolCall{

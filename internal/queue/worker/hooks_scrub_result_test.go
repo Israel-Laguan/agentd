@@ -85,7 +85,7 @@ func TestScrubResultHook_ScrubsBeforeModelContext(t *testing.T) {
 	hc.RegisterPost(agenthooks.ScrubResultHook(scrubber))
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "key=sk-AAAAAAAAAAAAAAAAAAAAAA\n", Success: true}}
-	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = hc
 	executor := w.h().toolExecutor
 
