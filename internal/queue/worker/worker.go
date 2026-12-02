@@ -248,34 +248,6 @@ func NewWorker(
 	return w
 }
 
-func buildCoreHooks(
-	opts WorkerOptions,
-	sink models.EventSink,
-	scrubber sandbox.Scrubber,
-	store models.KanbanStore,
-) *agenthooks.HookChain {
-	base := opts.Hooks
-	if base == nil {
-		base = agenthooks.NewHookChain()
-	}
-	hooks := base.Clone()
-	if !opts.DisableCredentialDetection {
-		hooks.RegisterPre(agenthooks.CredentialDetectionHook())
-	}
-	if len(opts.ToolCredentials) > 0 {
-		secretStore := agenthooks.NewEnvSecretStore(opts.ToolCredentials)
-		hooks.RegisterPre(agenthooks.CredentialInjectionHook(secretStore))
-		hooks.RegisterSessionStart(agenthooks.CredentialValidationSessionHook(secretStore))
-	}
-	hooks.PrependPost(agenthooks.ScrubResultHook(scrubber))
-	hooks.RegisterPost(agenthooks.InjectionResistanceHook(agenthooks.ExternalToolsSet(opts.ExternalTools)))
-	hooks.RegisterPost(agenthooks.AuditHook(sink, scrubber))
-	if rec, ok := store.(agenthooks.ToolCallRecorder); ok {
-		hooks.RegisterPost(agenthooks.ToolUseHook(rec))
-	}
-	return hooks
-}
-
 func (w *Worker) Process(ctx context.Context, task models.Task) {
 	defer w.recoverPanic(ctx, task)
 	slog.DebugContext(ctx, "worker: processing task",
