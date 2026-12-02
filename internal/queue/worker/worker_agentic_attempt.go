@@ -95,17 +95,6 @@ func (w *Worker) stoppedAtHuman(ctx context.Context, taskID string, promptHandof
 	return false
 }
 
-// registerRunCancel makes a task run cancellable by its task ID until done is
-// called.
-func (w *Worker) registerRunCancel(ctx context.Context, taskID string) (context.Context, context.CancelFunc, func()) {
-	cancelCtx, cancel := context.WithCancel(ctx)
-	w.RegisterCancel(taskID, cancel)
-	return cancelCtx, cancel, func() {
-		cancel()
-		w.DeregisterCancel(taskID)
-	}
-}
-
 // applyAgenticResult writes the terminal result the engine settled on to the
 // board. The engine only decides the outcome (T-041: only the core writes the
 // board). It reports false only when a completed result was rejected on commit.
@@ -121,29 +110,4 @@ func (w *Worker) applyAgenticResult(ctx context.Context, project models.Project,
 		w.HandlePromptHandoff(ctx, r.Task, r.Payload)
 	}
 	return true
-}
-
-// commitExecution applies coordinator checks to a completed execution before
-// handing its result to review or persisting it.
-func (w *Worker) commitExecution(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile, text string) bool {
-	if w.interceptTieredNeedsContext(ctx, task, text) {
-		return true
-	}
-	if !w.checkGoldenCriteria(ctx, task) {
-		return false
-	}
-	ctx = context.WithValue(ctx, goldenCheckedKey{}, task.ID)
-	if err := w.VerifyPostConditions(task, project); err != nil {
-		w.failTerminal(ctx, task, err, models.TaskStateFailedRequiresHuman)
-		return false
-	}
-	if err := w.VerifyBreakdownComplete(ctx, task); err != nil {
-		if errors.Is(err, models.ErrBreakdownIncomplete) {
-			w.failTerminal(ctx, task, err, models.TaskStateFailedRequiresHuman)
-		} else {
-			w.handleAgentFailure(ctx, task, err.Error())
-		}
-		return false
-	}
-	return w.CommitTextWithProfile(ctx, task, text, &profile)
 }

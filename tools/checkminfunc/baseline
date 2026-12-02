@@ -34,8 +34,6 @@ internal/agent/skills/skills.go (*Skill).IsEmpty
 internal/agent/subagent/subagent_tools.go (*SubagentDelegate).ExecuteTool
 internal/agent/subagent/subagent_types.go (*SubagentDelegate).WithMaxDelegationDepth
 internal/agent/tools/tool_executor.go (*ToolExecutor).ReadOnlyWorkspace
-internal/agent/tools/tool_manifest.go NewTaskClassifier
-internal/agent/tools/tool_manifest.go FilterToolsByNames
 internal/agent/tools/tool_retry.go NewRetryingExecutor
 internal/api/controllers/chat.go isAICoreTimeout
 internal/api/controllers/tasks_events.go (*invalidTaskEventLimitError).Error
@@ -110,6 +108,8 @@ internal/queue/channel.go classifyDispatchNack
 internal/queue/disk_watchdog.go (*Daemon).diskHandoffPayload
 internal/queue/planning/parameter_tuner.go (*ParameterTuner).humanAction
 internal/queue/planning/phase_planning.go IsPhasePlanningTask
+internal/queue/planning/tool_manifest.go NewTaskClassifier
+internal/queue/planning/tool_manifest.go FilterToolsByNames
 internal/queue/rolling_budget.go (*RollingTokenLedger).Enabled
 internal/queue/runaudit/audit.go NewAuditLogger
 internal/queue/runaudit/audit.go (*AuditLogger).Enabled
@@ -180,7 +180,7 @@ internal/agent/subagent/subagent_types.go (*SubagentDelegate).withMaxDelegationD
 internal/agent/subagent/subagent_types.go (*SubagentDelegate).WithExternalTools
 internal/agent/subagent/subagent_types.go (*SubagentDelegate).WithReadOnlyWorkspace
 internal/api/httpx/trust.go FromTrustedOrigin
-internal/capabilities/registry.go (*Registry).GetTools
+internal/capability/registry.go (*Registry).GetTools
 internal/config/split.go setSplitDefaults
 internal/frontdesk/intake.go (*IntakeProcessor).WithPhaseCap
 internal/gateway/correction/correction.go HasAttemptBudget

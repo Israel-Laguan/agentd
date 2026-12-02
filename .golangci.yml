@@ -76,6 +76,7 @@ linters:
             - "**/internal/api/**"
             - "**/internal/bus/**"
             - "**/internal/config/**"
+            - "**/internal/capability/**"
             - "**/internal/frontdesk/**"
             - "**/internal/kanban/**"
             - "**/internal/memory/**"

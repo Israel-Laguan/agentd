@@ -11,10 +11,11 @@ import (
 	"sync"
 	"weak"
 
-	"agentd/internal/capabilities"
+	capabilities "agentd/internal/capability"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
+	"agentd/internal/queue/planning"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
 
@@ -30,21 +31,15 @@ import (
 // harnessState is the harness state the builtin agentic engine needs. It lives
 // off the core Worker struct; only host files read it.
 type harnessState struct {
-	toolExecutor    *agenttools.ToolExecutor
-	toolRetrier     *agenttools.RetryingExecutor
-	capabilities    *capabilities.Registry
-	docStore        *wfilecontext.DocStore
-	messageEditor   *agentcontext.MessageEditor
-	checkpointStore wsession.CheckpointStore
-	topicGuard      *agentruntime.TopicGuard
-	toolManifest    *agenttools.ToolManifest
-}
-
-// PluginMounter loads project- and session-scoped plugins into a task-local
-// hook chain and capabilities registry.
-type PluginMounter interface {
-	MountProject(workspacePath string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
-	MountSession(names []string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
+	loopResultRecorder func(LoopResult)
+	toolExecutor       *agenttools.ToolExecutor
+	toolRetrier        *agenttools.RetryingExecutor
+	capabilities       *capabilities.Registry
+	docStore           *wfilecontext.DocStore
+	messageEditor      *agentcontext.MessageEditor
+	checkpointStore    wsession.CheckpointStore
+	topicGuard         *agentruntime.TopicGuard
+	toolManifest       *agenttools.ToolManifest
 }
 
 // Loop types are harness; the core keeps only the callback shape. These aliases
@@ -110,6 +105,8 @@ func NewWorker(
 	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
 	w.wireHarness(gw, sb, sink, scrubber, store, opts)
 	w.batcher = NewTaskBatcher(opts.Batching, w)
+	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
+	w.batcher.capabilities = opts.Capabilities
 	w.setupFileContext(opts)
 	w.setupOptionalLoaders(opts)
 	return w

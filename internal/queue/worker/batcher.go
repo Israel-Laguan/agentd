@@ -3,6 +3,8 @@ package worker
 import (
 	"context"
 
+	agenthooks "agentd/internal/agent/hooks"
+	"agentd/internal/capability"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	agentmcp "agentd/internal/mcp"
@@ -26,8 +28,10 @@ type TaskBatch struct {
 
 // TaskBatcher groups claimed tasks into same-context batches.
 type TaskBatcher struct {
-	cfg    config.BatchingConfig
-	worker *Worker
+	cfg          config.BatchingConfig
+	worker       *Worker
+	manifest     *planning.ToolManifest
+	capabilities *capability.Registry
 }
 
 // NewTaskBatcher returns a batcher wired to the worker for eligibility checks.
@@ -171,9 +175,24 @@ func (w *Worker) requiresAgenticTools(
 	project models.Project,
 	profile models.AgentProfile,
 ) bool {
-	toolExec := w.newAgenticTaskToolExecutor(project, task)
-	tools, index := w.agenticTools(ctx, toolExec)
-	tools, _ = w.FilterAgenticTools(tools, index, task, profile)
+	tools := []gateway.ToolDefinition{
+		{Name: agenthooks.ToolNameBash}, {Name: agenthooks.ToolNameRead}, {Name: agenthooks.ToolNameWrite},
+		{Name: agenthooks.ToolNameDelegate}, {Name: agenthooks.ToolNameDelegateParallel}, {Name: agentmcp.ToolNameAskHuman},
+	}
+	var index map[string]string
+	if w.batcher != nil && w.batcher.capabilities != nil {
+		if extra, toolIndex, err := w.batcher.capabilities.GetToolsAndAdapterIndex(ctx); err == nil {
+			tools = append(tools, extra...)
+			index = toolIndex
+		}
+	}
+	allowed := agenthooks.ProfileAllowlist(profile.AllowedTools)
+	if allowed != nil {
+		tools, index = planning.FilterToolsByNames(tools, index, allowed)
+	}
+	if w.batcher != nil && w.batcher.manifest != nil {
+		tools, _ = w.batcher.manifest.Filter(tools, index, task, profile)
+	}
 	// A batch has no loop to suspend, so ask_human alone does not take a task
 	// out of the batch path.
 	for _, tool := range tools {

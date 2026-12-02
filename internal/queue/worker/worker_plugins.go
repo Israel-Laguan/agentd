@@ -3,15 +3,12 @@ package worker
 import (
 	"context"
 	"log/slog"
-	"slices"
-	"strings"
 	"time"
 
-	wfilecontext "agentd/internal/agent/filecontext"
 	agenthooks "agentd/internal/agent/hooks"
 	wsession "agentd/internal/agent/session"
 	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/capabilities"
+	capabilities "agentd/internal/capability"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
@@ -45,83 +42,6 @@ func buildWorkerHooks(
 		hooks.RegisterPost(agenthooks.ToolUseHook(rec))
 	}
 	return hooks
-}
-
-// MountAgenticHooks loads project-scoped and session-scoped plugins (when a
-// PluginMounter is configured), adds the AllowedTools veto, and registers
-// ApprovalGateHook for the profile's GatedTools plus, when
-// agentic.approval_gates is enabled, its tools (see gatedTools). It returns a task-local
-// HookChain and capabilities Registry that augment worker-level globals. It only
-// registers into the returned values; it does not mutate worker-global state.
-// Returns nil, nil when there is no mounter, allowlist or gated tools.
-func (w *Worker) MountAgenticHooks(
-	project models.Project, profile models.AgentProfile,
-) (*agenthooks.HookChain, *capabilities.Registry) {
-	var taskHooks *agenthooks.HookChain
-	var taskCaps *capabilities.Registry
-
-	// Mount project/session plugins first so their pre-hooks run before any
-	// approval gate (plugin validation/observability should see the call).
-	if w.pluginMounter != nil {
-		if taskHooks == nil {
-			taskHooks = agenthooks.NewHookChain()
-		}
-		if taskCaps == nil {
-			taskCaps = capabilities.NewRegistry()
-		}
-		if project.WorkspacePath != "" {
-			if err := w.pluginMounter.MountProject(project.WorkspacePath, taskHooks, taskCaps); err != nil {
-				slog.Warn("failed to load project-scoped plugins",
-					"workspace", project.WorkspacePath,
-					"error", err,
-				)
-			}
-		}
-		if len(profile.Plugins) > 0 {
-			if err := w.pluginMounter.MountSession(profile.Plugins, taskHooks, taskCaps); err != nil {
-				slog.Warn("failed to load session-scoped plugins",
-					"plugins", profile.Plugins,
-					"error", err,
-				)
-			}
-		}
-	}
-
-	taskHooks = withAllowlistHook(taskHooks, profile)
-
-	if gated := w.gatedTools(profile); len(gated) > 0 {
-		if taskHooks == nil {
-			taskHooks = agenthooks.NewHookChain()
-		}
-		handler := NewBlockingApprovalHandler(w.store)
-		taskHooks.RegisterPre(ApprovalGateHook(gated, handler, w.approvalGates.Timeout))
-	}
-
-	return taskHooks, taskCaps
-}
-
-// gatedTools is the profile's gated_tools plus, when agentic.approval_gates is
-// enabled, its tools.
-func (w *Worker) gatedTools(profile models.AgentProfile) []string {
-	if !w.approvalGates.Enabled {
-		return profile.GatedTools
-	}
-	return append(slices.Clone(profile.GatedTools), w.approvalGates.Tools...)
-}
-
-// RunSessionStart runs the worker's SessionStart hooks (e.g. credential
-// validation) followed by any task-scoped hooks supplied by MountAgenticHooks.
-func (w *Worker) RunSessionStart(ctx context.Context, task models.Task, project models.Project, taskHooks *agenthooks.HookChain) error {
-	hc := agenthooks.HookContext{SessionID: task.ID, ProjectID: project.ID, Timestamp: time.Now(), ExecCtx: ctx}
-	if w.hooks != nil {
-		if err := w.hooks.RunSessionStart(hc); err != nil {
-			return err
-		}
-	}
-	if taskHooks != nil {
-		return taskHooks.RunSessionStart(hc)
-	}
-	return nil
 }
 
 // AgenticToolsWithExtras builds the tool definitions and adapter index,
@@ -263,38 +183,4 @@ func (w *Worker) runDispatchPostHooks(hookCtx agenthooks.HookContext, tr agentto
 	}
 	w.finalizeDispatchAudit(hookCtx, tr)
 	return content
-}
-
-func (w *Worker) newAgenticTaskToolExecutor(project models.Project, task models.Task) *agenttools.ToolExecutor {
-	ex := agenttools.NewToolExecutor(
-		w.sandbox,
-		project.WorkspacePath,
-		agenttools.BuildSandboxEnv(w.sandboxEnvAllowlist, w.sandboxExtraEnv),
-		w.sandboxWallTimeout,
-	).ForTask(task.ID, task.ProjectID)
-	if w.fileContextCfg.Enabled && w.h().docStore != nil {
-		taskQuery := strings.TrimSpace(task.Description)
-		if ctx := strings.TrimSpace(project.OriginalInput); ctx != "" {
-			if taskQuery != "" {
-				taskQuery += "\n"
-			}
-			taskQuery += ctx
-		}
-		var embedder wfilecontext.Embedder
-		if w.gateway != nil {
-			embedder = &wfilecontext.GatewayEmbedder{
-				Gateway: w.gateway,
-				Model:   w.fileContextCfg.EmbeddingModel,
-			}
-		}
-		ex.SetFilePipeline(wfilecontext.NewFilePipeline(wfilecontext.FilePipelineConfig{
-			Workspace: project.WorkspacePath,
-			Store:     w.h().docStore,
-			Embedder:  embedder,
-			TopK:      w.fileContextCfg.TopK,
-			TaskQuery: taskQuery,
-			Pinned:    wfilecontext.ParsePinnedPaths(taskQuery),
-		}))
-	}
-	return ex
 }

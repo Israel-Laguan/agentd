@@ -1,11 +1,11 @@
 package worker
 
-// WorkerOptions and normalizeOpts (T-082 harness wiring), split for file size.
+// Worker options and shared capability interfaces.
 
 import (
 	"time"
 
-	"agentd/internal/capabilities"
+	capabilities "agentd/internal/capability"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
@@ -14,6 +14,13 @@ import (
 
 	agenthooks "agentd/internal/agent/hooks"
 )
+
+// PluginMounter loads project- and session-scoped plugins into a task-local
+// hook chain and capabilities registry.
+type PluginMounter interface {
+	MountProject(workspacePath string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
+	MountSession(names []string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
+}
 
 // WorkerOptions configures a Worker. Capabilities wiring is harness; only the
 // builtin host reads it.
