@@ -42,7 +42,7 @@ func TestRemovedHarnessKeysFromEnvironment(t *testing.T) {
 	for _, tc := range []struct{ env, key string }{
 		{"AGENTD_QUEUE_MAX_TOOL_ITERATIONS", "queue.max_tool_iterations"},
 		{"AGENTD_QUEUE_AGENTIC_CONTEXT_WORKING_BUDGET", "queue.agentic_context"},
-		{"AGENTD_QUEUE_AGENTIC_UNKNOWN", "queue.agentic_"},
+		{"AGENTD_QUEUE_AGENTIC_UNKNOWN", "AGENTD_QUEUE_AGENTIC_UNKNOWN"},
 		{"AGENTD_AGENTIC_TOOL_CREDENTIALS_GITHUB", "agentic.tool_credentials"},
 		{"AGENTD_TIERED_ENABLED", "tiered"},
 		{"AGENTD_PLUGINS_ENABLED", "plugins"},
