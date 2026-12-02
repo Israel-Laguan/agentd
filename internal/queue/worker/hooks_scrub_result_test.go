@@ -87,7 +87,7 @@ func TestScrubResultHook_ScrubsBeforeModelContext(t *testing.T) {
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "key=sk-AAAAAAAAAAAAAAAAAAAAAA\n", Success: true}}
 	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = hc
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",

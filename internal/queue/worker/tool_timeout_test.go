@@ -36,7 +36,7 @@ func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 			"bash": 50 * time.Millisecond,
 		},
 	}
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -57,7 +57,7 @@ func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).harness.toolExecutor
+	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
 	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
@@ -88,7 +88,7 @@ func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).harness.toolExecutor
+	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
 	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
@@ -112,7 +112,7 @@ func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 func TestDispatchTool_NoTimeout_FastTool(t *testing.T) {
 	t.Parallel()
 	sb := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).harness.toolExecutor
+	executor := NewWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
 	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
 	w.toolTimeouts = config.ToolTimeoutsConfig{
@@ -148,7 +148,7 @@ func TestDispatchToolWithHooks_Timeout(t *testing.T) {
 			"bash": 50 * time.Millisecond,
 		},
 	}
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_hooks",
@@ -182,7 +182,7 @@ func TestDispatchTool_Timeout_DistinguishableFromError(t *testing.T) {
 			"bash": 50 * time.Millisecond,
 		},
 	}
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	timeoutCall := gateway.ToolCall{
 		ID:       "call_1",
@@ -195,7 +195,7 @@ func TestDispatchTool_Timeout_DistinguishableFromError(t *testing.T) {
 		Success: false, ExitCode: 1,
 		Stdout: "", Stderr: "command not found",
 	}}
-	errExecutor := NewWorker(nil, nil, errSB, nil, nil, WorkerOptions{}).harness.toolExecutor
+	errExecutor := NewWorker(nil, nil, errSB, nil, nil, WorkerOptions{}).h().toolExecutor
 	w2 := NewWorker(nil, nil, errSB, nil, nil, WorkerOptions{})
 	w2.toolTimeouts = config.ToolTimeoutsConfig{
 		Defaults: map[string]time.Duration{"bash": 10 * time.Second},

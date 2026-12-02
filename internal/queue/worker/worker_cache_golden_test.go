@@ -55,14 +55,14 @@ func buildTestWorker(t *testing.T) *Worker {
 	}
 	w.skillLoader = &wskills.SkillLoader{GlobalDir: t.TempDir()}
 	w.skillRouter = &wskills.SkillRouter{Threshold: 1.0}
-	w.harness.capabilities = newTestCapabilityRegistry()
-	w.harness.capabilities.Register("alpha", &fakeCapabilityAdapter{
+	w.h().capabilities = newTestCapabilityRegistry()
+	w.h().capabilities.Register("alpha", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "alpha_one", Description: "a"}, {Name: "shared", Description: "s"}},
 	})
-	w.harness.capabilities.Register("zeta", &fakeCapabilityAdapter{
+	w.h().capabilities.Register("zeta", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "zeta_two", Description: "z"}, {Name: "shared", Description: "s"}, {Name: "alpha_one", Description: "dup"}},
 	})
-	w.harness.capabilities.Register("scoped-adapter", &fakeCapabilityAdapter{
+	w.h().capabilities.Register("scoped-adapter", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "scoped_three", Description: "sc"}},
 	})
 	return w
@@ -74,7 +74,7 @@ func executeRequest(t *testing.T, w *Worker, task models.Task, project models.Pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	tools, _ := w.AgenticToolsWithExtras(context.Background(), w.harness.toolExecutor, nil)
+	tools, _ := w.AgenticToolsWithExtras(context.Background(), w.h().toolExecutor, nil)
 	tools, _ = w.FilterAgenticTools(tools, nil, task, profile)
 	messagesBytes, err := json.Marshal(messages)
 	require.NoError(t, err)

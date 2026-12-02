@@ -33,7 +33,7 @@ func TestDispatchToolWithHooks_WritesStructuredAudit(t *testing.T) {
 	}
 	_, _ = w.DispatchToolWithHooks(
 		context.Background(), "sess-d", "proj-d", "sess-d:0", time.Now(),
-		call, nil, w.harness.toolExecutor, nil, nil, "openai",
+		call, nil, w.h().toolExecutor, nil, nil, "openai",
 	)
 
 	data, err := os.ReadFile(path)

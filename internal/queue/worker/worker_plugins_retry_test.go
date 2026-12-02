@@ -82,7 +82,6 @@ func retryTestWorker(t *testing.T, sb sandbox.Executor, allowTools ...string) *W
 		tools[name] = struct{}{}
 	}
 	w := &Worker{
-		harness: &harnessState{},
 		toolTimeouts: config.ToolTimeoutsConfig{
 			Defaults: map[string]time.Duration{"bash": 30 * time.Second},
 		},
@@ -94,8 +93,8 @@ func retryTestWorker(t *testing.T, sb sandbox.Executor, allowTools ...string) *W
 		},
 		hooks: agenthooks.NewHookChain(),
 	}
-	w.harness.toolExecutor = agenttools.NewToolExecutor(sb, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
-	w.harness.toolRetrier = agenttools.NewRetryingExecutor(agenttools.RetryConfig{
+	w.h().toolExecutor = agenttools.NewToolExecutor(sb, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
+	w.h().toolRetrier = agenttools.NewRetryingExecutor(agenttools.RetryConfig{
 		MaxAttempts: 3,
 		BaseDelay:   1 * time.Millisecond,
 		MaxDelay:    5 * time.Millisecond,
@@ -114,7 +113,7 @@ func TestDispatchToolWithHooks_RetryHidesIntermediateFailure(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.h().toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
@@ -150,7 +149,7 @@ func TestDispatchToolWithHooks_SuspendNotRetried(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, taskHooks, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.h().toolExecutor, taskHooks, nil, "",
 	)
 
 	if !suspended {
@@ -175,7 +174,7 @@ func TestDispatchToolWithHooks_RetryExhaustion(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.h().toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
@@ -202,7 +201,7 @@ func TestDispatchToolWithHooks_RetryAuditsOnce(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.h().toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
@@ -239,7 +238,7 @@ func TestDispatchToolWithHooks_TimeoutRetry(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.h().toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
@@ -267,7 +266,7 @@ func TestDispatchToolWithHooks_NonAllowlistedNoRetry(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.h().toolExecutor, nil, nil, "",
 	)
 
 	if suspended {

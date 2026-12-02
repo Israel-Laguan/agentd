@@ -27,7 +27,8 @@ func TestExecuteAgenticTool_CapabilityRegistry(t *testing.T) {
 			{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}},
 		},
 	})
-	w := &Worker{harness: &harnessState{capabilities: registry}}
+	w := &Worker{}
+	w.h().capabilities = registry
 	ex := agenttools.NewToolExecutor(nil, t.TempDir(), nil, 0)
 	toolToAdapter := map[string]string{"capability_tool": "fake"}
 	tr := w.executeAgenticTool(context.Background(), "", ex, gateway.ToolCall{
@@ -56,7 +57,8 @@ func TestDispatchTool_ScopedCapabilityWithoutAdapterIndex(t *testing.T) {
 		},
 	})
 
-	w := &Worker{harness: &harnessState{capabilities: capabilities.NewRegistry()}} // Empty global registry
+	w := &Worker{}
+	w.h().capabilities = capabilities.NewRegistry() // Empty global registry
 	ex := agenttools.NewToolExecutor(nil, t.TempDir(), nil, 0)
 
 	// Build a tool call for the scoped tool
@@ -96,7 +98,8 @@ func TestAgenticToolsIncludesExecutorAndCapabilityTools(t *testing.T) {
 		},
 	})
 
-	w := &Worker{harness: &harnessState{capabilities: registry}}
+	w := &Worker{}
+	w.h().capabilities = registry
 	executor := agenttools.NewToolExecutor(nil, "", nil, 0)
 
 	tools, _ := w.agenticTools(context.Background(), executor)
@@ -177,7 +180,7 @@ func TestProcessAgentic_ExecutesToolCalls(t *testing.T) {
 	}
 
 	// Use DispatchTool as the single entry point for tool execution
-	tr := w.DispatchTool(context.Background(), "", bashCall, nil, w.harness.toolExecutor)
+	tr := w.DispatchTool(context.Background(), "", bashCall, nil, w.h().toolExecutor)
 
 	// The result should contain the output
 	if !strings.Contains(tr.Content, "hello") {

@@ -27,7 +27,7 @@ func TestDispatchTool_PreHookVeto(t *testing.T) {
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "should not run", Success: true}}
 	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = hc
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -57,7 +57,7 @@ func TestDispatchTool_PostHookMutation(t *testing.T) {
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
 	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = hc
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -75,7 +75,7 @@ func TestDispatchTool_NilHooksNoChange(t *testing.T) {
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
 	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = nil
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -103,7 +103,7 @@ func TestDispatchTool_SessionIDPropagated(t *testing.T) {
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
 	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = hc
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -122,7 +122,7 @@ func TestDispatchTool_EmptyHooksNoChange(t *testing.T) {
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
 	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
 	w.hooks = hc
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -227,7 +227,7 @@ func TestDispatchTool_VetoedRunsAuditHook(t *testing.T) {
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "never run", Success: true}}
 	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{Hooks: hc})
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_veto",
@@ -272,7 +272,7 @@ func TestDispatchToolWithHooks_VetoedRunsAuditHook(t *testing.T) {
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "never run", Success: true}}
 	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{})
-	executor := w.harness.toolExecutor
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_task_veto",

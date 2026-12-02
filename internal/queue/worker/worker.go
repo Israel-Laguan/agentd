@@ -82,7 +82,6 @@ type Worker struct {
 	fileContextCfg          config.FileContextConfig
 	planningCfg             config.AgenticPlanningConfig
 	tieredCfg               config.TieredConfig
-	harness                 *harnessState
 	batcher                 *TaskBatcher
 	healingEnabled          bool
 	maxHealingTasks         int

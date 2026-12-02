@@ -7,6 +7,9 @@ package worker
 
 import (
 	"log/slog"
+	"runtime"
+	"sync"
+	"weak"
 
 	"agentd/internal/capabilities"
 	"agentd/internal/gateway"
@@ -171,7 +174,6 @@ func newWorkerCore(
 		fileContextCfg:          opts.FileContext,
 		planningCfg:             opts.Planning,
 		tieredCfg:               opts.Tiered,
-		harness:                 &harnessState{},
 		routes:                  opts.Routes,
 		acp:                     opts.ACP,
 		healingEnabled:          !opts.HealingDisabled,
@@ -181,11 +183,20 @@ func newWorkerCore(
 	}
 }
 
-// h returns the harness state, initializing it for workers built without the
-// constructor.
+// harnessStates holds each Worker's harness state, so the core Worker struct
+// holds none (T-082). Keys are weak and a cleanup drops the entry once the
+// Worker is collected.
+var harnessStates sync.Map // weak.Pointer[Worker] -> *harnessState
+
+// h returns w's harness state, creating it on first use.
 func (w *Worker) h() *harnessState {
-	if w.harness == nil {
-		w.harness = &harnessState{}
+	key := weak.Make(w)
+	if s, ok := harnessStates.Load(key); ok {
+		return s.(*harnessState)
 	}
-	return w.harness
+	s, loaded := harnessStates.LoadOrStore(key, &harnessState{})
+	if !loaded {
+		runtime.AddCleanup(w, func(k weak.Pointer[Worker]) { harnessStates.Delete(k) }, key)
+	}
+	return s.(*harnessState)
 }
