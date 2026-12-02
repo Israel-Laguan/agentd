@@ -194,7 +194,12 @@ sequenceDiagram
     Agent->>FS: Work in workspace
     Agent-->>Worker: Report outcome or request human input
     Worker->>Board: Append events
-    Worker->>Board: Commit COMPLETED or FAILED
+    alt Outcome reported
+        Worker->>Board: Commit COMPLETED or FAILED
+    else Human input requested
+        Worker->>Board: Mark BLOCKED with a HUMAN child task
+        Note over Board,Worker: Task returns to READY after the human answers, and the worker resumes it
+    end
 ```
 
 The execution cycle separates durable intent from active execution. SQLite records what should happen; the daemon and worker processes handle what is happening. The Board atomically transitions READY to QUEUED inside `ClaimNextReadyTasks`; the worker then transitions QUEUED to RUNNING via `MarkTaskRunning`. The circuit breaker trips to OPEN after `breaker.failure_threshold` consecutive **gateway-classified** LLM failures (default 3): only errors wrapping `models.ErrLLMUnreachable` or `models.ErrLLMQuotaExceeded` increment the breaker (see [`internal/queue/safety/breaker.go`](../internal/queue/safety/breaker.go)), not every HTTP 4xx/5xx from a provider. Each worker goroutine runs under a `queue.task_deadline` wall-clock timeout (default 10 min).
@@ -215,7 +220,7 @@ The execution cycle separates durable intent from active execution. SQLite recor
 
 - **Risk:** A worker gets caught in a retry loop, sending millions of tokens to a paid API (Danger A: Silent Wallet Drain).
 - **Mitigation:** The router enforces per-task token budgets via `BudgetTracker`. When accumulated usage reaches `gateway.budget.tokens_per_task`, further requests return `ErrBudgetExceeded` without contacting any provider.
-- **Status today:** Mitigated. [`internal/gateway/budget.go`](../internal/gateway/budget.go) implements `InMemoryBudgetTracker`, wired into `Router.generateOnce`. Workers set `TaskID` on every `AIRequest`.
+- **Status today:** Mitigated for gateway calls only. An external ACP agent uses its own credentials outside the router, and tokens are reported after the run ends, so `tokens_per_task` does not cap an ACP run; `queue.task_deadline` and the agent's own limits do. Bounding agent spend is not implemented. [`internal/gateway/budget.go`](../internal/gateway/budget.go) implements `InMemoryBudgetTracker`, wired into `Router.generateOnce`. Workers set `TaskID` on every `AIRequest`.
 
 - **Risk:** A slow local model (e.g., Ollama without GPU) takes 15 minutes, locking up the CPU even after the queue reaps the task (Danger C: Local Model Timeout).
 - **Mitigation:** Each provider applies `cfg.Timeout` via `context.WithTimeout` before the HTTP round-trip. When the queue aborts the task, cancellation propagates and stops inference.
