@@ -89,6 +89,8 @@ linters:
             - "**/internal/markdown/**"
             - "**/internal/toolenv/**"
             - "**/internal/queue/*.go"
+            - "**/internal/queue/worker/acp*.go"
+            - "**/internal/queue/worker/execution*.go"
             - "**/internal/queue/runaudit/**"
             - "**/internal/queue/hostreport/**"
             - "**/internal/queue/planning/**"
