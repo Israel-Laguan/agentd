@@ -8,7 +8,6 @@ import (
 	"time"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
@@ -26,12 +25,9 @@ func TestDispatchTool_PreHookVeto(t *testing.T) {
 	})
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "should not run", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		hooks:        hc,
-	}
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w.hooks = hc
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -39,7 +35,7 @@ func TestDispatchTool_PreHookVeto(t *testing.T) {
 	}
 
 	tr := w.DispatchTool(context.Background(), "test-session", call, nil, executor)
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("expected vetoed status, got %s", tr.Status)
 	}
 	if strings.Contains(tr.Content, "should not run") {
@@ -59,12 +55,9 @@ func TestDispatchTool_PostHookMutation(t *testing.T) {
 	})
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		hooks:        hc,
-	}
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w.hooks = hc
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -80,12 +73,9 @@ func TestDispatchTool_PostHookMutation(t *testing.T) {
 func TestDispatchTool_NilHooksNoChange(t *testing.T) {
 	t.Parallel()
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		hooks:        nil,
-	}
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w.hooks = nil
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -111,8 +101,9 @@ func TestDispatchTool_SessionIDPropagated(t *testing.T) {
 	})
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "ok\n", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-	w := &Worker{toolExecutor: executor, hooks: hc}
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w.hooks = hc
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -129,12 +120,9 @@ func TestDispatchTool_EmptyHooksNoChange(t *testing.T) {
 	t.Parallel()
 	hc := agenthooks.NewHookChain()
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		hooks:        hc,
-	}
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w.hooks = hc
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -238,9 +226,8 @@ func TestDispatchTool_VetoedRunsAuditHook(t *testing.T) {
 	})
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "never run", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{Hooks: hc})
+	w := NewHostWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{Hooks: hc})
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_veto",
@@ -248,7 +235,7 @@ func TestDispatchTool_VetoedRunsAuditHook(t *testing.T) {
 	}
 
 	tr := w.DispatchTool(context.Background(), "task-veto", call, nil, executor)
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("expected vetoed status, got %s", tr.Status)
 	}
 	if !strings.Contains(tr.Content, "policy blocked") {
@@ -284,9 +271,8 @@ func TestDispatchToolWithHooks_VetoedRunsAuditHook(t *testing.T) {
 	})
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "never run", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{})
+	w := NewHostWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{})
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_task_veto",
@@ -306,7 +292,7 @@ func TestDispatchToolWithHooks_VetoedRunsAuditHook(t *testing.T) {
 		nil,
 		"",
 	)
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("expected vetoed status, got %s", tr.Status)
 	}
 	if suspended {
@@ -325,5 +311,32 @@ func TestDispatchToolWithHooks_VetoedRunsAuditHook(t *testing.T) {
 	}
 	if !strings.Contains(resultEvent.OutputSummary, "task policy blocked") {
 		t.Fatalf("output summary = %q, want veto reason", resultEvent.OutputSummary)
+	}
+}
+
+// fakeSuccessExecutorForSchema is a sandbox that always succeeds.
+type fakeSuccessExecutorForSchema struct{}
+
+func (fakeSuccessExecutorForSchema) Execute(_ context.Context, _ sandbox.Payload) (sandbox.Result, error) {
+	return sandbox.Result{Stdout: "hello world", Success: true}, nil
+}
+
+func TestDispatchTool_SchemaValidation_UnknownArgument(t *testing.T) {
+	t.Parallel()
+	mockSB := &fakeSuccessExecutorForSchema{}
+	executor := newTestToolExecutor(mockSB, t.TempDir(), nil, 0)
+	w := NewHostWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+
+	tr := w.DispatchTool(context.Background(), "test-session", gateway.ToolCall{
+		Function: gateway.ToolCallFunction{
+			Name:      agenthooks.ToolNameBash,
+			Arguments: `{"command":"echo hi","extra":"val"}`,
+		},
+	}, nil, executor)
+	if tr.Status != agenthooks.ToolStatusVetoed {
+		t.Fatalf("expected schema veto, got status %s content %q", tr.Status, tr.Content)
+	}
+	if strings.Contains(tr.Content, "hello world") {
+		t.Fatal("tool should not have executed after schema veto")
 	}
 }

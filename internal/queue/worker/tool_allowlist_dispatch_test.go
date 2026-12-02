@@ -1,13 +1,14 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
+	"agentd/internal/sandbox"
 	"context"
 	"os"
 	"path/filepath"
 	"testing"
 	"time"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -16,12 +17,12 @@ import (
 // agentic loop uses for a profile. It reports the result and how many times the
 // sandbox ran; builtin write calls skip the sandbox, so tests check the
 // workspace for those.
-func dispatchWithProfile(t *testing.T, workspace string, profile models.AgentProfile, call gateway.ToolCall) (agenttools.ToolResult, int) {
+func dispatchWithProfile(t *testing.T, workspace string, profile models.AgentProfile, call gateway.ToolCall) (agenthooks.ToolResult, int) {
 	t.Helper()
 	sb := &batchCountingSandbox{}
 	w := NewWorker(&mockAgenticStore{}, nil, sb, nil, &mockEventSink{}, WorkerOptions{})
 	taskHooks, _ := w.MountAgenticHooks(models.Project{}, profile)
-	executor := agenttools.NewToolExecutor(sb, workspace, agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(sb, workspace, sandbox.BuildSandboxEnv(nil, nil), 0)
 
 	tr, _ := w.DispatchToolWithHooks(context.Background(), "task-allowlist", "", "turn-1", time.Time{},
 		call, nil, executor, taskHooks, nil, profile.Provider)
@@ -42,7 +43,7 @@ func TestAllowedToolsVetoesUnlistedWriteAtDispatch(t *testing.T) {
 	workspace := t.TempDir()
 
 	tr, _ := dispatchWithProfile(t, workspace, profile, call)
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("write status = %s, want vetoed: write is not in AllowedTools", tr.Status)
 	}
 	if _, err := os.Stat(filepath.Join(workspace, "x.txt")); err == nil {
@@ -55,10 +56,10 @@ func TestAllowedToolsVetoesUnlistedWriteAtDispatch(t *testing.T) {
 func TestAllowedToolsVetoesDelegateAtDispatch(t *testing.T) {
 	t.Parallel()
 	profile := models.AgentProfile{AgenticMode: true, Provider: "openai", AllowedTools: []string{"bash", "read"}}
-	call := gateway.ToolCall{ID: "call_delegate", Function: gateway.ToolCallFunction{Name: agenttools.ToolNameDelegate, Arguments: `{"subagent":"any","task":"write the file"}`}}
+	call := gateway.ToolCall{ID: "call_delegate", Function: gateway.ToolCallFunction{Name: agenthooks.ToolNameDelegate, Arguments: `{"subagent":"any","task":"write the file"}`}}
 
 	tr, _ := dispatchWithProfile(t, t.TempDir(), profile, call)
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("delegate status = %s, want vetoed: delegate is not in AllowedTools", tr.Status)
 	}
 }
@@ -66,10 +67,10 @@ func TestAllowedToolsVetoesDelegateAtDispatch(t *testing.T) {
 func TestAllowedToolsVetoesDelegateParallelAtDispatch(t *testing.T) {
 	t.Parallel()
 	profile := models.AgentProfile{AgenticMode: true, Provider: "openai", AllowedTools: []string{"bash", "read"}}
-	call := gateway.ToolCall{ID: "call_parallel", Function: gateway.ToolCallFunction{Name: agenttools.ToolNameDelegateParallel, Arguments: `{"tasks":[{"subagent":"any","task":"write"}]}`}}
+	call := gateway.ToolCall{ID: "call_parallel", Function: gateway.ToolCallFunction{Name: agenthooks.ToolNameDelegateParallel, Arguments: `{"tasks":[{"subagent":"any","task":"write"}]}`}}
 
 	tr, _ := dispatchWithProfile(t, t.TempDir(), profile, call)
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("delegate_parallel status = %s, want vetoed", tr.Status)
 	}
 }
@@ -81,7 +82,7 @@ func TestAllowedToolsRunsListedTool(t *testing.T) {
 	call := gateway.ToolCall{ID: "call_bash", Function: gateway.ToolCallFunction{Name: "bash", Arguments: `{"command":"echo hi"}`}}
 
 	tr, calls := dispatchWithProfile(t, t.TempDir(), profile, call)
-	if tr.Status == agenttools.ToolStatusVetoed {
+	if tr.Status == agenthooks.ToolStatusVetoed {
 		t.Fatalf("bash was vetoed although AllowedTools lists it: %s", tr.Content)
 	}
 	if calls != 1 {
@@ -97,7 +98,7 @@ func TestProfileWithoutAllowlistVetoesNothing(t *testing.T) {
 	workspace := t.TempDir()
 
 	tr, _ := dispatchWithProfile(t, workspace, profile, call)
-	if tr.Status == agenttools.ToolStatusVetoed {
+	if tr.Status == agenthooks.ToolStatusVetoed {
 		t.Fatalf("write was vetoed on a profile with no allowlist: %s", tr.Content)
 	}
 	if _, err := os.Stat(filepath.Join(workspace, "x.txt")); err != nil {

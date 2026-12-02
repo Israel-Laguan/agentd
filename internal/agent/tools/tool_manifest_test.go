@@ -1,9 +1,9 @@
-package worker
+package tools
 
 import (
+	hooks "agentd/internal/agent/hooks"
 	"testing"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
@@ -11,21 +11,21 @@ import (
 
 func testManifestTools() []gateway.ToolDefinition {
 	return []gateway.ToolDefinition{
-		{Name: agenttools.ToolNameBash},
-		{Name: agenttools.ToolNameRead},
-		{Name: agenttools.ToolNameWrite},
-		{Name: agenttools.ToolNameDelegate},
-		{Name: agenttools.ToolNameDelegateParallel},
+		{Name: hooks.ToolNameBash},
+		{Name: hooks.ToolNameRead},
+		{Name: hooks.ToolNameWrite},
+		{Name: hooks.ToolNameDelegate},
+		{Name: hooks.ToolNameDelegateParallel},
 		{Name: "capability_tool"},
 	}
 }
 
 func testManifestIndex() map[string]string {
-	return map[string]string{agenttools.ToolNameBash: "builtin", agenttools.ToolNameRead: "builtin", agenttools.ToolNameWrite: "builtin", agenttools.ToolNameDelegate: "builtin", agenttools.ToolNameDelegateParallel: "builtin", "capability_tool": "fake"}
+	return map[string]string{hooks.ToolNameBash: "builtin", hooks.ToolNameRead: "builtin", hooks.ToolNameWrite: "builtin", hooks.ToolNameDelegate: "builtin", hooks.ToolNameDelegateParallel: "builtin", "capability_tool": "fake"}
 }
 
-func enabledToolManifest() *agenttools.ToolManifest {
-	return agenttools.NewToolManifest(config.ToolManifestConfig{
+func enabledToolManifest() *ToolManifest {
+	return NewToolManifest(config.ToolManifestConfig{
 		Enabled:       true,
 		MinConfidence: 0.35,
 	})
@@ -33,14 +33,14 @@ func enabledToolManifest() *agenttools.ToolManifest {
 
 func TestTaskClassifier_Summarize(t *testing.T) {
 	t.Parallel()
-	c := agenttools.NewTaskClassifier(0.35)
+	c := NewTaskClassifier(0.35)
 	got := c.Classify(models.Task{
 		BaseEntity:  models.BaseEntity{ID: "t1"},
 		Title:       "Summarize release notes",
 		Description: "Provide a short recap of the changelog",
 	})
-	if got.Type != agenttools.TaskTypeSummarize {
-		t.Fatalf("Type = %q, want %q", got.Type, agenttools.TaskTypeSummarize)
+	if got.Type != TaskTypeSummarize {
+		t.Fatalf("Type = %q, want %q", got.Type, TaskTypeSummarize)
 	}
 	if got.Confidence < 0.35 {
 		t.Fatalf("Confidence = %v, want >= 0.35", got.Confidence)
@@ -49,14 +49,14 @@ func TestTaskClassifier_Summarize(t *testing.T) {
 
 func TestTaskClassifier_CodeGen(t *testing.T) {
 	t.Parallel()
-	c := agenttools.NewTaskClassifier(0.35)
+	c := NewTaskClassifier(0.35)
 	got := c.Classify(models.Task{
 		BaseEntity:  models.BaseEntity{ID: "t2"},
 		Title:       "Fix login bug",
 		Description: "Implement patch and add test coverage",
 	})
-	if got.Type != agenttools.TaskTypeCodeGen {
-		t.Fatalf("Type = %q, want %q (scores=%v)", got.Type, agenttools.TaskTypeCodeGen, got.Scores)
+	if got.Type != TaskTypeCodeGen {
+		t.Fatalf("Type = %q, want %q (scores=%v)", got.Type, TaskTypeCodeGen, got.Scores)
 	}
 }
 
@@ -89,12 +89,12 @@ func TestToolManifest_CodeGenSubset(t *testing.T) {
 	if len(tools) != 3 {
 		t.Fatalf("tools len = %d, want 3", len(tools))
 	}
-	for _, name := range []string{agenttools.ToolNameBash, agenttools.ToolNameRead, agenttools.ToolNameWrite} {
+	for _, name := range []string{hooks.ToolNameBash, hooks.ToolNameRead, hooks.ToolNameWrite} {
 		if !containsTool(tools, name) {
 			t.Fatalf("missing %q in %v", name, toolNamesFromDefinitions(tools))
 		}
 	}
-	for _, name := range []string{agenttools.ToolNameDelegate, agenttools.ToolNameDelegateParallel, "capability_tool"} {
+	for _, name := range []string{hooks.ToolNameDelegate, hooks.ToolNameDelegateParallel, "capability_tool"} {
 		if containsTool(tools, name) {
 			t.Fatalf("unexpected %q in filtered tools", name)
 		}
@@ -132,10 +132,10 @@ func TestToolManifest_ProfileAllowedTools(t *testing.T) {
 	}
 	profile := models.AgentProfile{AllowedTools: []string{"read"}}
 	tools, index := m.Filter(testManifestTools(), testManifestIndex(), task, profile)
-	if len(tools) != 1 || tools[0].Name != agenttools.ToolNameRead {
+	if len(tools) != 1 || tools[0].Name != hooks.ToolNameRead {
 		t.Fatalf("tools = %v, want only read", toolNamesFromDefinitions(tools))
 	}
-	if len(index) != 1 || index[agenttools.ToolNameRead] != "builtin" {
+	if len(index) != 1 || index[hooks.ToolNameRead] != "builtin" {
 		t.Fatalf("index = %v, want read→builtin", index)
 	}
 }
@@ -148,7 +148,7 @@ func TestToolManifest_ProfileForcedType(t *testing.T) {
 		Title:       "Implement feature",
 		Description: "Would classify as code_gen",
 	}
-	profile := models.AgentProfile{ToolManifestType: agenttools.TaskTypeSummarize}
+	profile := models.AgentProfile{ToolManifestType: TaskTypeSummarize}
 	tools, index := m.Filter(testManifestTools(), testManifestIndex(), task, profile)
 	if len(tools) != 0 {
 		t.Fatalf("tools len = %d, want 0 for forced summarize", len(tools))
@@ -160,17 +160,17 @@ func TestToolManifest_ProfileForcedType(t *testing.T) {
 
 func TestToolManifest_DisabledReturnsNil(t *testing.T) {
 	t.Parallel()
-	if agenttools.NewToolManifest(config.ToolManifestConfig{Enabled: false}) != nil {
+	if NewToolManifest(config.ToolManifestConfig{Enabled: false}) != nil {
 		t.Fatal("NewToolManifest(disabled) should return nil")
 	}
 }
 
 func TestToolManifest_WebResearchUserMapping(t *testing.T) {
 	t.Parallel()
-	m := agenttools.NewToolManifest(config.ToolManifestConfig{
+	m := NewToolManifest(config.ToolManifestConfig{
 		Enabled:       true,
 		MinConfidence: 0.35,
-		Mappings:      map[string][]string{agenttools.TaskTypeWebResearch: {agenttools.ToolNameRead}},
+		Mappings:      map[string][]string{TaskTypeWebResearch: {hooks.ToolNameRead}},
 	})
 	task := models.Task{
 		BaseEntity:  models.BaseEntity{ID: "t8"},
@@ -178,32 +178,32 @@ func TestToolManifest_WebResearchUserMapping(t *testing.T) {
 		Description: "Fetch URL and browse lookup results",
 	}
 	tools, index := m.Filter(testManifestTools(), testManifestIndex(), task, models.AgentProfile{})
-	if len(tools) != 1 || tools[0].Name != agenttools.ToolNameRead {
+	if len(tools) != 1 || tools[0].Name != hooks.ToolNameRead {
 		t.Fatalf("tools = %v, want only read", toolNamesFromDefinitions(tools))
 	}
-	if len(index) != 1 || index[agenttools.ToolNameRead] != "builtin" {
+	if len(index) != 1 || index[hooks.ToolNameRead] != "builtin" {
 		t.Fatalf("index = %v, want read→builtin", index)
 	}
 }
 
 func TestToolManifest_FullAgentRestrictedMapping(t *testing.T) {
 	t.Parallel()
-	m := agenttools.NewToolManifest(config.ToolManifestConfig{
+	m := NewToolManifest(config.ToolManifestConfig{
 		Enabled:       true,
 		MinConfidence: 0.35,
-		Mappings:      map[string][]string{agenttools.TaskTypeFullAgent: {agenttools.ToolNameBash, agenttools.ToolNameRead}},
+		Mappings:      map[string][]string{TaskTypeFullAgent: {hooks.ToolNameBash, hooks.ToolNameRead}},
 	})
 	task := models.Task{
 		BaseEntity:  models.BaseEntity{ID: "t9"},
 		Title:       "General task",
 		Description: "Unrelated work",
 	}
-	profile := models.AgentProfile{ToolManifestType: agenttools.TaskTypeFullAgent}
+	profile := models.AgentProfile{ToolManifestType: TaskTypeFullAgent}
 	tools, index := m.Filter(testManifestTools(), testManifestIndex(), task, profile)
 	if len(tools) != 2 {
 		t.Fatalf("tools len = %d, want 2", len(tools))
 	}
-	for _, name := range []string{agenttools.ToolNameBash, agenttools.ToolNameRead} {
+	for _, name := range []string{hooks.ToolNameBash, hooks.ToolNameRead} {
 		if !containsTool(tools, name) {
 			t.Fatalf("missing %q in %v", name, toolNamesFromDefinitions(tools))
 		}
@@ -215,17 +215,17 @@ func TestToolManifest_FullAgentRestrictedMapping(t *testing.T) {
 
 func TestToolManifest_FullAgentEmptyMapping(t *testing.T) {
 	t.Parallel()
-	m := agenttools.NewToolManifest(config.ToolManifestConfig{
+	m := NewToolManifest(config.ToolManifestConfig{
 		Enabled:       true,
 		MinConfidence: 0.35,
-		Mappings:      map[string][]string{agenttools.TaskTypeFullAgent: []string{}},
+		Mappings:      map[string][]string{TaskTypeFullAgent: []string{}},
 	})
 	task := models.Task{
 		BaseEntity:  models.BaseEntity{ID: "t10"},
 		Title:       "General task",
 		Description: "Unrelated work",
 	}
-	profile := models.AgentProfile{ToolManifestType: agenttools.TaskTypeFullAgent}
+	profile := models.AgentProfile{ToolManifestType: TaskTypeFullAgent}
 	tools, index := m.Filter(testManifestTools(), testManifestIndex(), task, profile)
 	if len(tools) != 0 {
 		t.Fatalf("tools len = %d, want 0", len(tools))
@@ -235,20 +235,27 @@ func TestToolManifest_FullAgentEmptyMapping(t *testing.T) {
 	}
 }
 
-func TestFilterAgenticTools_NoManifestPassthrough(t *testing.T) {
-	t.Parallel()
-	w := &Worker{}
-	orig := testManifestTools()
-	tools, _ := w.FilterAgenticTools(orig, testManifestIndex(), models.Task{}, models.AgentProfile{})
-	if len(tools) != len(orig) {
-		t.Fatalf("tools len = %d, want passthrough %d", len(tools), len(orig))
-	}
-}
-
 func TestFilterToolsByNames_EmptyAllowed(t *testing.T) {
 	t.Parallel()
-	tools, index := agenttools.FilterToolsByNames(testManifestTools(), testManifestIndex(), map[string]bool{})
+	tools, index := FilterToolsByNames(testManifestTools(), testManifestIndex(), map[string]bool{})
 	if tools != nil || index != nil {
 		t.Fatalf("got tools=%v index=%v, want nil,nil", tools, index)
 	}
+}
+
+func containsTool(tools []gateway.ToolDefinition, name string) bool {
+	for _, t := range tools {
+		if t.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func toolNamesFromDefinitions(tools []gateway.ToolDefinition) []string {
+	names := make([]string, len(tools))
+	for i, t := range tools {
+		names[i] = t.Name
+	}
+	return names
 }

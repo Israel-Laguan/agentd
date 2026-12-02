@@ -140,7 +140,7 @@ func TestTieredVerify_NeedsContextInterceptsBeforeCommit(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"needs_context": true, "reason": "referenced file does not exist"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
+	w := NewHostWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, ctx, w, verify)
 
@@ -172,7 +172,7 @@ func TestTieredExecute_NeedsContextInterceptsBeforeCommit(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"needs_context": true, "reason": "touch_list references a file that was deleted upstream"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
+	w := NewHostWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, ctx, w, execute)
 
@@ -217,7 +217,7 @@ func TestTieredVerify_NormalPassStillCommitsNormally(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"results":[{"check":"go test ./...","outcome":"pass","detail":""}],"overall":"pass"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &storeEventSink{store: store}, WorkerOptions{MaxToolIterations: 10})
+	w := NewHostWorker(store, gw, sb, nil, &storeEventSink{store: store}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, ctx, w, verify)
 
@@ -253,7 +253,7 @@ func TestTieredExecute_FailedRegatherAbandonsTheStep(t *testing.T) {
 	dependent := spawnBlockedDependent(t, ctx, store, origin, execute.ID)
 
 	gw := &plainTextVerifyGateway{content: `{"needs_context": true, "reason": "the referenced file is gone"}`}
-	w := NewWorker(&regatherSpawnFailureStore{FakeKanbanStore: store}, gw, &mockAgenticSandbox{},
+	w := NewHostWorker(&regatherSpawnFailureStore{FakeKanbanStore: store}, gw, &mockAgenticSandbox{},
 		nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, ctx, w, execute)
@@ -296,7 +296,7 @@ func TestTieredVerify_DiversionCheckFailureDoesNotClassifyOutput(t *testing.T) {
 
 	gw := &plainTextVerifyGateway{content: `{"results":[{"check":"go test","outcome":"pass"}],"overall":"pass"}`}
 	failing := &diversionCheckFailureStore{FakeKanbanStore: store}
-	w := NewWorker(failing, gw, &mockAgenticSandbox{}, nil, &storeEventSink{store: store}, WorkerOptions{MaxToolIterations: 10})
+	w := NewHostWorker(failing, gw, &mockAgenticSandbox{}, nil, &storeEventSink{store: store}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, ctx, w, verify)
 

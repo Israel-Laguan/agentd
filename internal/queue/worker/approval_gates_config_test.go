@@ -1,13 +1,14 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
+	"agentd/internal/sandbox"
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
@@ -25,7 +26,7 @@ func gatedBash(t *testing.T, gates config.ApprovalGatesConfig, profile models.Ag
 }
 
 // gatedCommand is gatedBash for command, and also returns the call's result.
-func gatedCommand(t *testing.T, gates config.ApprovalGatesConfig, profile models.AgentProfile, command string) (bool, int, *testutil.FakeKanbanStore, models.Task, agenttools.ToolResult) {
+func gatedCommand(t *testing.T, gates config.ApprovalGatesConfig, profile models.AgentProfile, command string) (bool, int, *testutil.FakeKanbanStore, models.Task, agenthooks.ToolResult) {
 	t.Helper()
 	ctx := context.Background()
 	store := testutil.NewFakeStore()
@@ -36,7 +37,7 @@ func gatedCommand(t *testing.T, gates config.ApprovalGatesConfig, profile models
 	sb := &batchCountingSandbox{}
 	w := NewWorker(store, nil, sb, nil, &mockEventSink{}, WorkerOptions{ApprovalGates: gates})
 	taskHooks, _ := w.MountAgenticHooks(models.Project{}, profile)
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(sb, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	args, _ := json.Marshal(map[string]string{"command": command})
 	call := gateway.ToolCall{ID: "call_bash", Function: gateway.ToolCallFunction{Name: "bash", Arguments: string(args)}}
 	tr, suspended := w.DispatchToolWithHooks(ctx, tasks[0].ID, "", "turn-1", tasks[0].UpdatedAt,
@@ -128,7 +129,7 @@ func TestCommandPolicyRunsBeforeTheBuiltinGate(t *testing.T) {
 		if suspended != tc.suspended || calls != tc.calls || len(children) != map[bool]int{true: 1}[tc.suspended] {
 			t.Errorf("%q: suspended = %t, sandbox calls = %d, subtasks = %d; want %t, %d", tc.command, suspended, calls, len(children), tc.suspended, tc.calls)
 		}
-		if vetoed := tr.Status == agenttools.ToolStatusVetoed && strings.Contains(tr.Content, "dangerous pattern"); vetoed != tc.vetoed {
+		if vetoed := tr.Status == agenthooks.ToolStatusVetoed && strings.Contains(tr.Content, "dangerous pattern"); vetoed != tc.vetoed {
 			t.Errorf("%q: result = %+v; want vetoed by the policy: %t", tc.command, tr, tc.vetoed)
 		}
 	}

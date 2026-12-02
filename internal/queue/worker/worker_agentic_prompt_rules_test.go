@@ -35,7 +35,7 @@ func TestAgenticSystemPromptStatesWorkspaceIsCurrentDirectory(t *testing.T) {
 // with, for a plain task.
 func agenticSystemPromptFor(t *testing.T) string {
 	t.Helper()
-	w := NewWorker(&mockAgenticStore{}, nil, &batchCountingSandbox{}, nil, &mockEventSink{}, WorkerOptions{})
+	w := NewHostWorker(&mockAgenticStore{}, nil, &batchCountingSandbox{}, nil, &mockEventSink{}, WorkerOptions{})
 	msgs, err := w.AssembleAgenticSystemPrompt(context.Background(), models.Task{Title: "t", Description: "d"}, models.Project{}, models.AgentProfile{})
 	if err != nil {
 		t.Fatal(err)

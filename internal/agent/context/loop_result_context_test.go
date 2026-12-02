@@ -1,11 +1,10 @@
-package worker
+package context
 
 import (
 	"context"
 	"strings"
 	"testing"
 
-	agentcontext "agentd/internal/agent/context"
 	agentruntime "agentd/internal/agent/runtime"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
@@ -17,7 +16,7 @@ import (
 func TestAgenticLoop_ContextWarningSummarize(t *testing.T) {
 	t.Parallel()
 	track := &summarizeTrackingGateway{}
-	cm := agentcontext.NewContextManager(config.AgenticContextConfig{
+	cm := NewContextManager(config.AgenticContextConfig{
 		AnchorBudget:          100,
 		WorkingBudget:         200,
 		CompressedBudget:      100,
@@ -41,8 +40,8 @@ func TestAgenticLoop_ContextWarningSummarize(t *testing.T) {
 	}
 
 	ctxBudget := agentruntime.NewContextBudgetGuard(400, 0.5)
-	if warn, _ := ctxBudget.Check(agentcontext.TotalChars(messages)); !warn {
-		t.Fatalf("expected warn at %d chars", agentcontext.TotalChars(messages))
+	if warn, _ := ctxBudget.Check(TotalChars(messages)); !warn {
+		t.Fatalf("expected warn at %d chars", TotalChars(messages))
 	}
 	if _, err := cm.PrepareContextForceSummarize(context.Background(), messages); err != nil {
 		t.Fatalf("PrepareContextForceSummarize: %v", err)

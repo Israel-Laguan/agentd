@@ -1,6 +1,7 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
 	"context"
 	"encoding/json"
 	"os"
@@ -9,7 +10,6 @@ import (
 	"sync"
 	"testing"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/spec"
 )
@@ -66,7 +66,7 @@ func (subagentTaskGateway) Embed(ctx context.Context, req spec.EmbedRequest) (sp
 
 func isErrorJSON(s string) bool {
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(s, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(s, agenthooks.ToolErrorPrefix)), &payload); err != nil {
 		return false
 	}
 	_, ok := payload["error"]

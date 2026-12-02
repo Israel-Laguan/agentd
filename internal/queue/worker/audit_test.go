@@ -16,7 +16,7 @@ import (
 func TestDispatchToolWithHooks_WritesStructuredAudit(t *testing.T) {
 	t.Parallel()
 	path := filepathJoinTemp(t, "audit-dispatch.jsonl")
-	w := NewWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
+	w := NewHostWorker(nil, nil, &fakeSuccessExecutor{}, nil, nil, WorkerOptions{
 		MaxToolIterations: 5,
 		Audit: config.AuditConfig{
 			Enabled: true,
@@ -33,7 +33,7 @@ func TestDispatchToolWithHooks_WritesStructuredAudit(t *testing.T) {
 	}
 	_, _ = w.DispatchToolWithHooks(
 		context.Background(), "sess-d", "proj-d", "sess-d:0", time.Now(),
-		call, nil, w.toolExecutor, nil, nil, "openai",
+		call, nil, w.h().toolExecutor, nil, nil, "openai",
 	)
 
 	data, err := os.ReadFile(path)

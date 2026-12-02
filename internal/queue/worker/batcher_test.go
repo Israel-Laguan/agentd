@@ -4,7 +4,9 @@ import (
 	"context"
 	"testing"
 
+	"agentd/internal/capability"
 	"agentd/internal/config"
+	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
 	"agentd/internal/models"
 )
@@ -21,6 +23,29 @@ func TestTaskBatcher_Group_DisabledSingletons(t *testing.T) {
 	batches := w.GroupClaimed(context.Background(), tasks)
 	if len(batches) != 2 {
 		t.Fatalf("batches len = %d, want 2", len(batches))
+	}
+}
+
+func TestBatchEligibilityRespectsCapabilityAllowlist(t *testing.T) {
+	registry := capability.NewRegistry()
+	registry.Register("fake", fakeCapabilityAdapter{tools: []gateway.ToolDefinition{{Name: "search_external"}}})
+	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{Capabilities: registry})
+	task := models.Task{Title: "Summarize"}
+	for _, tc := range []struct {
+		name    string
+		allowed []string
+		want    bool
+	}{
+		{"capability", []string{"search_external"}, true},
+		{"question only", []string{"ask_human"}, false},
+		{"blank allowlist", []string{" "}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := w.requiresAgenticTools(context.Background(), task, models.Project{}, models.AgentProfile{AllowedTools: tc.allowed})
+			if got != tc.want {
+				t.Fatalf("requiresAgenticTools = %v, want %v", got, tc.want)
+			}
+		})
 	}
 }
 

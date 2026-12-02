@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	agentruntime "agentd/internal/agent/runtime"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
+	"agentd/internal/queue/runaudit"
 	"agentd/internal/stage"
 )
 
@@ -49,7 +49,7 @@ func TestWorkPlanChargesTheBudgetGuardAndPersistsNothing(t *testing.T) {
 	t.Parallel()
 	ts := &fakeTokenStore{}
 	tracker := gateway.NewBudgetTracker(10000)
-	guard := agentruntime.NewBudgetGuard(tracker, "t-plan")
+	guard := runaudit.NewBudgetGuard(tracker, "t-plan")
 	agent := &stageRecorder{output: oneStepPlan, tokens: 321}
 	w := &Worker{stageAgent: agent, tokenStore: ts}
 
@@ -67,7 +67,7 @@ func TestWorkPlanChargesTheBudgetGuardAndPersistsNothing(t *testing.T) {
 func TestWorkPlanFailedCallStillChargesTheBudgetGuard(t *testing.T) {
 	t.Parallel()
 	tracker := gateway.NewBudgetTracker(10000)
-	guard := agentruntime.NewBudgetGuard(tracker, "t-plan")
+	guard := runaudit.NewBudgetGuard(tracker, "t-plan")
 	agent := &stageRecorder{err: errors.New("invalid json"), tokens: 90}
 	w := &Worker{stageAgent: agent}
 
@@ -83,7 +83,7 @@ func TestWorkPlanOverBudgetMakesNoCall(t *testing.T) {
 	t.Parallel()
 	tracker := gateway.NewBudgetTracker(100)
 	tracker.Add("t-plan", 100)
-	guard := agentruntime.NewBudgetGuard(tracker, "t-plan")
+	guard := runaudit.NewBudgetGuard(tracker, "t-plan")
 	agent := &stageRecorder{output: oneStepPlan}
 	w := &Worker{stageAgent: agent}
 

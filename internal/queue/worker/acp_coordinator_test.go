@@ -33,7 +33,7 @@ func TestACPMissingCredentialStopsBeforeClarification(t *testing.T) {
 	ctx := context.Background()
 	store, task, project, profile := acpTask(t, "Fix bug", "fix it", false)
 	runtime, _, log := acpRuntime(t)
-	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &mockEventSink{}, WorkerOptions{
+	w := NewHostWorker(store, nil, &routingTestSandbox{}, nil, &mockEventSink{}, WorkerOptions{
 		Routes: acpRoutes(), ACP: runtime, ToolCredentials: map[string]string{"github": envKey},
 	})
 	elicitor := &stageRecorder{output: needsClarificationJSON}

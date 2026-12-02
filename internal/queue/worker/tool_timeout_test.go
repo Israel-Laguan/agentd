@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	agenttools "agentd/internal/agent/tools"
+	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/sandbox"
@@ -30,16 +30,13 @@ func (s *slowSandbox) Execute(ctx context.Context, _ sandbox.Payload) (sandbox.R
 func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{
-				"bash": 50 * time.Millisecond,
-			},
+	w := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{})
+	w.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{
+			"bash": 50 * time.Millisecond,
 		},
 	}
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",
@@ -48,7 +45,7 @@ func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 
 	tr := w.DispatchTool(context.Background(), "s1", call, nil, executor)
 
-	if tr.Status != agenttools.ToolStatusTimeout {
+	if tr.Status != agenthooks.ToolStatusTimeout {
 		t.Fatalf("status = %s, want timeout", tr.Status)
 	}
 	forCtx := tr.ForContext()
@@ -60,15 +57,13 @@ func TestDispatchTool_Timeout_ReturnsTypedResult(t *testing.T) {
 func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
-	w := &Worker{
-		toolExecutor: executor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{
-				"bash":    50 * time.Millisecond,
-				"default": 10 * time.Second,
-			},
+	w := NewHostWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{
+			"bash":    50 * time.Millisecond,
+			"default": 10 * time.Second,
 		},
 	}
 
@@ -85,7 +80,7 @@ func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 		t.Fatalf("per-tool timeout (50ms) should have fired, but elapsed %v", elapsed)
 	}
 
-	if tr.Status != agenttools.ToolStatusTimeout {
+	if tr.Status != agenthooks.ToolStatusTimeout {
 		t.Fatalf("status = %s, want timeout", tr.Status)
 	}
 }
@@ -93,14 +88,12 @@ func TestDispatchTool_Timeout_PerToolOverridesDefault(t *testing.T) {
 func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
-	w := &Worker{
-		toolExecutor: executor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{
-				"default": 50 * time.Millisecond,
-			},
+	w := NewHostWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{
+			"default": 50 * time.Millisecond,
 		},
 	}
 
@@ -111,7 +104,7 @@ func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 
 	tr := w.DispatchTool(context.Background(), "s1", call, nil, executor)
 
-	if tr.Status != agenttools.ToolStatusTimeout {
+	if tr.Status != agenthooks.ToolStatusTimeout {
 		t.Fatalf("default timeout should have fired; status = %s", tr.Status)
 	}
 }
@@ -119,15 +112,13 @@ func TestDispatchTool_Timeout_DefaultApplies(t *testing.T) {
 func TestDispatchTool_NoTimeout_FastTool(t *testing.T) {
 	t.Parallel()
 	sb := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{}).h().toolExecutor
 
-	w := &Worker{
-		toolExecutor: executor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{
-				"bash":    10 * time.Second,
-				"default": 30 * time.Second,
-			},
+	w := NewHostWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{
+			"bash":    10 * time.Second,
+			"default": 30 * time.Second,
 		},
 	}
 
@@ -137,7 +128,7 @@ func TestDispatchTool_NoTimeout_FastTool(t *testing.T) {
 	}
 
 	tr := w.DispatchTool(context.Background(), "s1", call, nil, executor)
-	if tr.Status == agenttools.ToolStatusTimeout {
+	if tr.Status == agenthooks.ToolStatusTimeout {
 		t.Fatalf("fast tool should not timeout, got status %s", tr.Status)
 	}
 	if !strings.Contains(tr.Content, "hello") {
@@ -151,16 +142,13 @@ func TestDispatchTool_NoTimeout_FastTool(t *testing.T) {
 func TestDispatchToolWithHooks_Timeout(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{
-				"bash": 50 * time.Millisecond,
-			},
+	w := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{})
+	w.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{
+			"bash": 50 * time.Millisecond,
 		},
 	}
+	executor := w.h().toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_hooks",
@@ -176,7 +164,7 @@ func TestDispatchToolWithHooks_Timeout(t *testing.T) {
 		t.Fatal("expected suspend=false")
 	}
 
-	if tr.Status != agenttools.ToolStatusTimeout {
+	if tr.Status != agenthooks.ToolStatusTimeout {
 		t.Fatalf("status = %s, want timeout", tr.Status)
 	}
 	forCtx := tr.ForContext()
@@ -188,16 +176,13 @@ func TestDispatchToolWithHooks_Timeout(t *testing.T) {
 func TestDispatchTool_Timeout_DistinguishableFromError(t *testing.T) {
 	t.Parallel()
 	sb := &slowSandbox{delay: 5 * time.Second}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{
-				"bash": 50 * time.Millisecond,
-			},
+	w := NewHostWorker(nil, nil, sb, nil, nil, WorkerOptions{})
+	w.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{
+			"bash": 50 * time.Millisecond,
 		},
 	}
+	executor := w.h().toolExecutor
 
 	timeoutCall := gateway.ToolCall{
 		ID:       "call_1",
@@ -210,23 +195,22 @@ func TestDispatchTool_Timeout_DistinguishableFromError(t *testing.T) {
 		Success: false, ExitCode: 1,
 		Stdout: "", Stderr: "command not found",
 	}}
-	errExecutor := agenttools.NewToolExecutor(errSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-	w2 := &Worker{
-		toolExecutor: errExecutor,
-		toolTimeouts: config.ToolTimeoutsConfig{
-			Defaults: map[string]time.Duration{"bash": 10 * time.Second},
-		},
+	errExecutor := NewHostWorker(nil, nil, errSB, nil, nil, WorkerOptions{}).h().toolExecutor
+	w2 := NewHostWorker(nil, nil, errSB, nil, nil, WorkerOptions{})
+	w2.toolTimeouts = config.ToolTimeoutsConfig{
+		Defaults: map[string]time.Duration{"bash": 10 * time.Second},
 	}
+	_ = errExecutor
 	errorCall := gateway.ToolCall{
 		ID:       "call_2",
 		Function: gateway.ToolCallFunction{Name: "bash", Arguments: `{"command":"bad"}`},
 	}
 	errorTR := w2.DispatchTool(context.Background(), "s1", errorCall, nil, errExecutor)
 
-	if timeoutTR.Status != agenttools.ToolStatusTimeout {
+	if timeoutTR.Status != agenthooks.ToolStatusTimeout {
 		t.Fatalf("timeout result should have status=timeout, got %s", timeoutTR.Status)
 	}
-	if errorTR.Status == agenttools.ToolStatusTimeout {
+	if errorTR.Status == agenthooks.ToolStatusTimeout {
 		t.Fatal("error result should NOT have status=timeout")
 	}
 	timeoutCtx := timeoutTR.ForContext()

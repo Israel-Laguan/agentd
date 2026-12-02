@@ -15,11 +15,11 @@ func (w *Worker) agenticTools(ctx context.Context, toolExecutor *agenttools.Tool
 	// subagent (which builds its tools from the executor) never gets it: a
 	// subagent cannot suspend the task.
 	tools = append(tools, agentsubagent.DelegateToolDefinition(), agentsubagent.DelegateParallelToolDefinition(), agenttools.AskHumanToolDefinition())
-	if w.capabilities == nil {
+	if w.h().capabilities == nil {
 		gateway.SortTools(tools)
 		return tools, nil
 	}
-	capabilityTools, toolToAdapter, err := w.capabilities.GetToolsAndAdapterIndex(ctx)
+	capabilityTools, toolToAdapter, err := w.h().capabilities.GetToolsAndAdapterIndex(ctx)
 	if err != nil {
 		slog.Warn("failed to get capability tools", "error", err)
 		gateway.SortTools(tools)

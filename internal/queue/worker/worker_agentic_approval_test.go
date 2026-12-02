@@ -84,7 +84,7 @@ func completeApprovalSubtask(t *testing.T, store *approvalMockStore, ctx context
 	}
 }
 
-func assertApprovalResumed(t *testing.T, store *approvalMockStore, tr agenttools.ToolResult) {
+func assertApprovalResumed(t *testing.T, store *approvalMockStore, tr agenthooks.ToolResult) {
 	t.Helper()
 	if store.blockCalled {
 		t.Fatal("expected no second BlockTaskWithSubtasks after completed approval")

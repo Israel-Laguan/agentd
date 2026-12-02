@@ -4,30 +4,23 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"time"
 
-	"agentd/internal/capabilities"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
+	"agentd/internal/queue/runaudit"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
 	"agentd/internal/stage"
 
-	agentcontext "agentd/internal/agent/context"
-	wfilecontext "agentd/internal/agent/filecontext"
 	agenthooks "agentd/internal/agent/hooks"
-	agentruntime "agentd/internal/agent/runtime"
-	wsession "agentd/internal/agent/session"
 	wskills "agentd/internal/agent/skills"
-	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/queue/worker/agentic"
 )
 
 const DefaultMaxRetries = 3
@@ -64,11 +57,8 @@ type Worker struct {
 	maxToolIterations       int
 	truncatorMax            int
 	characterBudget         int
-	toolExecutor            *agenttools.ToolExecutor
 	toolTimeouts            config.ToolTimeoutsConfig
 	toolRetries             config.ToolRetriesConfig
-	toolRetrier             *agenttools.RetryingExecutor
-	capabilities            *capabilities.Registry
 	tokenBudget             int
 	budgetTracker           spec.BudgetTracker
 	hooks                   *agenthooks.HookChain
@@ -80,22 +70,17 @@ type Worker struct {
 	skillRouter             *wskills.SkillRouter
 	legacyHandoffTimeout    time.Duration
 	externalTools           map[string]struct{}
-	auditLogger             *agentruntime.AuditLogger
+	auditLogger             *runaudit.AuditLogger
 	approvalGates           config.ApprovalGatesConfig
 	contextWarningThreshold float64
 	toolFailureStreak       int
 	tokenUsageHook          func(int)
 	tokenStore              TokenUsageStore
 	disableTokenRecording   bool
-	loopResultRecorder      func(LoopResult)
 	fileContextCfg          config.FileContextConfig
-	docStore                *wfilecontext.DocStore
+	needsContextInterceptor func(context.Context, models.Task, string) bool
 	planningCfg             config.AgenticPlanningConfig
 	tieredCfg               config.TieredConfig
-	messageEditor           *agentcontext.MessageEditor
-	checkpointStore         wsession.CheckpointStore
-	topicGuard              *agentruntime.TopicGuard
-	toolManifest            *agenttools.ToolManifest
 	batcher                 *TaskBatcher
 	healingEnabled          bool
 	maxHealingTasks         int
@@ -110,11 +95,6 @@ type MemoryRetriever interface {
 type TokenUsageStore interface {
 	AddTokenUsage(ctx context.Context, taskID string, tokens int) error
 	AddUsageDetails(ctx context.Context, taskID string, details spec.UsageDetails) error
-}
-
-type PluginMounter interface {
-	MountProject(workspacePath string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
-	MountSession(names []string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
 }
 
 var errNoTaskCreationAgent = errors.New("worker: no task-creation agent or gateway configured")
@@ -173,6 +153,102 @@ func (w *Worker) RecordTaskTokenUsage(ctx context.Context, task models.Task, tok
 	w.Emit(ctx, task, string(models.EventTypeTokenUsage), string(payload))
 }
 
+func newWorkerCore(
+	store models.KanbanStore, gw gateway.AIGateway, sb sandbox.Executor, breaker *safety.CircuitBreaker, sink models.EventSink,
+	scrubber sandbox.Scrubber, budgetTracker spec.BudgetTracker, opts WorkerOptions,
+) *Worker {
+	return &Worker{
+		store: store, gateway: gw, sandbox: sb, breaker: breaker, sink: sink,
+		maxTasksPerPhase: opts.MaxTasksPerPhase,
+		projectsDir:      opts.ProjectsDir,
+		providerBreakers: opts.ProviderBreakers,
+		canceller:        opts.Canceller, tuner: opts.Tuner, retriever: opts.Retriever,
+		heartbeatInterval:   opts.HeartbeatInterval,
+		sandboxWallTimeout:  opts.SandboxWallTimeout,
+		sandboxEnvAllowlist: append([]string(nil), opts.SandboxEnvAllowlist...),
+		sandboxExtraEnv:     append([]string(nil), opts.SandboxExtraEnv...),
+		sandboxScrubber:     scrubber,
+		maxRetries:          opts.MaxRetries,
+		goldenCycleCap:      opts.GoldenCycleCap, goldenStallCap: opts.GoldenStallCap,
+		maxToolIterations:       opts.MaxToolIterations,
+		truncatorMax:            opts.AgenticTruncatorMax,
+		characterBudget:         opts.AgenticCharacterBudget,
+		toolTimeouts:            opts.ToolTimeouts,
+		toolRetries:             opts.ToolRetries,
+		tokenBudget:             opts.TokenBudget,
+		budgetTracker:           budgetTracker,
+		pluginMounter:           opts.PluginMounter,
+		contextCfg:              opts.AgenticContext,
+		contextTruncation:       opts.ContextTruncation,
+		legacyHandoffTimeout:    opts.LegacyHandoffTimeout,
+		externalTools:           agenthooks.ExternalToolsSet(opts.ExternalTools),
+		auditLogger:             newAuditLogger(opts.Audit),
+		approvalGates:           opts.ApprovalGates,
+		contextWarningThreshold: opts.ContextWarningThreshold,
+		toolFailureStreak:       opts.ToolFailureStreak,
+		tokenUsageHook:          opts.TokenUsageHook,
+		tokenStore:              opts.TokenStore,
+		disableTokenRecording:   opts.DisableTokenRecording,
+		fileContextCfg:          opts.FileContext,
+		planningCfg:             opts.Planning,
+		tieredCfg:               opts.Tiered,
+		routes:                  opts.Routes,
+		acp:                     opts.ACP,
+		healingEnabled:          !opts.HealingDisabled,
+		maxHealingTasks:         opts.MaxHealingTasks,
+		splitMaxDepth:           opts.Split.MaxDepth,
+		splitMaxSubtasks:        opts.Split.MaxSubtasks,
+	}
+}
+
+// setupOptionalLoaders initializes optional loaders (instructions project file,
+// skills project dir, skills global dir, skills threshold, skills top K) from
+// WorkerOptions. It is core-safe: no harness or host dependencies.
+func (w *Worker) setupOptionalLoaders(opts WorkerOptions) {
+	if opts.InstructionsProjectFile != "" || opts.InstructionsUserPrefsPath != "" {
+		w.instructionLoader = &InstructionLoader{
+			ProjectFile:         opts.InstructionsProjectFile,
+			UserPreferencesPath: opts.InstructionsUserPrefsPath,
+		}
+	}
+	if opts.SkillsProjectDir != "" || opts.SkillsGlobalDir != "" {
+		w.skillLoader = &wskills.SkillLoader{
+			ProjectDir: opts.SkillsProjectDir,
+			GlobalDir:  opts.SkillsGlobalDir,
+		}
+		w.skillRouter = &wskills.SkillRouter{
+			Threshold: opts.SkillsThreshold,
+			TopK:      opts.SkillsTopK,
+		}
+	}
+}
+
+// NewWorker performs core construction only: normalize options, scrubber,
+// budget tracker, core Worker, batcher, tool manifest, optional loaders. It
+// does not wire harness state or file context; hosts that need those call
+// NewHostWorker.
+func NewWorker(
+	store models.KanbanStore,
+	gw gateway.AIGateway,
+	sb sandbox.Executor,
+	breaker *safety.CircuitBreaker,
+	sink models.EventSink,
+	opts WorkerOptions,
+) *Worker {
+	opts = normalizeOpts(opts)
+	scrubber := sandbox.NewScrubber(opts.SandboxScrubPatterns)
+	var budgetTracker spec.BudgetTracker
+	if opts.TokenBudget > 0 {
+		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
+	}
+	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
+	w.batcher = NewTaskBatcher(opts.Batching, w)
+	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
+	w.batcher.capabilities = opts.Capabilities
+	w.setupOptionalLoaders(opts)
+	return w
+}
+
 func (w *Worker) Process(ctx context.Context, task models.Task) {
 	defer w.recoverPanic(ctx, task)
 	slog.DebugContext(ctx, "worker: processing task",
@@ -204,87 +280,11 @@ func (w *Worker) Process(ctx context.Context, task models.Task) {
 	w.dispatchProcess(ctx, task, *project, *profile)
 }
 
-func (w *Worker) tryTieredOrigin(ctx context.Context, task models.Task, steps []models.Task, stepsKnown bool, stepsErr error) bool {
-	if w.isTieredStep(task) {
+// runNeedsContextInterceptor invokes the tiered needs-context interceptor if
+// one is set; returns false when nil so core-only builds never divert commits.
+func (w *Worker) runNeedsContextInterceptor(ctx context.Context, task models.Task, content string) bool {
+	if w.needsContextInterceptor == nil {
 		return false
 	}
-	if stepsErr != nil {
-		slog.Error("tiered: failed to list origin steps", "task_id", task.ID, "error", stepsErr)
-		w.requeue(ctx, task, stepsErr.Error())
-		return true
-	}
-	if stepsKnown {
-		if w.tryResolveTieredOriginSteps(ctx, task, steps) {
-			return true
-		}
-	} else if w.tryResolveTieredOrigin(ctx, task) {
-		return true
-	}
-	if !w.ShouldRunTiered(task) {
-		return false
-	}
-	w.persistTieredDAG(ctx, task)
-	return true
-}
-
-func (w *Worker) dispatchTieredStep(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) bool {
-	if !w.isTieredStep(task) {
-		return false
-	}
-	parents, err := w.store.ListParentTasksByRelation(ctx, task.ID, models.TaskRelationSpawnedBy)
-	if err != nil {
-		slog.Error("tiered: failed to look up SPAWNED_BY parents", "task_id", task.ID, "error", err)
-		w.FailHard(ctx, task, fmt.Errorf("tiered parent lookup failed: %w", err))
-		return true
-	}
-	if len(parents) == 0 {
-		slog.Error("tiered step has no SPAWNED_BY origin parent", "task_id", task.ID, "agent_id", task.AgentID)
-		w.FailHard(ctx, task, fmt.Errorf("tiered step %s has no SPAWNED_BY origin parent", task.ID))
-		return true
-	}
-	dependencies, err := w.store.ListParentTasksByRelation(ctx, task.ID, models.TaskRelationDependsOn)
-	if err != nil {
-		w.FailHard(ctx, task, fmt.Errorf("tiered dependency lookup failed: %w", err))
-		return true
-	}
-	for _, dependency := range dependencies {
-		if dependency.State == models.TaskStateNeedsContext {
-			if w.handleNeedsContextDep(ctx, task, dependency, parents[0]) {
-				return true
-			}
-		}
-	}
-	w.processTieredStep(ctx, task, project, profile, w.tieredStepKind(task), parents[0])
-	return true
-}
-
-func (w *Worker) processAgentic(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) (LoopResult, bool) {
-	engine := agentic.NewEngine(agentic.Config{
-		Store: w.store, Gateway: w.gateway, Sandbox: w.sandbox,
-		SandboxEnvAllowlist: w.sandboxEnvAllowlist,
-		SandboxExtraEnv:     w.sandboxExtraEnv,
-		SandboxWallTimeout:  w.sandboxWallTimeout,
-		FileContextCfg:      w.fileContextCfg, DocStore: w.docStore,
-		ContextCfg: w.contextCfg, ContextTruncation: w.contextTruncation,
-		MaxToolIterations:       w.maxToolIterations,
-		BudgetTracker:           w.budgetTracker,
-		ContextWarningThreshold: w.contextWarningThreshold,
-		ToolFailureStreak:       w.toolFailureStreak, TruncatorMax: w.truncatorMax,
-		CharacterBudget: w.characterBudget, PlanningCfg: w.planningCfg,
-		MessageEditor: w.messageEditor, CheckpointStore: w.checkpointStore,
-		Capabilities: w.capabilities, TopicGuard: w.topicGuard,
-		CriteriaMet: w.UpdateCriteriaMet,
-	}, w)
-	w.attempts.begin(task.ID)
-	audit := w.beginTaskAudit(task, project, profile.Provider)
-	result, ok := w.runAgenticAttempt(ctx, engine, task, project, profile)
-	succeeded := ok && result.IsTerminalSuccess()
-	audit.failed = !succeeded
-	audit.reviewHandoff = succeeded && profile.RequireReview
-	w.finishTaskAudit(task, project, profile.Provider, audit)
-	w.attempts.finish(task.ID, succeeded)
-	if succeeded {
-		w.clearAttemptHandoff(ctx, task)
-	}
-	return result, ok
+	return w.needsContextInterceptor(ctx, task, content)
 }

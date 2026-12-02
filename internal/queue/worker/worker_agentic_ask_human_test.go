@@ -1,13 +1,13 @@
 package worker
 
 import (
+	"agentd/internal/mcp"
 	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/testutil"
@@ -160,7 +160,7 @@ func TestAgenticAskHumanRunsThroughDispatchHooks(t *testing.T) {
 		var posted []string
 		w.hooks = agenthooks.NewHookChain()
 		w.hooks.RegisterPre(agenthooks.PreHook{Name: "gate", Policy: agenthooks.FailClosed, Fn: func(ctx agenthooks.HookContext) (agenthooks.HookVerdict, error) {
-			if veto && ctx.ToolName == agenttools.ToolNameAskHuman {
+			if veto && ctx.ToolName == mcp.ToolNameAskHuman {
 				return agenthooks.HookVerdict{Veto: true, Reason: "humans are off today"}, nil
 			}
 			return agenthooks.HookVerdict{}, nil
@@ -179,7 +179,7 @@ func TestAgenticAskHumanRunsThroughDispatchHooks(t *testing.T) {
 		if blocked := got.State == models.TaskStateBlocked; blocked == veto {
 			t.Fatalf("veto=%v: state = %s, want blocked only without the veto", veto, got.State)
 		}
-		if len(posted) != 1 || posted[0] != agenttools.ToolNameAskHuman {
+		if len(posted) != 1 || posted[0] != mcp.ToolNameAskHuman {
 			t.Fatalf("veto=%v: post-hooks saw %v, want the ask_human call once", veto, posted)
 		}
 	}
@@ -213,8 +213,8 @@ func TestAgenticAskHumanRefusedByAllowlist(t *testing.T) {
 // its tools from the executor's definitions and cannot suspend a task.
 func TestAskHumanIsNotAnExecutorTool(t *testing.T) {
 	t.Parallel()
-	executor := agenttools.NewToolExecutor(nil, "", nil, 0)
-	if containsTool(executor.Definitions(), agenttools.ToolNameAskHuman) {
+	executor := newTestToolExecutor(nil, "", nil, 0)
+	if containsTool(executor.Definitions(), mcp.ToolNameAskHuman) {
 		t.Fatalf("executor definitions include ask_human; subagents would inherit it")
 	}
 }

@@ -105,7 +105,7 @@ func TestTieredDecision_NeedsContextSpawnsRegatherAndRewiresExecute(t *testing.T
 
 	gw := &plainTextVerifyGateway{content: `{"needs_context": true, "reason": "referenced file does not exist"}`}
 	sb := &mockAgenticSandbox{}
-	w := NewWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
+	w := NewHostWorker(store, gw, sb, nil, &mockEventSink{}, WorkerOptions{MaxToolIterations: 10})
 
 	runLegacyTieredTest(t, ctx, w, decisionTask)
 	assertTieredDecisionReachedNeedsContext(t, ctx, store, decisionTask)

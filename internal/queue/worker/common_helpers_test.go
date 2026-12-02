@@ -1,6 +1,7 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -10,7 +11,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -335,7 +335,7 @@ func TestOutputSummaryLengthBound(t *testing.T) {
 
 		for _, call := range seq.Calls {
 			output := generateRandomOutput(rnd)
-			w.emitToolResult(ctx, task, call, agenttools.SuccessResult(call.ID, output, 100))
+			w.emitToolResult(ctx, task, call, agenthooks.SuccessResult(call.ID, output, 100))
 		}
 
 		for _, ev := range sink.events {

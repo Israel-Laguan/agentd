@@ -60,7 +60,7 @@ func runAgenticHostFactTask(t *testing.T, gw gateway.AIGateway) (*testutil.FakeK
 	}
 	sink := &storeEventSink{store: store}
 	sb := &sandbox.BashExecutor{Root: root, Sink: sink, Inactivity: 5 * time.Second, Backend: sandbox.BackendFilterOnly}
-	w := NewWorker(store, gw, sb, nil, sink, WorkerOptions{MaxToolIterations: 5})
+	w := NewHostWorker(store, gw, sb, nil, sink, WorkerOptions{MaxToolIterations: 5})
 	if result, ok := w.processAgentic(ctx, *running, *proj, profile); ok {
 		w.handleLoopResult(ctx, *running, result)
 	}

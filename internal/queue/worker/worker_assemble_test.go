@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	wskills "agentd/internal/agent/skills"
-	agenttools "agentd/internal/agent/tools"
+	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
 
@@ -309,7 +309,7 @@ func TestAssembleAgenticSystemPrompt_CodeGenUsesDefaultMessages(t *testing.T) {
 		Title:       "Implement add",
 		Description: "Add function in math.go\nSignature:\nfunc Add(a, b int) int",
 	}
-	profile := models.AgentProfile{ToolManifestType: agenttools.TaskTypeCodeGen}
+	profile := models.AgentProfile{ToolManifestType: models.TaskTypeCodeGen}
 	messages, err := w.AssembleAgenticSystemPrompt(context.Background(), task, models.Project{}, profile)
 	if err != nil {
 		t.Fatal(err)
@@ -331,4 +331,14 @@ type mockMemoryRetriever struct {
 
 func (m *mockMemoryRetriever) Recall(_ context.Context, _, _, _ string) []models.Memory {
 	return m.memories
+}
+
+func TestFilterAgenticTools_NoManifestPassthrough(t *testing.T) {
+	t.Parallel()
+	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	orig := []gateway.ToolDefinition{{Name: "bash"}, {Name: "read"}}
+	tools, _ := w.FilterAgenticTools(orig, map[string]string{}, models.Task{}, models.AgentProfile{})
+	if len(tools) != len(orig) {
+		t.Fatalf("tools len = %d, want passthrough %d", len(tools), len(orig))
+	}
 }

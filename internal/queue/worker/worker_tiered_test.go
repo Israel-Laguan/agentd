@@ -1,11 +1,11 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
 	"database/sql"
 	"testing"
 	"time"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/models"
 )
 
@@ -119,11 +119,11 @@ func TestApplyTieredStepProfile_ReadOnlyWorkspace(t *testing.T) {
 func TestTieredStepAllowlistsNameOnlyBuiltinTools(t *testing.T) {
 	t.Parallel()
 	builtin := map[string]bool{
-		agenttools.ToolNameBash:             true,
-		agenttools.ToolNameRead:             true,
-		agenttools.ToolNameWrite:            true,
-		agenttools.ToolNameDelegate:         true,
-		agenttools.ToolNameDelegateParallel: true,
+		agenthooks.ToolNameBash:             true,
+		agenthooks.ToolNameRead:             true,
+		agenthooks.ToolNameWrite:            true,
+		agenthooks.ToolNameDelegate:         true,
+		agenthooks.ToolNameDelegateParallel: true,
 	}
 	for kind, allowlist := range tieredStepToolAllowlists {
 		for _, tool := range allowlist {

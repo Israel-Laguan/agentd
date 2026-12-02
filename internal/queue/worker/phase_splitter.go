@@ -88,17 +88,6 @@ func (w *Worker) buildPlanContext(task models.Task, project models.Project) stri
 	return b.String()
 }
 
-func truncateRunes(s string, max int) string {
-	if max <= 0 {
-		return s
-	}
-	runes := []rune(s)
-	if len(runes) <= max {
-		return s
-	}
-	return string(runes[:max]) + "...[truncated]"
-}
-
 const planSystemPrompt = `You are a task planner. Output ONLY valid JSON matching this schema:
 {"steps":[{"id":"step-id","action":"what to do","inputs":{"key":"value"},"output_format":"text|json|list"}]}
 Rules:

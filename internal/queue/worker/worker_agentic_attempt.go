@@ -55,7 +55,7 @@ func (w *Worker) runAgenticAttempt(
 		detail = "Attempt awaiting coordinator checks; see check feedback if it was rejected."
 	}
 	// An attempt that could not read the last note never ran; keep that note.
-	if !errors.Is(outcome.Err, errAttemptHandoffUnavailable) && !w.stoppedAtHuman(ctx, clarified.ID, outcome) {
+	if !errors.Is(outcome.Err, errAttemptHandoffUnavailable) && !w.stoppedAtHuman(ctx, clarified.ID, outcome.Kind) {
 		if err := w.writeAttemptHandoff(ctx, clarified, stage.StageResult{Progress: outcome.Text}, errors.New(detail)); err != nil {
 			liveCtx, cancelLive := liveContext(ctx)
 			defer cancelLive()
@@ -75,13 +75,13 @@ func (w *Worker) runAgenticAttempt(
 }
 
 // stoppedAtHuman reports an attempt that handed the task to a human, which is
-// not a failure. ResultNone alone is not enough: a loop error also ends with
+// not a failure. kindNone alone is not enough: a loop error also ends with
 // it, and leaves the task RUNNING, so the stored state decides.
-func (w *Worker) stoppedAtHuman(ctx context.Context, taskID string, outcome agentic.Result) bool {
-	if outcome.Kind == agentic.ResultPromptHandoff {
+func (w *Worker) stoppedAtHuman(ctx context.Context, taskID string, kind agentic.ResultKind) bool {
+	if kind == agentic.ResultPromptHandoff {
 		return true
 	}
-	if outcome.Kind != agentic.ResultNone || w.store == nil {
+	if kind != agentic.ResultNone || w.store == nil {
 		return false
 	}
 	current, err := w.store.GetTask(ctx, taskID)
@@ -93,17 +93,6 @@ func (w *Worker) stoppedAtHuman(ctx context.Context, taskID string, outcome agen
 		return true
 	}
 	return false
-}
-
-// registerRunCancel makes a task run cancellable by its task ID until done is
-// called.
-func (w *Worker) registerRunCancel(ctx context.Context, taskID string) (context.Context, context.CancelFunc, func()) {
-	cancelCtx, cancel := context.WithCancel(ctx)
-	w.RegisterCancel(taskID, cancel)
-	return cancelCtx, cancel, func() {
-		cancel()
-		w.DeregisterCancel(taskID)
-	}
 }
 
 // applyAgenticResult writes the terminal result the engine settled on to the
@@ -121,29 +110,4 @@ func (w *Worker) applyAgenticResult(ctx context.Context, project models.Project,
 		w.HandlePromptHandoff(ctx, r.Task, r.Payload)
 	}
 	return true
-}
-
-// commitExecution applies coordinator checks to a completed execution before
-// handing its result to review or persisting it.
-func (w *Worker) commitExecution(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile, text string) bool {
-	if w.interceptTieredNeedsContext(ctx, task, text) {
-		return true
-	}
-	if !w.checkGoldenCriteria(ctx, task) {
-		return false
-	}
-	ctx = context.WithValue(ctx, goldenCheckedKey{}, task.ID)
-	if err := w.VerifyPostConditions(task, project); err != nil {
-		w.failTerminal(ctx, task, err, models.TaskStateFailedRequiresHuman)
-		return false
-	}
-	if err := w.VerifyBreakdownComplete(ctx, task); err != nil {
-		if errors.Is(err, models.ErrBreakdownIncomplete) {
-			w.failTerminal(ctx, task, err, models.TaskStateFailedRequiresHuman)
-		} else {
-			w.handleAgentFailure(ctx, task, err.Error())
-		}
-		return false
-	}
-	return w.CommitTextWithProfile(ctx, task, text, &profile)
 }

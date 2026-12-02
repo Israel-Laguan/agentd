@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	agentcontext "agentd/internal/agent/context"
 	"agentd/internal/models"
 )
 
@@ -42,8 +41,8 @@ func TestHandleGoalStalledPropagatesBlockError(t *testing.T) {
 	blockErr := errors.New("block failed")
 	w := &Worker{store: &mockCommitStore{blockErr: blockErr}}
 	task := models.Task{BaseEntity: models.BaseEntity{ID: "task-123", UpdatedAt: time.Now()}, ProjectID: "project-123"}
-	gt := agentcontext.NewGoalTracker(task.ID, task.ProjectID)
-	gt.SetGoal(agentcontext.AgentGoal{SuccessCriteria: []string{"a"}, TurnsActive: agentcontext.DefaultStallThreshold + 1})
+	gt := agentNewGoalTracker(task.ID, task.ProjectID)
+	gt.SetGoal(models.AgentGoal{SuccessCriteria: []string{"a"}, TurnsActive: agentDefaultStallThreshold + 1})
 
 	if err := w.HandleGoalStalled(context.Background(), task, gt); !errors.Is(err, blockErr) {
 		t.Fatalf("handleGoalStalled() error = %v, want %v", err, blockErr)
@@ -56,8 +55,8 @@ func TestHandleGoalStalled_RefreshesTaskUpdatedAt(t *testing.T) {
 	w := &Worker{store: store}
 	staleAt := time.Now().Add(-time.Hour)
 	task := models.Task{BaseEntity: models.BaseEntity{ID: "task-123", UpdatedAt: staleAt}, ProjectID: "project-123"}
-	gt := agentcontext.NewGoalTracker(task.ID, task.ProjectID)
-	gt.SetGoal(agentcontext.AgentGoal{SuccessCriteria: []string{"a"}, TurnsActive: agentcontext.DefaultStallThreshold + 1})
+	gt := agentNewGoalTracker(task.ID, task.ProjectID)
+	gt.SetGoal(models.AgentGoal{SuccessCriteria: []string{"a"}, TurnsActive: agentDefaultStallThreshold + 1})
 
 	if err := w.HandleGoalStalled(context.Background(), task, gt); err != nil {
 		t.Fatalf("handleGoalStalled() error = %v", err)

@@ -83,7 +83,7 @@ func TestHandleLoopResult_RefreshesVersionBumpedByElicitation(t *testing.T) {
 	if _, err := store.UpdateTaskDescription(ctx, running.ID, running.UpdatedAt, running.Description+"\nanswer"); err != nil {
 		t.Fatalf("update description: %v", err)
 	}
-	w := NewWorker(store, nil, nil, nil, &mockEventSink{}, WorkerOptions{MaxRetries: 2})
+	w := NewHostWorker(store, nil, nil, nil, &mockEventSink{}, WorkerOptions{MaxRetries: 2})
 	w.handleLoopResult(ctx, *running, LoopResult{
 		Status: LoopBudgetExhausted,
 		Meta:   LoopMeta{LastError: "budget"},
@@ -111,7 +111,7 @@ func TestHandleLoopResult_UnknownStatus_FallsThroughFailure(t *testing.T) {
 	}
 	task := tasks[0]
 	sink := &mockEventSink{}
-	w := NewWorker(store, nil, nil, nil, sink, WorkerOptions{MaxRetries: 1})
+	w := NewHostWorker(store, nil, nil, nil, sink, WorkerOptions{MaxRetries: 1})
 	w.handleLoopResult(ctx, task, unknownLoopResult())
 
 	updated, err := store.GetTask(ctx, task.ID)

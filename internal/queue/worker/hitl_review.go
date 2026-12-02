@@ -181,7 +181,7 @@ func (w *Worker) tryFinalizeApprovedReview(ctx context.Context, task models.Task
 	if err != nil {
 		return false, fmt.Errorf("refresh task for approved review commit: %w", err)
 	}
-	if w.interceptTieredNeedsContext(ctx, *fresh, draft) {
+	if w.runNeedsContextInterceptor(ctx, *fresh, draft) {
 		if err := markReviewUsed(ctx, w.store, task.ID, review.ID); err != nil {
 			slog.Warn("failed to mark intercepted review as consumed",
 				"task_id", task.ID, "subtask_id", review.ID, "error", err)

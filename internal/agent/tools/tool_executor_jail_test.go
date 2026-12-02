@@ -1,6 +1,7 @@
-package worker
+package tools
 
 import (
+	hooks "agentd/internal/agent/hooks"
 	"context"
 	"encoding/json"
 	"os"
@@ -9,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/sandbox"
 )
@@ -22,15 +22,15 @@ func TestToolExecutor_Bash_PathJail(t *testing.T) {
 		t.Fatal(err)
 	}
 	sb := &sandbox.BashExecutor{Root: root, Inactivity: time.Second}
-	ex := agenttools.NewToolExecutor(sb, workspace, nil, 0)
+	ex := NewToolExecutor(sb, workspace, nil, 0)
 	out := ex.Execute(context.Background(), gateway.ToolCall{
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameBash,
+			Name:      hooks.ToolNameBash,
 			Arguments: `{"command": "cat ../../../etc/passwd"}`,
 		},
 	})
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, hooks.ToolErrorPrefix)), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v\nout=%s", err, out)
 	}
 	if payload["error"] == "" {
@@ -41,15 +41,15 @@ func TestToolExecutor_Bash_PathJail(t *testing.T) {
 func TestToolExecutor_Read_PathJail(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	ex := agenttools.NewToolExecutor(nil, dir, nil, 0)
+	ex := NewToolExecutor(nil, dir, nil, 0)
 	out := ex.Execute(context.Background(), gateway.ToolCall{
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameRead,
+			Name:      hooks.ToolNameRead,
 			Arguments: `{"path": "../../../etc/passwd"}`,
 		},
 	})
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, hooks.ToolErrorPrefix)), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if payload["error"] == "" {
@@ -60,15 +60,15 @@ func TestToolExecutor_Read_PathJail(t *testing.T) {
 func TestToolExecutor_Write_PathJail(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	ex := agenttools.NewToolExecutor(nil, dir, nil, 0)
+	ex := NewToolExecutor(nil, dir, nil, 0)
 	out := ex.Execute(context.Background(), gateway.ToolCall{
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameWrite,
+			Name:      hooks.ToolNameWrite,
 			Arguments: `{"path": "../../../tmp/evil.txt", "content": "malicious"}`,
 		},
 	})
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, hooks.ToolErrorPrefix)), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if payload["error"] == "" {
@@ -87,15 +87,15 @@ func TestToolExecutor_Read_PathJail_Symlink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ex := agenttools.NewToolExecutor(nil, dir, nil, 0)
+	ex := NewToolExecutor(nil, dir, nil, 0)
 	out := ex.Execute(context.Background(), gateway.ToolCall{
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameRead,
+			Name:      hooks.ToolNameRead,
 			Arguments: `{"path": "link"}`,
 		},
 	})
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, hooks.ToolErrorPrefix)), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if payload["error"] == "" {
@@ -115,15 +115,15 @@ func TestToolExecutor_Write_PathJail_SymlinkParent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ex := agenttools.NewToolExecutor(nil, dir, nil, 0)
+	ex := NewToolExecutor(nil, dir, nil, 0)
 	out := ex.Execute(context.Background(), gateway.ToolCall{
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameWrite,
+			Name:      hooks.ToolNameWrite,
 			Arguments: `{"path": "evil/new.txt", "content": "pwned"}`,
 		},
 	})
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, hooks.ToolErrorPrefix)), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if payload["error"] == "" {
@@ -152,15 +152,15 @@ func TestToolExecutor_Write_PathJail_Symlink(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	ex := agenttools.NewToolExecutor(nil, dir, nil, 0)
+	ex := NewToolExecutor(nil, dir, nil, 0)
 	out := ex.Execute(context.Background(), gateway.ToolCall{
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameWrite,
+			Name:      hooks.ToolNameWrite,
 			Arguments: `{"path": "link", "content": "pwned"}`,
 		},
 	})
 	var payload map[string]string
-	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, agenttools.ToolErrorPrefix)), &payload); err != nil {
+	if err := json.Unmarshal([]byte(strings.TrimPrefix(out, hooks.ToolErrorPrefix)), &payload); err != nil {
 		t.Fatalf("invalid JSON: %v", err)
 	}
 	if payload["error"] == "" {

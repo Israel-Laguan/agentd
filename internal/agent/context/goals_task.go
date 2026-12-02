@@ -33,56 +33,6 @@ func ParseGoalProgress(content string) (completed, blocked []string) {
 	return completed, blocked
 }
 
-// GoalFromTask extracts a goal from a task's SuccessCriteria and
-// description. Returns nil when no success criteria are present.
-func GoalFromTask(task models.Task) *AgentGoal {
-	if len(task.SuccessCriteria) == 0 {
-		return nil
-	}
-	allowed, criteria := normalizeSuccessCriteria(task.SuccessCriteria)
-	if len(criteria) == 0 {
-		return nil
-	}
-	return &AgentGoal{
-		Description:       task.Description,
-		SuccessCriteria:   criteria,
-		CompletedCriteria: persistedCriteriaMet(allowed, task.CriteriaMet),
-	}
-}
-
-func normalizeSuccessCriteria(raw []string) (map[string]struct{}, []string) {
-	seen := make(map[string]struct{}, len(raw))
-	criteria := make([]string, 0, len(raw))
-	for _, c := range raw {
-		v := strings.TrimSpace(c)
-		if v == "" {
-			continue
-		}
-		if _, ok := seen[v]; ok {
-			continue
-		}
-		seen[v] = struct{}{}
-		criteria = append(criteria, v)
-	}
-	return seen, criteria
-}
-
-func persistedCriteriaMet(allowed map[string]struct{}, stored []string) []string {
-	met := make([]string, 0, len(stored))
-	seenMet := make(map[string]struct{}, len(stored))
-	for _, c := range stored {
-		v := strings.TrimSpace(c)
-		if v == "" {
-			continue
-		}
-		if _, ok := allowed[v]; !ok {
-			continue
-		}
-		if _, ok := seenMet[v]; ok {
-			continue
-		}
-		seenMet[v] = struct{}{}
-		met = append(met, v)
-	}
-	return met
-}
+// GoalFromTask lives in models (T-066/T-082); this alias keeps the harness
+// compiling unchanged until it leaves.
+var GoalFromTask = models.GoalFromTask
