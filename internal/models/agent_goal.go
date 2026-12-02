@@ -103,7 +103,7 @@ func (g *AgentGoal) removeFromBlocked(criteria []string) {
 	for _, c := range criteria {
 		remove[strings.TrimSpace(c)] = struct{}{}
 	}
-	filtered := g.BlockedCriteria[:0]
+	filtered := make([]string, 0, len(g.BlockedCriteria))
 	for _, c := range g.BlockedCriteria {
 		if _, ok := remove[c]; !ok {
 			filtered = append(filtered, c)

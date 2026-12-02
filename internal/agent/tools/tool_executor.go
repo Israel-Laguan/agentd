@@ -27,7 +27,7 @@ const (
 	// toolErrorPrefix marks strings from jsonErrorf and sandboxFailureJSON so classifiers can tell
 	// tool failures apart from file contents or command stdout that happen to
 	// be single-key {"error":"..."} JSON.
-	toolErrorPrefix = "\x1eagentd/tool-error\x1e"
+	toolErrorPrefix = hooks.ToolErrorPrefix
 )
 
 const (

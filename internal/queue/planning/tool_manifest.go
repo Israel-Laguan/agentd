@@ -87,7 +87,8 @@ func (c *TaskClassifier) Classify(task models.Task) TaskClassification {
 		}
 	}
 
-	if topScore == 0 || confidence < c.minConfidence {
+	// A tie has no winner (topTwoScores iterates a map), whatever the threshold.
+	if topScore == 0 || topScore == secondScore || confidence < c.minConfidence {
 		return TaskClassification{
 			Type:       TaskTypeFullAgent,
 			Confidence: confidence,

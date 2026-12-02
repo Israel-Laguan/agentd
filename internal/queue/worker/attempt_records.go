@@ -45,9 +45,7 @@ func (r *attemptRecords) finish(taskID string, succeeded bool) {
 		return
 	}
 	if rec := r.byTask[taskID]; rec != nil {
-		if rec.current != nil {
-			rec.last = rec.current
-		}
+		rec.last = rec.current
 		rec.current = nil
 	}
 }

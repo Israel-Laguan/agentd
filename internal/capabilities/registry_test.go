@@ -104,7 +104,7 @@ func TestRegistry_CallTool_UnknownAdapter(t *testing.T) {
 
 	result, err := reg.CallTool(context.Background(), "unknown", "tool", nil)
 
-	assert.NoError(t, err)
+	assert.Error(t, err)
 	assert.Nil(t, result)
 }
 
@@ -162,4 +162,16 @@ func TestRegistry_GetToolsAndAdapterIndex_SortsToolsCanonically(t *testing.T) {
 		names[i] = tool.Name
 	}
 	assert.Equal(t, []string{"alpha_tool", "beta_tool", "zeta_tool"}, names)
+}
+
+func TestRegistry_GetToolsAndAdapterIndex_SkipsDuplicateNames(t *testing.T) {
+	reg := NewRegistry()
+	reg.Register("zebra", &mockAdapter{name: "zebra", tools: []gateway.ToolDefinition{{Name: "shared_tool"}}})
+	reg.Register("alpha", &mockAdapter{name: "alpha", tools: []gateway.ToolDefinition{{Name: "shared_tool"}}})
+
+	tools, index, err := reg.GetToolsAndAdapterIndex(context.Background())
+
+	require.NoError(t, err)
+	assert.Len(t, tools, 1, "a name only the first adapter can serve is advertised once")
+	assert.Equal(t, "alpha", index["shared_tool"])
 }

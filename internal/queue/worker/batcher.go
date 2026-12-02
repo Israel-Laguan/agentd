@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"log/slog"
 
 	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/capability"
@@ -181,7 +182,10 @@ func (w *Worker) requiresAgenticTools(
 	}
 	var index map[string]string
 	if w.batcher != nil && w.batcher.capabilities != nil {
-		if extra, toolIndex, err := w.batcher.capabilities.GetToolsAndAdapterIndex(ctx); err == nil {
+		extra, toolIndex, err := w.batcher.capabilities.GetToolsAndAdapterIndex(ctx)
+		if err != nil {
+			slog.Warn("failed to get capability tools for batch eligibility", "error", err)
+		} else {
 			tools = append(tools, extra...)
 			index = toolIndex
 		}

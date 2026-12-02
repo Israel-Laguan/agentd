@@ -64,6 +64,7 @@ func NewHostWorker(
 	sink models.EventSink,
 	opts WorkerOptions,
 ) *Worker {
+	opts = normalizeOpts(opts)
 	w := NewWorker(store, gw, sb, breaker, sink, opts)
 	w.wireHarness(gw, sb, sink, w.sandboxScrubber, store, opts)
 	w.setupFileContext(opts)

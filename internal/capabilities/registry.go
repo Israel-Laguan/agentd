@@ -7,4 +7,5 @@ import "agentd/internal/capability"
 type Registry = capability.Registry
 type CapabilityAdapter = capability.CapabilityAdapter
 
-var NewRegistry = capability.NewRegistry
+// NewRegistry returns an empty capability registry.
+func NewRegistry() *Registry { return capability.NewRegistry() }

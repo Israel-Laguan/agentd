@@ -2,6 +2,8 @@ package capability
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"sort"
 	"sync"
 
@@ -77,11 +79,12 @@ func (r *Registry) GetToolsAndAdapterIndex(ctx context.Context) ([]gateway.ToolD
 			return nil, nil, err
 		}
 		for _, t := range tools {
-			if _, exists := toolToAdapter[t.Name]; !exists {
-				toolToAdapter[t.Name] = name
+			if _, dup := toolToAdapter[t.Name]; dup {
+				continue // the first adapter owns the name; a copy could never be called
 			}
+			toolToAdapter[t.Name] = name
+			allTools = append(allTools, t)
 		}
-		allTools = append(allTools, tools...)
 	}
 
 	// Canonical tool order by name so the serialized tools block is byte-stable
@@ -97,7 +100,7 @@ func (r *Registry) CallTool(ctx context.Context, adapterName, toolName string, a
 	r.mu.RUnlock()
 
 	if !ok {
-		return nil, nil
+		return nil, fmt.Errorf("capability: adapter %q not registered", adapterName)
 	}
 
 	return adapter.CallTool(ctx, toolName, args)
@@ -144,11 +147,11 @@ func (r *Registry) Close() error {
 	}
 	r.mu.Unlock()
 
-	var lastErr error
+	var errs []error
 	for _, adapter := range adapters {
 		if err := adapter.Close(); err != nil {
-			lastErr = err
+			errs = append(errs, err)
 		}
 	}
-	return lastErr
+	return errors.Join(errs...)
 }
