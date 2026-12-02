@@ -144,14 +144,14 @@ queue:
   split:
     max_depth: 2
     max_subtasks: 5
-  tool_timeouts:
+  tool_timeouts: # not implemented (moved to _harness)
     bash: "60s"
     read: "10s"
     write: "10s"
     delegate: "10m"
     delegate_parallel: "10m"
     default: "30s"
-  tool_retries:
+  tool_retries: # not implemented (moved to _harness)
     max_attempts: 3
     base_delay: "200ms"
     max_delay: "5s"

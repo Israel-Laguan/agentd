@@ -247,8 +247,8 @@ Cron schedules live in `<home>/agentd.crontab`.
 | `hitl.legacy_handoff_timeout` | Prompt/permission/healing/provider handoffs. Tool approval uses `agentic.approval_gates.timeout`; review and clarification use a fixed 30m. |
 | `split.max_depth` | Max parent→child split generations before a HUMAN handoff, for the healing split (`0` = no cap; default `2`). Replaces the removed legacy `max_breakdown_depth` key. |
 | `split.max_subtasks` | Max subtasks from one split (`0` = no cap; default `5`). Replaces the removed legacy `max_subtasks_per_breakdown` key. |
-| `tool_timeouts` | Per-tool dispatch timeouts; `"default"` applies to unlisted tools. Go duration strings (`"30s"`, `"1m"`). |
-| `tool_retries` | Transient failures retried with exponential backoff + jitter; model never sees intermediate failures. Only listed tools are eligible. |
+| `tool_timeouts` | Not implemented (harness moved to `_harness`): parsed and ignored. Previously per-tool dispatch timeouts (`"default"`, `"30s"`, `"1m"`). |
+| `tool_retries` | Not implemented (harness moved to `_harness`): parsed and ignored. Previously transient failure retries with exponential backoff + jitter. |
 
 Load refuses the removed legacy keys under `queue`: `legacy.max_breakdown_depth`, `legacy.max_subtasks_per_breakdown`, `legacy.preflight_score`, `legacy.reject_score` and `legacy.max_description_len`. The error names the replacement key, or says to delete the key when none exists. Viper alone would ignore them without a word.
 
