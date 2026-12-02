@@ -6,17 +6,12 @@ package worker
 // neither import harness packages nor hold these types on Worker.
 
 import (
-	"context"
 	"log/slog"
-	"time"
 
 	"agentd/internal/capabilities"
-	"agentd/internal/config"
 	"agentd/internal/gateway"
-	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
-	"agentd/internal/queue/planning"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
 
@@ -27,7 +22,6 @@ import (
 	wsession "agentd/internal/agent/session"
 	wskills "agentd/internal/agent/skills"
 	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/queue/worker/agentic"
 )
 
 // harnessState is the harness state the builtin agentic engine needs. It lives
@@ -64,117 +58,6 @@ const (
 	LoopTurnLimitExceeded    = agentruntime.LoopTurnLimitExceeded
 	LoopToolFailure          = agentruntime.LoopToolFailure
 )
-
-// WorkerOptions configures a Worker. Capabilities wiring is harness; only the
-// builtin host reads it.
-type WorkerOptions struct {
-	GoldenCycleCap             int
-	GoldenStallCap             int
-	ProjectsDir                string
-	MaxRetries                 int
-	MaxToolIterations          int
-	TokenBudget                int
-	AgenticTruncatorMax        int
-	AgenticCharacterBudget     int
-	AgenticContext             config.AgenticContextConfig
-	ContextTruncation          gateway.TruncationStrategy // cuts agent and subagent context over budget
-	Canceller                  *CancelRegistry
-	Tuner                      *planning.ParameterTuner
-	Retriever                  MemoryRetriever
-	HeartbeatInterval          time.Duration
-	SandboxWallTimeout         time.Duration
-	SandboxEnvAllowlist        []string
-	SandboxExtraEnv            []string
-	SandboxScrubPatterns       []string
-	Capabilities               *capabilities.Registry
-	Hooks                      *agenthooks.HookChain
-	PluginMounter              PluginMounter
-	InstructionsProjectFile    string
-	InstructionsUserPrefsPath  string
-	SkillsProjectDir           string
-	SkillsGlobalDir            string
-	SkillsThreshold            float64
-	SkillsTopK                 int
-	LegacyHandoffTimeout       time.Duration
-	ToolTimeouts               config.ToolTimeoutsConfig
-	ToolRetries                config.ToolRetriesConfig
-	ExternalTools              []string
-	ToolCredentials            map[string]string
-	DisableCredentialDetection bool
-	Audit                      config.AuditConfig
-	ApprovalGates              config.ApprovalGatesConfig
-	ContextWarningThreshold    float64
-	ToolFailureStreak          int
-	TokenUsageHook             func(int)
-	// TokenStore, when set, persists per-call token usage to the task row in the
-	// database on every LLM call, independently of TokenUsageHook.
-	TokenStore TokenUsageStore
-	// DisableTokenRecording, when true, makes RecordTaskTokenUsage skip the TokenStore
-	// calls. Intended for tests that use real stores but minimal schemas or that
-	// want to avoid token side effects.
-	DisableTokenRecording bool
-	FileContext           config.FileContextConfig
-	FileContextCachePath  string
-	Planning              config.AgenticPlanningConfig
-	// MaxTasksPerPhase caps the tasks in one next-phase plan (gateway.max_tasks_per_phase).
-	MaxTasksPerPhase int
-	Tiered           config.TieredConfig
-	TopicGuard       config.TopicGuardConfig
-	ToolManifest     config.ToolManifestConfig
-	Batching         config.BatchingConfig
-	ProviderBreakers *safety.ProviderBreakers
-	HealingDisabled  bool
-	MaxHealingTasks  int
-	Split            config.SplitConfig
-	// Routes is the agents: and stages: table. The worker resolves it where it
-	// picks a stage agent, so a route can name an acp agent.
-	Routes route.Table
-	// ACP runs the stages routed to acp agents; nil when no agent is kind acp.
-	ACP *ACPRuntime
-}
-
-func normalizeOpts(opts WorkerOptions) WorkerOptions {
-	if opts.GoldenCycleCap <= 0 {
-		opts.GoldenCycleCap = config.DefaultGoldenCycleCap
-	}
-	if opts.GoldenStallCap <= 0 {
-		opts.GoldenStallCap = config.DefaultGoldenStallCap
-	}
-	if opts.MaxRetries < 1 {
-		opts.MaxRetries = DefaultMaxRetries
-	}
-	if opts.HeartbeatInterval <= 0 {
-		opts.HeartbeatInterval = 30 * time.Second
-	}
-	if opts.SandboxWallTimeout <= 0 {
-		opts.SandboxWallTimeout = 10 * time.Minute
-	}
-	if len(opts.SandboxEnvAllowlist) == 0 {
-		opts.SandboxEnvAllowlist = []string{"PATH", "HOME", "LANG", "LC_ALL", "USER"}
-	}
-	if len(opts.SandboxExtraEnv) == 0 {
-		opts.SandboxExtraEnv = []string{"CI=true", "DEBIAN_FRONTEND=noninteractive", "NO_COLOR=1"}
-	}
-	if opts.MaxToolIterations <= 0 {
-		opts.MaxToolIterations = config.DefaultMaxToolIterations
-	}
-	if opts.AgenticTruncatorMax <= 0 {
-		opts.AgenticTruncatorMax = config.DefaultAgenticTruncatorMax
-	}
-	if opts.AgenticCharacterBudget < 0 {
-		opts.AgenticCharacterBudget = config.DefaultAgenticCharacterBudget
-	}
-	if opts.LegacyHandoffTimeout <= 0 {
-		opts.LegacyHandoffTimeout = config.DefaultLegacyHandoffTimeout
-	}
-	if opts.Batching.MaxBatchSize < 1 {
-		opts.Batching.MaxBatchSize = config.DefaultBatchingMaxBatchSize
-	}
-	if opts.Batching.MaxBatchSize > config.MaxBatchingMaxBatchSize {
-		opts.Batching.MaxBatchSize = config.MaxBatchingMaxBatchSize
-	}
-	return opts
-}
 
 func (w *Worker) setupFileContext(opts WorkerOptions) {
 	if !opts.FileContext.Enabled || opts.FileContextCachePath == "" {
@@ -246,38 +129,6 @@ func (w *Worker) wireHarness(
 	w.h().messageEditor = agentcontext.NewMessageEditor(w.h().checkpointStore, w.auditLogger, nil)
 	w.h().topicGuard = agentruntime.NewTopicGuard(gw, opts.TopicGuard)
 	w.h().toolManifest = agenttools.NewToolManifest(opts.ToolManifest)
-}
-
-// processAgentic runs the builtin agentic engine for one task attempt.
-func (w *Worker) processAgentic(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) (LoopResult, bool) {
-	engine := agentic.NewEngine(agentic.Config{
-		Store: w.store, Gateway: w.gateway, Sandbox: w.sandbox,
-		SandboxEnvAllowlist: w.sandboxEnvAllowlist,
-		SandboxExtraEnv:     w.sandboxExtraEnv,
-		SandboxWallTimeout:  w.sandboxWallTimeout,
-		FileContextCfg:      w.fileContextCfg, DocStore: w.h().docStore,
-		ContextCfg: w.contextCfg, ContextTruncation: w.contextTruncation,
-		MaxToolIterations:       w.maxToolIterations,
-		BudgetTracker:           w.budgetTracker,
-		ContextWarningThreshold: w.contextWarningThreshold,
-		ToolFailureStreak:       w.toolFailureStreak, TruncatorMax: w.truncatorMax,
-		CharacterBudget: w.characterBudget, PlanningCfg: w.planningCfg,
-		MessageEditor: w.h().messageEditor, CheckpointStore: w.h().checkpointStore,
-		Capabilities: w.h().capabilities, TopicGuard: w.h().topicGuard,
-		CriteriaMet: w.UpdateCriteriaMet,
-	}, w)
-	w.attempts.begin(task.ID)
-	audit := w.beginTaskAudit(task, project, profile.Provider)
-	result, ok := w.runAgenticAttempt(ctx, engine, task, project, profile)
-	succeeded := ok && result.IsTerminalSuccess()
-	audit.failed = !succeeded
-	audit.reviewHandoff = succeeded && profile.RequireReview
-	w.finishTaskAudit(task, project, profile.Provider, audit)
-	w.attempts.finish(task.ID, succeeded)
-	if succeeded {
-		w.clearAttemptHandoff(ctx, task)
-	}
-	return result, ok
 }
 
 // newWorkerCore constructs the core (non-harness) Worker fields.
