@@ -37,7 +37,7 @@ const (
 	ToolNameDelegate         = toolNameDelegate
 	ToolNameDelegateParallel = toolNameDelegateParallel
 	ToolNameAskHuman         = toolNameAskHuman
-	ToolErrorPrefix          = toolErrorPrefix
+	ToolErrorPrefix          = hooks.ToolErrorPrefix
 )
 
 type ToolExecutor struct {

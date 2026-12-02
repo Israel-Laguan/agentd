@@ -156,3 +156,7 @@ func FatalResult(callID, message string, elapsedMs int64) ToolResult {
 		ElapsedMs: elapsedMs,
 	}
 }
+
+// ToolErrorPrefix marks strings from JSON error encoders so classifiers can
+// tell tool errors from ordinary content.
+const ToolErrorPrefix = "\x1eagentd/tool-error\x1e"
