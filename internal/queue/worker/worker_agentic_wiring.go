@@ -103,7 +103,8 @@ func (w *Worker) wireHarness(
 }
 
 // harnessStates holds each Worker's harness state, so the core Worker struct
-// holds none (T-082). Keys are weak and a cleanup drops the entry once the
+// holds none of the fields in harnessState (T-082). The hook chain and the
+// needs-context interceptor stay on Worker itself. Keys are weak and a cleanup drops the entry once the
 // Worker is collected.
 var harnessStates sync.Map // weak.Pointer[Worker] -> *harnessState
 

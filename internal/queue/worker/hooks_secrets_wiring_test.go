@@ -1,15 +1,15 @@
 package worker
 
 import (
-	agenthooks "agentd/internal/agent/hooks"
-	"agentd/internal/sandbox"
 	"context"
 	"strings"
 	"testing"
 	"time"
 
+	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
+	"agentd/internal/sandbox"
 )
 
 func TestNewWorker_CredentialDetectionBlocksArgs(t *testing.T) {

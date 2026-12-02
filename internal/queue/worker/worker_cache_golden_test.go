@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	wskills "agentd/internal/agent/skills"
+	"agentd/internal/capabilities"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -62,10 +63,17 @@ func buildTestWorker(t *testing.T) *Worker {
 	w.h().capabilities.Register("zeta", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "zeta_two", Description: "z"}, {Name: "shared", Description: "s"}, {Name: "alpha_one", Description: "dup"}},
 	})
-	w.h().capabilities.Register("scoped-adapter", &fakeCapabilityAdapter{
+	return w
+}
+
+// buildScopedRegistry is the session-scoped registry merged in as extra, so the
+// golden test covers the AgenticToolsWithExtras merge path.
+func buildScopedRegistry() *capabilities.Registry {
+	r := newTestCapabilityRegistry()
+	r.Register("scoped-adapter", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "scoped_three", Description: "sc"}},
 	})
-	return w
+	return r
 }
 
 func executeRequest(t *testing.T, w *Worker, task models.Task, project models.Project, profile models.AgentProfile) ([]byte, []byte) {
@@ -74,7 +82,7 @@ func executeRequest(t *testing.T, w *Worker, task models.Task, project models.Pr
 	if err != nil {
 		t.Fatal(err)
 	}
-	tools, _ := w.AgenticToolsWithExtras(context.Background(), w.h().toolExecutor, nil)
+	tools, _ := w.AgenticToolsWithExtras(context.Background(), newTestToolExecutor(nil, t.TempDir(), nil, 0), buildScopedRegistry())
 	tools, _ = w.FilterAgenticTools(tools, nil, task, profile)
 	messagesBytes, err := json.Marshal(messages)
 	require.NoError(t, err)

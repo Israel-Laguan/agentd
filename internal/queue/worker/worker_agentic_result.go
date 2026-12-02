@@ -65,7 +65,8 @@ func (w *Worker) handleLoopResult(ctx context.Context, task models.Task, result 
 }
 
 // handleAgenticToolFailure routes an agentic LoopToolFailure. A tool refused by
-// an unavailable required jail is terminal for the same reason as above; a
+// an unavailable required jail is terminal for the same reason as an unavailable jail in
+// handleFailedSandboxResult (the model cannot fix a missing jail); a
 // no-progress stop or an unverified finish goes to a human; any other tool
 // failure, including a finish right after a failed command, keeps the retry
 // path (B-052, T-055b gap 3).

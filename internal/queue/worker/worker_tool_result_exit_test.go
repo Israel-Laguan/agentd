@@ -19,7 +19,10 @@ func TestToolResultExitCode(t *testing.T) {
 			"bash_failure", agentClassifyBuiltinToolResult("c1", agenthooks.ToolNameBash, agentSandboxFailureJSON(sandbox.Result{ExitCode: 127}), 0), 127,
 		},
 		{
-			"bash_failure_no_exit_code", agentClassifyBuiltinToolResult("c1", agenthooks.ToolNameBash, agentSandboxFailureJSON(sandbox.Result{}), 0), -1,
+			"bash_failure_zero_exit_code", agentClassifyBuiltinToolResult("c1", agenthooks.ToolNameBash, agentSandboxFailureJSON(sandbox.Result{}), 0), -1,
+		},
+		{
+			"bash_failure_missing_exit_code", agentClassifyBuiltinToolResult("c1", agenthooks.ToolNameBash, agenthooks.ToolErrorPrefix+`{"error":"boom"}`, 0), -1,
 		},
 		{"vetoed", agenthooks.VetoedResult("c1", "blocked"), -1},
 		{"error_no_code", agenthooks.NonRetryableErrorResult("c1", "fail", "", 0), -1},

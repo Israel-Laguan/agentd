@@ -22,8 +22,8 @@ type PluginMounter interface {
 	MountSession(names []string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
 }
 
-// WorkerOptions configures a Worker. Capabilities wiring is harness; only the
-// builtin host reads it.
+// WorkerOptions configures a Worker. Capabilities is read by the task batcher
+// (core) and by the builtin host harness.
 type WorkerOptions struct {
 	GoldenCycleCap             int
 	GoldenStallCap             int
