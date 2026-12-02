@@ -16,6 +16,7 @@ import (
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
+	"agentd/internal/sandbox"
 	"agentd/internal/testutil"
 )
 
@@ -481,4 +482,19 @@ type mockMemoryRetriever struct {
 
 func (m *mockMemoryRetriever) Recall(_ context.Context, _, _, _ string) []models.Memory {
 	return m.memories
+}
+
+type mockAgenticSandbox struct {
+	results        map[string]sandbox.Result
+	executionCount int
+	lastCommand    string
+}
+
+func (m *mockAgenticSandbox) Execute(_ context.Context, payload sandbox.Payload) (sandbox.Result, error) {
+	m.executionCount++
+	m.lastCommand = payload.Command
+	if result, ok := m.results[payload.Command]; ok {
+		return result, nil
+	}
+	return sandbox.Result{Success: true, ExitCode: 0, Stdout: "mock output"}, nil
 }
