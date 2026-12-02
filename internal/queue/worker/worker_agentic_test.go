@@ -10,7 +10,7 @@ import (
 	"time"
 
 	agentcontext "agentd/internal/agent/context"
-	"agentd/internal/capabilities"
+	"agentd/internal/capability"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
@@ -20,7 +20,7 @@ import (
 
 func TestExecuteAgenticTool_CapabilityRegistry(t *testing.T) {
 	t.Parallel()
-	registry := capabilities.NewRegistry()
+	registry := capability.NewRegistry()
 	registry.Register("fake", fakeCapabilityCallAdapter{
 		name: "fake",
 		tools: []gateway.ToolDefinition{
@@ -49,7 +49,7 @@ func TestExecuteAgenticTool_CapabilityRegistry(t *testing.T) {
 
 func TestDispatchTool_ScopedCapabilityWithoutAdapterIndex(t *testing.T) {
 	t.Parallel()
-	scopedRegistry := capabilities.NewRegistry()
+	scopedRegistry := capability.NewRegistry()
 	scopedRegistry.Register("scoped_fake", fakeCapabilityCallAdapter{
 		name: "scoped_fake",
 		tools: []gateway.ToolDefinition{
@@ -58,7 +58,7 @@ func TestDispatchTool_ScopedCapabilityWithoutAdapterIndex(t *testing.T) {
 	})
 
 	w := &Worker{}
-	w.h().capabilities = capabilities.NewRegistry() // Empty global registry
+	w.h().capabilities = capability.NewRegistry() // Empty global registry
 	ex := agenttools.NewToolExecutor(nil, t.TempDir(), nil, 0)
 
 	// Build a tool call for the scoped tool
@@ -87,7 +87,7 @@ func TestDispatchTool_ScopedCapabilityWithoutAdapterIndex(t *testing.T) {
 }
 
 func TestAgenticToolsIncludesExecutorAndCapabilityTools(t *testing.T) {
-	registry := capabilities.NewRegistry()
+	registry := capability.NewRegistry()
 	registry.Register("fake", fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{
 			{

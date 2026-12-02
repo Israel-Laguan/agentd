@@ -10,7 +10,7 @@ import (
 	agentcontext "agentd/internal/agent/context"
 	hooks "agentd/internal/agent/hooks"
 	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/capabilities"
+	"agentd/internal/capability"
 	"agentd/internal/gateway"
 	"agentd/internal/sandbox"
 )
@@ -20,9 +20,9 @@ func newTestToolExecutor(sb sandbox.Executor, dir string, env []string, timeout 
 	return agenttools.NewToolExecutor(sb, dir, env, timeout)
 }
 
-// newTestCapabilityRegistry builds an empty capabilities.Registry for tests.
-func newTestCapabilityRegistry() *capabilities.Registry {
-	return capabilities.NewRegistry()
+// newTestCapabilityRegistry builds an empty capability.Registry for tests.
+func newTestCapabilityRegistry() *capability.Registry {
+	return capability.NewRegistry()
 }
 
 // newInjectionTestWorker builds a worker with a fake capability for injection tests.
@@ -33,7 +33,7 @@ func newInjectionTestWorker(t interface {
 	t.Helper()
 	sink := &mockEventSink{}
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "external api response\n", Success: true}}
-	registry := capabilities.NewRegistry()
+	registry := capability.NewRegistry()
 	registry.Register("fake", fakeCapabilityCallAdapter{
 		name:  "fake",
 		tools: []gateway.ToolDefinition{{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}}},

@@ -66,6 +66,30 @@ do the actual work
 	if len(requests) != 3 {
 		t.Fatalf("expected 3 gateway calls (parent, nested, parent-final), got %d", len(requests))
 	}
+	assertNestedDelegationRequest(t, requests[1])
+}
+
+func assertNestedDelegationRequest(t *testing.T, request gateway.AIRequest) {
+	t.Helper()
+	if len(request.Messages) == 0 {
+		t.Fatal("nested delegation request has no messages")
+	}
+	nestedMessages := request.Messages
+	if !requestContainsText(nestedMessages, "do the actual work") {
+		t.Errorf("nested request does not include the nested purpose: %#v", nestedMessages)
+	}
+	if !requestContainsText(nestedMessages, "do nested work") {
+		t.Errorf("nested request does not include the delegated task: %#v", nestedMessages)
+	}
+}
+
+func requestContainsText(messages []gateway.PromptMessage, text string) bool {
+	for _, message := range messages {
+		if strings.Contains(message.Content, text) {
+			return true
+		}
+	}
+	return false
 }
 
 func TestSubagentDelegate_ExecuteToolDepthExceeded(t *testing.T) {

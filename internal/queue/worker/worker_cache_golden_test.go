@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	wskills "agentd/internal/agent/skills"
-	"agentd/internal/capabilities"
+	"agentd/internal/capability"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -68,7 +68,7 @@ func buildTestWorker(t *testing.T) *Worker {
 
 // buildScopedRegistry is the session-scoped registry merged in as extra, so the
 // golden test covers the AgenticToolsWithExtras merge path.
-func buildScopedRegistry() *capabilities.Registry {
+func buildScopedRegistry() *capability.Registry {
 	r := newTestCapabilityRegistry()
 	r.Register("scoped-adapter", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "scoped_three", Description: "sc"}},
