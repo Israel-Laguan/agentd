@@ -166,7 +166,7 @@ task["id"], task["project_id"], task["state"]
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `gateway.truncation.strategy` | `head_tail` | How the agent and its subagents cut working context over the `queue.agentic_context` budgets (`head_tail` or `middle_out`). |
+| `gateway.truncation.strategy` | `head_tail` | Retained for the legacy builtin harness only (`head_tail` or `middle_out`); it cuts nothing for ACP agents. The `queue.agentic_context` budgets it used were removed. |
 | `gateway.truncation.head_ratio` | `0.5` | Share kept from the head wherever `head_tail` applies (this strategy, or `gateway.truncator.policy`). |
 | `gateway.truncation.max_input_chars` | `12000` | Not implemented: parsed and ignored. Use `gateway.truncator.max_input_chars`. |
 | `gateway.truncation.stash_threshold` | _(configured)_ | Character threshold above which content is saved to the file stash. |

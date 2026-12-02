@@ -14,6 +14,7 @@ func TestLoadRemovedHarnessKeys(t *testing.T) {
 		{"agentic.tool_failure_streak", "agentic:\n  tool_failure_streak: 2\n"},
 		{"agentic.topic_guard", "agentic:\n  topic_guard: {enabled: true}\n"},
 		{"agentic.tool_rate_limits", "agentic:\n  tool_rate_limits: {bash: 5}\n"},
+		{"agentic.topic_guard", "agentic.topic_guard.enabled: true\n"},
 		{"agentic.review", "agentic:\n  review: {enabled: true}\n"},
 		{"agentic.skills", "agentic:\n  skills: {top_k: 3}\n"},
 		{"agentic.file_context", "agentic:\n  file_context: {enabled: true}\n"},

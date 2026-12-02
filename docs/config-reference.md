@@ -168,7 +168,7 @@ stages:
 
 ### Truncation
 
-`truncator.policy` (`head_tail`, `middle_out`, `summarize`, or `reject`) controls gateway request truncation. `truncation.head_ratio` selects the retained head share, and `truncation.stash_threshold` sets the file-stash offload. `truncation.max_input_chars` is not implemented: use `truncator.max_input_chars`.
+`truncator.policy` (`head_tail`, `middle_out`, `summarize`, or `reject`) controls gateway request truncation. `truncation.strategy` (`head_tail` or `middle_out`) is still parsed but only the retained legacy harness reads it. `truncation.head_ratio` selects the retained head share, and `truncation.stash_threshold` sets the file-stash offload. `truncation.max_input_chars` is not implemented: use `truncator.max_input_chars`.
 
 ### MCP servers
 
@@ -195,7 +195,7 @@ The remaining settings configure shared coordinator controls. External agents ow
 | `audit` | Controls the structured JSONL audit log. |
 | `external_tools` | Configures which external tool results receive injection-resistance wrapping; an empty list wraps all non-builtin tools. |
 | `disable_credential_detection` | Disables the credential detection hook when true. |
-| `scheduler` | Cron/deferred dispatch, checked every `tick_interval` (default `1m`); task fields: `id`, `cron_expr`, `run_after`, `task_type`, `context_fn`, `context_args`, `output_target`, `title`, `description_template`, `project_id`. Each task needs its own `project_id` or `scheduler.project_id`. A `run_after` task without `cron_expr` runs once. |
+| `scheduler` | Cron/deferred dispatch, checked every `tick_interval` (default `1m`); task fields: `id`, `cron_expr`, `run_after`, `task_type`, `context_fn`, `context_args`, `output_target`, `title`, `description_template`, `project_id`. A task runs in its `project_id`, else `scheduler.project_id`; with neither, config load fails when the scheduler is enabled (B-076). A `run_after` task without `cron_expr` runs once, and a restart does not run it again (B-088). |
 | `batching` | Configures grouping of eligible claimed tasks; ACP execution tasks run separately. |
 | `tool_manifest` | Filters tool definitions by task type and affects batch eligibility. |
 

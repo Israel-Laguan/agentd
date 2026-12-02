@@ -97,6 +97,13 @@ func collectConfigKeys(keys map[string]bool, prefix string, values map[string]an
 		if prefix != "" {
 			key = prefix + "." + key
 		}
+		// A dotted leaf such as "agentic.topic_guard.enabled" also sets its
+		// ancestors, so nested removed keys match however the file spells them.
+		for i := 0; i < len(key); i++ {
+			if key[i] == '.' {
+				keys[key[:i]] = true
+			}
+		}
 		keys[key] = true
 		if nested, ok := value.(map[string]any); ok {
 			collectConfigKeys(keys, key, nested)
@@ -108,13 +115,13 @@ func unknownRemovedQueueAgentic(fileKeys map[string]bool, process, dotenv map[st
 	var problems []string
 	for key := range fileKeys {
 		if strings.HasPrefix(key, "queue.agentic_") && !knownRemovedQueueAgentic(key) {
-			problems = append(problems, removedKey{Key: key}.problem())
+			problems = append(problems, fmt.Sprintf("%s is not a supported key; the queue.agentic_* settings were removed, delete it", key))
 		}
 	}
 	for _, values := range []map[string]string{process, dotenv} {
 		for name := range values {
 			if strings.HasPrefix(name, "AGENTD_QUEUE_AGENTIC_") && !knownRemovedQueueAgenticEnv(name) {
-				problems = append(problems, fmt.Sprintf("queue.agentic_ setting %s was removed; delete it", name))
+				problems = append(problems, fmt.Sprintf("%s is not a supported setting; the queue.agentic_* settings were removed, delete it", name))
 			}
 		}
 	}

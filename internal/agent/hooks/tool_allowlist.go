@@ -2,16 +2,17 @@ package hooks
 
 import "strings"
 
-// ProfileAllowlist normalizes the configured names; nil means every tool is allowed.
+// ProfileAllowlist normalizes the configured names. nil (empty input) means every
+// tool is allowed; a non-empty list of only blank names allows none.
 func ProfileAllowlist(tools []string) map[string]bool {
+	if len(tools) == 0 {
+		return nil
+	}
 	allowed := make(map[string]bool, len(tools))
 	for _, tool := range tools {
 		if name := strings.ToLower(strings.TrimSpace(tool)); name != "" {
 			allowed[name] = true
 		}
-	}
-	if len(allowed) == 0 {
-		return nil
 	}
 	return allowed
 }

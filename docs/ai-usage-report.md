@@ -148,9 +148,9 @@ each layer (a call can be cut by more than one):
 
 | Column | Layer | Limit |
 | --- | --- | --- |
-| `ZONE` | Working zone, in `PrepareContext` | `queue.agentic_context` (budgets sum to the zone total) |
-| `BUDGET` | Character budget with the configured strategy | `queue.agentic_character_budget`, which inherits `gateway.truncator.max_input_chars` (12,000) when 0; the strategy is `gateway.truncation.strategy` |
-| `HEAD` | Agentic head cut | the same character budget, plus `queue.agentic_truncator_max` messages |
+| `ZONE` | Working zone, in `PrepareContext` | `queue.agentic_context` (removed; applies to builtin-harness records only) |
+| `BUDGET` | Character budget with the configured strategy | `queue.agentic_character_budget` (removed; builtin-harness records only), which inherits `gateway.truncator.max_input_chars` (12,000) when 0; the strategy is `gateway.truncation.strategy` |
+| `HEAD` | Agentic head cut | the same character budget, plus `queue.agentic_truncator_max` messages (removed; builtin-harness records only) |
 | `ROUTER` | The gateway's own truncator | `gateway.truncator.max_input_chars`; agentic calls skip it |
 
 Compare `INPUT_CHARS` per call with these limits. The 12,000-character layers
