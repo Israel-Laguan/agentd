@@ -24,7 +24,7 @@ Put this in GitHub **About**, README hero, and any landing page. Do not lead wit
 
 **Category slot:** self-hosted work runtime for multi-step projects with approval, cheap/local models, and failure → human tickets.
 
-**Closest cousins (for contrast, not clone):** agent-kanban, HAR, harness-kanban, Open Agent Harness — they wrap or orchestrate *someone else’s* loop; we own the board **and** the workers.
+**Closest cousins (for contrast, not clone):** agent-kanban, HAR, harness-kanban, Open Agent Harness — they wrap or orchestrate *someone else’s* loop; we own the board and coordinate external agents.
 
 ---
 

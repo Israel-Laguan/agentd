@@ -16,10 +16,10 @@ graph LR
     Frontdesk -->|"Approved plan"| Board
     Frontdesk -->|"Project workspace"| FS[File System]
     Daemon[Queue and Cron Daemon] -->|"Poll and reconcile"| Board
-    Daemon -->|"Spawn or cancel"| Worker[Worker Process]
+    Daemon -->|"Dispatch or cancel"| Worker[Coordinator Worker]
+    Worker -->|"ACP execution"| Agent[External Agent]
     Worker -->|"Task state and comments"| Board
-    Worker -->|"Commands and logs"| FS
-    Worker -->|"Action request"| Truncator
+    Agent -->|"Workspace work"| FS
     Board -->|"Events"| API
     API -->|"SSE pulse"| Human
     Daemon -->|"Maintenance jobs"| Librarian[Librarian and Memory]
@@ -59,10 +59,10 @@ graph LR
 - **Today:** Daemon startup and loops live in [`internal/queue/daemon.go`](../internal/queue/daemon.go) and [`internal/queue/loop.go`](../internal/queue/loop.go); worker limits are controlled by [`internal/queue/safety/semaphore.go`](../internal/queue/safety/semaphore.go); LLM outage gating lives in [`internal/queue/safety/breaker.go`](../internal/queue/safety/breaker.go). Each dispatched goroutine is wrapped with `context.WithTimeout(queue.task_deadline)` (default 10 min) for wall-clock timeout enforcement, and polling uses adaptive backoff (doubles up to `queue.poll_max_interval` when idle, resets on claim).
 - **Spec role:** The daemon is the heartbeat. It polls the board, respects configured concurrency, starts workers, cancels workers, reconciles PIDs, and runs maintenance jobs. Maintenance components (disk watchdog, memory curator) are invoked in-process; routing them through `_system` Kanban tasks is a roadmap item.
 
-### Worker Process
+### Coordinator Worker
 
 - **Today:** Task processing lives in [`internal/queue/worker/worker.go`](../internal/queue/worker/worker.go), while command execution is isolated by [`internal/sandbox/executor.go`](../internal/sandbox/executor.go). The worker attaches SQLite `house_rules` (same key as Frontdesk) into the LLM gateway context before the LLM is called.
-- **Spec role:** A worker is an isolated task runner. It reads a task from the board, runs an agentic tool loop with the LLM, executes the tools in the workspace, streams logs, and commits task outcome through SQLite.
+- **Spec role:** A coordinator worker claims a task, routes execution to an external ACP agent in the workspace jail, handles permissions and human handoffs, and records the outcome on the board. The external agent owns its execution loop.
 
 ### Context Truncator
 
@@ -184,20 +184,15 @@ sequenceDiagram
     participant Board
     participant Worker
     participant FS
-    participant Truncator
-    participant LLM
+    participant Agent as External ACP agent
 
     Daemon->>Board: Claim READY tasks
     Board-->>Daemon: QUEUED tasks
     Daemon->>Worker: Spawn bounded worker
     Worker->>Board: Mark RUNNING with PID
-    Worker->>FS: Read workspace
-    loop Until final text, no tool_calls
-        Worker->>Truncator: Prompt with tool definitions
-        Truncator->>LLM: Budgeted prompt
-        LLM-->>Worker: Assistant message with tool_calls or final text
-        Worker->>FS: Run each tool call (bash, read, write) and write logs
-    end
+    Worker->>Agent: Start jailed session with task context
+    Agent->>FS: Work in workspace
+    Agent-->>Worker: Report outcome or request human input
     Worker->>Board: Append events
     Worker->>Board: Commit COMPLETED or FAILED
 ```

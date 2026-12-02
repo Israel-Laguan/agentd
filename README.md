@@ -38,6 +38,20 @@ make build
 
 **Harness reliability (restart mid-task, provider fallback, disk watchdog, memory recall):** proven by the e2e journey suite — see [`docs/harness-reliability.md`](docs/harness-reliability.md) and [`docs/testing/journeys.md`](docs/testing/journeys.md); run it with `make test-e2e`.
 
+### Configure an execution agent
+
+Task execution requires an external ACP agent. Install [opencode](https://opencode.ai/docs/), run `opencode auth login`, and add an agent and route to `~/.agentd/config.yaml`. Choose a model available to your account:
+
+```yaml
+agents:
+  coder: {kind: acp, preset: opencode, model: "opencode/deepseek-v4.1-flash-free"}
+stages:
+  exec.turn:
+    default: coder
+```
+
+Without an `exec.turn` route, tasks that need an execution agent fail and require human attention. See [running an external agent](docs/acp-presets.md) for credentials, model selection, and sandbox requirements.
+
 ### First Run
 
 **Recommended: LiteLLM / Poolside (or local mock)**
