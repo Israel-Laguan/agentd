@@ -194,7 +194,7 @@ func (w *Worker) DispatchToolWithHooks(
 		return tr, suspended
 	}
 
-	retry := w.toolRetrier != nil && w.toolRetries.Allows(call.Function.Name)
+	retry := w.h().toolRetrier != nil && w.toolRetries.Allows(call.Function.Name)
 	tr = w.dispatchToolWithProject(ctx, sessionID, projectID, call, toolToAdapter, toolExecutor, scopedCapabilities, retry, callEnv, &hookCtx)
 
 	if taskHooks != nil {
@@ -272,7 +272,7 @@ func (w *Worker) newAgenticTaskToolExecutor(project models.Project, task models.
 		agenttools.BuildSandboxEnv(w.sandboxEnvAllowlist, w.sandboxExtraEnv),
 		w.sandboxWallTimeout,
 	).ForTask(task.ID, task.ProjectID)
-	if w.fileContextCfg.Enabled && w.docStore != nil {
+	if w.fileContextCfg.Enabled && w.h().docStore != nil {
 		taskQuery := strings.TrimSpace(task.Description)
 		if ctx := strings.TrimSpace(project.OriginalInput); ctx != "" {
 			if taskQuery != "" {
@@ -289,7 +289,7 @@ func (w *Worker) newAgenticTaskToolExecutor(project models.Project, task models.
 		}
 		ex.SetFilePipeline(wfilecontext.NewFilePipeline(wfilecontext.FilePipelineConfig{
 			Workspace: project.WorkspacePath,
-			Store:     w.docStore,
+			Store:     w.h().docStore,
 			Embedder:  embedder,
 			TopK:      w.fileContextCfg.TopK,
 			TaskQuery: taskQuery,

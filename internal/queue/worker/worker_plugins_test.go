@@ -1,6 +1,7 @@
 package worker
 
 import (
+	agenttools "agentd/internal/agent/tools"
 	"testing"
 	"time"
 
@@ -8,7 +9,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/capabilities"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
@@ -167,7 +167,7 @@ func TestDispatchToolWithHooks_PreHookVeto(t *testing.T) {
 	result, suspended := w.DispatchToolWithHooks(
 		t.Context(), "s1", "p1", "", time.Now(), call, nil, nil, taskHooks, nil, "",
 	)
-	assert.Equal(t, agenttools.ToolStatusVetoed, result.Status)
+	assert.Equal(t, agenthooks.ToolStatusVetoed, result.Status)
 	assert.Equal(t, "denied", result.Content)
 	assert.False(t, suspended)
 }

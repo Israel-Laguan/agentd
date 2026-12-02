@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 
-	agenttools "agentd/internal/agent/tools"
+	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
 )
@@ -28,11 +28,11 @@ func (w *Worker) handleFailedSandboxResult(ctx context.Context, task models.Task
 // failure, including a finish right after a failed command, keeps the retry
 // path (B-052, T-055b gap 3).
 func (w *Worker) handleAgenticToolFailure(ctx context.Context, task models.Task, meta LoopMeta, payload string) {
-	if meta.ErrorCode == agenttools.ToolErrorCodeSandboxUnavailable {
+	if meta.ErrorCode == agenthooks.ToolErrorCodeSandboxUnavailable {
 		w.failTerminal(ctx, task, fmt.Errorf("%w: %s", models.ErrSandboxUnavailable, payload), models.TaskStateFailed)
 		return
 	}
-	if meta.ErrorCode == agenttools.ToolErrorCodeNoProgress || meta.ErrorCode == agenttools.ToolErrorCodeUnverified {
+	if meta.ErrorCode == agenthooks.ToolErrorCodeNoProgress || meta.ErrorCode == agenthooks.ToolErrorCodeUnverified {
 		// A retry would run the same cycle again (B-081); a human has to fix
 		// the cause, e.g. expose the toolchain with sandbox.toolchain_paths.
 		w.failTerminal(ctx, task, errors.New(payload), models.TaskStateFailedRequiresHuman)
@@ -43,9 +43,9 @@ func (w *Worker) handleAgenticToolFailure(ctx context.Context, task models.Task,
 
 // isSandboxUnavailableResult reports whether a tool result is a refusal by an
 // unavailable required jail.
-func isSandboxUnavailableResult(tr agenttools.ToolResult) bool {
+func isSandboxUnavailableResult(tr agenthooks.ToolResult) bool {
 	if tr.Error == nil {
 		return false
 	}
-	return tr.Error.Code == agenttools.ToolErrorCodeSandboxUnavailable
+	return tr.Error.Code == agenthooks.ToolErrorCodeSandboxUnavailable
 }

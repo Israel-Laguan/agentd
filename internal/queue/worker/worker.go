@@ -9,25 +9,19 @@ import (
 	"os"
 	"time"
 
-	"agentd/internal/capabilities"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
+	"agentd/internal/queue/runaudit"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
 	"agentd/internal/stage"
 
-	agentcontext "agentd/internal/agent/context"
-	wfilecontext "agentd/internal/agent/filecontext"
 	agenthooks "agentd/internal/agent/hooks"
-	agentruntime "agentd/internal/agent/runtime"
-	wsession "agentd/internal/agent/session"
 	wskills "agentd/internal/agent/skills"
-	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/queue/worker/agentic"
 )
 
 const DefaultMaxRetries = 3
@@ -64,11 +58,8 @@ type Worker struct {
 	maxToolIterations       int
 	truncatorMax            int
 	characterBudget         int
-	toolExecutor            *agenttools.ToolExecutor
 	toolTimeouts            config.ToolTimeoutsConfig
 	toolRetries             config.ToolRetriesConfig
-	toolRetrier             *agenttools.RetryingExecutor
-	capabilities            *capabilities.Registry
 	tokenBudget             int
 	budgetTracker           spec.BudgetTracker
 	hooks                   *agenthooks.HookChain
@@ -80,7 +71,7 @@ type Worker struct {
 	skillRouter             *wskills.SkillRouter
 	legacyHandoffTimeout    time.Duration
 	externalTools           map[string]struct{}
-	auditLogger             *agentruntime.AuditLogger
+	auditLogger             *runaudit.AuditLogger
 	approvalGates           config.ApprovalGatesConfig
 	contextWarningThreshold float64
 	toolFailureStreak       int
@@ -89,13 +80,9 @@ type Worker struct {
 	disableTokenRecording   bool
 	loopResultRecorder      func(LoopResult)
 	fileContextCfg          config.FileContextConfig
-	docStore                *wfilecontext.DocStore
 	planningCfg             config.AgenticPlanningConfig
 	tieredCfg               config.TieredConfig
-	messageEditor           *agentcontext.MessageEditor
-	checkpointStore         wsession.CheckpointStore
-	topicGuard              *agentruntime.TopicGuard
-	toolManifest            *agenttools.ToolManifest
+	harness                 *harnessState
 	batcher                 *TaskBatcher
 	healingEnabled          bool
 	maxHealingTasks         int
@@ -110,11 +97,6 @@ type MemoryRetriever interface {
 type TokenUsageStore interface {
 	AddTokenUsage(ctx context.Context, taskID string, tokens int) error
 	AddUsageDetails(ctx context.Context, taskID string, details spec.UsageDetails) error
-}
-
-type PluginMounter interface {
-	MountProject(workspacePath string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
-	MountSession(names []string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
 }
 
 var errNoTaskCreationAgent = errors.New("worker: no task-creation agent or gateway configured")
@@ -256,35 +238,4 @@ func (w *Worker) dispatchTieredStep(ctx context.Context, task models.Task, proje
 	}
 	w.processTieredStep(ctx, task, project, profile, w.tieredStepKind(task), parents[0])
 	return true
-}
-
-func (w *Worker) processAgentic(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) (LoopResult, bool) {
-	engine := agentic.NewEngine(agentic.Config{
-		Store: w.store, Gateway: w.gateway, Sandbox: w.sandbox,
-		SandboxEnvAllowlist: w.sandboxEnvAllowlist,
-		SandboxExtraEnv:     w.sandboxExtraEnv,
-		SandboxWallTimeout:  w.sandboxWallTimeout,
-		FileContextCfg:      w.fileContextCfg, DocStore: w.docStore,
-		ContextCfg: w.contextCfg, ContextTruncation: w.contextTruncation,
-		MaxToolIterations:       w.maxToolIterations,
-		BudgetTracker:           w.budgetTracker,
-		ContextWarningThreshold: w.contextWarningThreshold,
-		ToolFailureStreak:       w.toolFailureStreak, TruncatorMax: w.truncatorMax,
-		CharacterBudget: w.characterBudget, PlanningCfg: w.planningCfg,
-		MessageEditor: w.messageEditor, CheckpointStore: w.checkpointStore,
-		Capabilities: w.capabilities, TopicGuard: w.topicGuard,
-		CriteriaMet: w.UpdateCriteriaMet,
-	}, w)
-	w.attempts.begin(task.ID)
-	audit := w.beginTaskAudit(task, project, profile.Provider)
-	result, ok := w.runAgenticAttempt(ctx, engine, task, project, profile)
-	succeeded := ok && result.IsTerminalSuccess()
-	audit.failed = !succeeded
-	audit.reviewHandoff = succeeded && profile.RequireReview
-	w.finishTaskAudit(task, project, profile.Provider, audit)
-	w.attempts.finish(task.ID, succeeded)
-	if succeeded {
-		w.clearAttemptHandoff(ctx, task)
-	}
-	return result, ok
 }

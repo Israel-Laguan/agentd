@@ -40,7 +40,7 @@ type delegateParallelArgs struct {
 //
 // Returns a structured ToolResult describing the outcome.
 func (w *Worker) DispatchTool(ctx context.Context, sessionID string, call gateway.ToolCall, toolToAdapter map[string]string, toolExecutor *agenttools.ToolExecutor) agenttools.ToolResult {
-	retry := w.toolRetrier != nil && w.toolRetries.Allows(call.Function.Name)
+	retry := w.h().toolRetrier != nil && w.toolRetries.Allows(call.Function.Name)
 	return w.dispatchToolWithProject(ctx, sessionID, "", call, toolToAdapter, toolExecutor, nil, retry, nil, nil)
 }
 
@@ -54,10 +54,10 @@ func (w *Worker) FilterAgenticTools(
 	profile models.AgentProfile,
 ) ([]gateway.ToolDefinition, map[string]string) {
 	tools, index = agenttools.FilterAllowedTools(tools, index, agenttools.ProfileAllowlist(profile.AllowedTools))
-	if w.toolManifest == nil {
+	if w.h().toolManifest == nil {
 		return tools, index
 	}
-	return w.toolManifest.Filter(tools, index, task, profile)
+	return w.h().toolManifest.Filter(tools, index, task, profile)
 }
 
 func (w *Worker) dispatchToolWithProject(ctx context.Context, sessionID, projectID string, call gateway.ToolCall, toolToAdapter map[string]string, toolExecutor *agenttools.ToolExecutor, scopedCapabilities *capabilities.Registry, retry bool, callEnv []string, auditParent *agenthooks.HookContext) agenttools.ToolResult {
@@ -135,7 +135,7 @@ func (w *Worker) runToolBody(ctx context.Context, sessionID, projectID string, c
 	case agenttools.ToolNameAskHuman:
 		return w.runAskHumanTool(ctx, sessionID, call, start)
 	default:
-		raw := executeCapabilityTool(ctx, call, toolToAdapter, w.capabilities, scopedCapabilities, callEnv)
+		raw := executeCapabilityTool(ctx, call, toolToAdapter, w.h().capabilities, scopedCapabilities, callEnv)
 		return agenttools.ClassifyCapabilityRawResult(call.ID, raw, time.Since(start).Milliseconds())
 	}
 }
@@ -159,8 +159,8 @@ func (w *Worker) executeToolWithRetry(
 		}
 		return tr
 	}
-	if retry && w.toolRetrier != nil {
-		return w.toolRetrier.Execute(ctx, runAttempt)
+	if retry && w.h().toolRetrier != nil {
+		return w.h().toolRetrier.Execute(ctx, runAttempt)
 	}
 	return runAttempt(ctx)
 }
@@ -169,7 +169,7 @@ func (w *Worker) executeToolWithRetry(
 // Use DispatchTool directly instead.
 func (w *Worker) executeAgenticTool(ctx context.Context, sessionID string, toolExec *agenttools.ToolExecutor, call gateway.ToolCall, toolToAdapter map[string]string) agenttools.ToolResult {
 	if toolExec == nil {
-		toolExec = w.toolExecutor
+		toolExec = w.h().toolExecutor
 	}
 	return w.DispatchTool(ctx, sessionID, call, toolToAdapter, toolExec)
 }
@@ -206,7 +206,7 @@ func (w *Worker) executeDelegateWithCapabilities(ctx context.Context, call gatew
 		toolExecutor.BuildEnv(callEnv...),
 		toolExecutor.WallTimeout(),
 		0, // depth=0: parent is delegating
-	).WithCapabilities(w.capabilities, scopedCaps).
+	).WithCapabilities(w.h().capabilities, scopedCaps).
 		WithExternalTools(w.externalTools).
 		WithAllowedTools(toolExecutor.AllowedTools()).
 		WithReadOnlyWorkspace(toolExecutor.ReadOnlyWorkspace()).
@@ -272,7 +272,7 @@ func (w *Worker) executeDelegateParallel(ctx context.Context, call gateway.ToolC
 		toolExecutor.BuildEnv(callEnv...),
 		toolExecutor.WallTimeout(),
 		0,
-	).WithCapabilities(w.capabilities, scopedCaps).
+	).WithCapabilities(w.h().capabilities, scopedCaps).
 		WithExternalTools(w.externalTools).
 		WithAllowedTools(toolExecutor.AllowedTools()).
 		WithReadOnlyWorkspace(toolExecutor.ReadOnlyWorkspace()).

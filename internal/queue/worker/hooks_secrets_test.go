@@ -8,8 +8,6 @@ import (
 	"agentd/internal/toolenv"
 
 	agenthooks "agentd/internal/agent/hooks"
-	wsession "agentd/internal/agent/session"
-	agenttools "agentd/internal/agent/tools"
 )
 
 // --- CredentialInjectionHook tests ---
@@ -18,7 +16,7 @@ func TestCredentialInjectionHook_InjectsEnv(t *testing.T) {
 	const envKey = "TEST_INJECT_CRED_VALUE"
 	t.Setenv(envKey, "injected-secret")
 
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hook := agenthooks.CredentialInjectionHook(store)
 	ctx := agenthooks.HookContext{
 		ToolName:  "github",
@@ -50,7 +48,7 @@ func TestCredentialInjectionHook_InjectsEnv(t *testing.T) {
 
 func TestCredentialInjectionHook_SkipsUnmappedTool(t *testing.T) {
 	t.Parallel()
-	store := wsession.NewEnvSecretStore(map[string]string{"github": "GH_TOKEN"})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": "GH_TOKEN"})
 	hook := agenthooks.CredentialInjectionHook(store)
 	ctx := agenthooks.HookContext{
 		ToolName:  "bash",
@@ -92,7 +90,7 @@ func TestCredentialInjectionHook_NilStore(t *testing.T) {
 func TestCredentialInjectionHook_NoEnvWhenUnset(t *testing.T) {
 	const envKey = "TEST_INJECT_UNSET_CRED"
 	t.Setenv(envKey, "")
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hook := agenthooks.CredentialInjectionHook(store)
 	ctx := agenthooks.HookContext{
 		ToolName:  "github",
@@ -118,7 +116,7 @@ func TestCredentialValidationSessionHook_PassesWhenSet(t *testing.T) {
 	const envKey = "TEST_CRED_VALIDATION_OK"
 	t.Setenv(envKey, "present-value")
 
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hook := agenthooks.CredentialValidationSessionHook(store)
 	err := hook.Fn(agenthooks.HookContext{})
 	if err != nil {
@@ -129,7 +127,7 @@ func TestCredentialValidationSessionHook_PassesWhenSet(t *testing.T) {
 func TestCredentialValidationSessionHook_FailsWhenMissing(t *testing.T) {
 	envKey := "TEST_MISSING_" + strings.ReplaceAll(t.Name(), "/", "_")
 	t.Setenv(envKey, "")
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hook := agenthooks.CredentialValidationSessionHook(store)
 	err := hook.Fn(agenthooks.HookContext{})
 	if err == nil {
@@ -155,7 +153,7 @@ func TestCredentials_NeverAppearInAuditPayload(t *testing.T) {
 	const envKey = "TEST_AUDIT_LEAK_CHECK"
 	t.Setenv(envKey, "super-secret-token-abc123")
 
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hc := agenthooks.NewHookChain()
 	hc.RegisterPre(agenthooks.CredentialInjectionHook(store))
 	hc.RegisterPre(agenthooks.CredentialDetectionHook())
@@ -194,7 +192,7 @@ func TestCredentials_DoNotLeakAcrossToolCalls(t *testing.T) {
 	t.Setenv(githubKey, secret)
 	t.Setenv(gitlabKey, "")
 
-	store := wsession.NewEnvSecretStore(map[string]string{
+	store := agenthooks.NewEnvSecretStore(map[string]string{
 		"github": githubKey,
 		"gitlab": gitlabKey,
 	})
@@ -230,7 +228,7 @@ func TestCredentials_DoNotLeakAcrossToolCalls(t *testing.T) {
 		t.Fatalf("gitlab env %v must not contain github secret", gitlabVerdict.Env)
 	}
 
-	executor := agenttools.NewToolExecutor(nil, t.TempDir(), []string{"BASE=1"}, 0)
+	executor := newTestToolExecutor(nil, t.TempDir(), []string{"BASE=1"}, 0)
 	githubEnv := executor.BuildEnv(githubVerdict.Env...)
 	if !envContains(githubEnv, secret) {
 		t.Fatalf("github BuildEnv %v should contain secret", githubEnv)
@@ -295,7 +293,7 @@ func TestHookChain_SessionStart_CredentialValidation(t *testing.T) {
 	const envKey = "TEST_SESSION_HOOK_CRED"
 	t.Setenv(envKey, "ok")
 
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hc := agenthooks.NewHookChain()
 	hc.RegisterSessionStart(agenthooks.CredentialValidationSessionHook(store))
 
@@ -308,7 +306,7 @@ func TestHookChain_SessionStart_CredentialValidation(t *testing.T) {
 func TestHookChain_SessionStart_FailsOnMissingCredential(t *testing.T) {
 	envKey := "TEST_MISSING_" + strings.ReplaceAll(t.Name(), "/", "_")
 	t.Setenv(envKey, "")
-	store := wsession.NewEnvSecretStore(map[string]string{"github": envKey})
+	store := agenthooks.NewEnvSecretStore(map[string]string{"github": envKey})
 	hc := agenthooks.NewHookChain()
 	hc.RegisterSessionStart(agenthooks.CredentialValidationSessionHook(store))
 

@@ -1,6 +1,12 @@
 package worker
 
+// Harness wiring (T-082). The pieces below are harness-only: the builtin
+// agentic engine's state, its construction, and the loop-result types. They
+// live in this host file, which T-071 moves out of agentd; core worker files
+// neither import harness packages nor hold these types on Worker.
+
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -21,8 +27,46 @@ import (
 	wsession "agentd/internal/agent/session"
 	wskills "agentd/internal/agent/skills"
 	agenttools "agentd/internal/agent/tools"
+	"agentd/internal/queue/worker/agentic"
 )
 
+// harnessState is the harness state the builtin agentic engine needs. It lives
+// off the core Worker struct; only host files read it.
+type harnessState struct {
+	toolExecutor    *agenttools.ToolExecutor
+	toolRetrier     *agenttools.RetryingExecutor
+	capabilities    *capabilities.Registry
+	docStore        *wfilecontext.DocStore
+	messageEditor   *agentcontext.MessageEditor
+	checkpointStore wsession.CheckpointStore
+	topicGuard      *agentruntime.TopicGuard
+	toolManifest    *agenttools.ToolManifest
+}
+
+// PluginMounter loads project- and session-scoped plugins into a task-local
+// hook chain and capabilities registry.
+type PluginMounter interface {
+	MountProject(workspacePath string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
+	MountSession(names []string, chain *agenthooks.HookChain, registry *capabilities.Registry) error
+}
+
+// Loop types are harness; the core keeps only the callback shape. These aliases
+// keep package callers compiling until T-071 moves the harness out.
+type (
+	LoopStatus = agentruntime.LoopStatus
+	LoopMeta   = agentruntime.LoopMeta
+	LoopResult = agentruntime.LoopResult
+)
+
+const (
+	LoopSuccessfulCompletion = agentruntime.LoopSuccessfulCompletion
+	LoopBudgetExhausted      = agentruntime.LoopBudgetExhausted
+	LoopTurnLimitExceeded    = agentruntime.LoopTurnLimitExceeded
+	LoopToolFailure          = agentruntime.LoopToolFailure
+)
+
+// WorkerOptions configures a Worker. Capabilities wiring is harness; only the
+// builtin host reads it.
 type WorkerOptions struct {
 	GoldenCycleCap             int
 	GoldenStallCap             int
@@ -137,7 +181,7 @@ func (w *Worker) setupFileContext(opts WorkerOptions) {
 		return
 	}
 	if docStore, err := wfilecontext.NewDocStore(opts.FileContextCachePath); err == nil {
-		w.docStore = docStore
+		w.h().docStore = docStore
 	} else {
 		slog.Warn("file context cache disabled", "error", err)
 	}
@@ -162,17 +206,84 @@ func (w *Worker) setupOptionalLoaders(opts WorkerOptions) {
 	}
 }
 
-func newWorkerCore(
+func NewWorker(
 	store models.KanbanStore,
 	gw gateway.AIGateway,
 	sb sandbox.Executor,
 	breaker *safety.CircuitBreaker,
 	sink models.EventSink,
 	opts WorkerOptions,
-	scrubber sandbox.Scrubber,
-	budgetTracker spec.BudgetTracker,
-	toolExecutor *agenttools.ToolExecutor,
-	hooks *agenthooks.HookChain,
+) *Worker {
+	opts = normalizeOpts(opts)
+	scrubber := sandbox.NewScrubber(opts.SandboxScrubPatterns)
+	var budgetTracker spec.BudgetTracker
+	if opts.TokenBudget > 0 {
+		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
+	}
+
+	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
+	w.wireHarness(gw, sb, sink, scrubber, store, opts)
+	w.batcher = NewTaskBatcher(opts.Batching, w)
+	w.setupFileContext(opts)
+	w.setupOptionalLoaders(opts)
+	return w
+}
+
+// wireHarness constructs the harness state read only by host files (T-082).
+func (w *Worker) wireHarness(
+	gw gateway.AIGateway, sb sandbox.Executor, sink models.EventSink, scrubber sandbox.Scrubber, store models.KanbanStore, opts WorkerOptions,
+) {
+	envVars := sandbox.BuildSandboxEnv(opts.SandboxEnvAllowlist, opts.SandboxExtraEnv)
+	w.h().toolExecutor = agenttools.NewToolExecutor(sb, "", envVars, opts.SandboxWallTimeout)
+	w.hooks = buildWorkerHooks(opts, w.h().toolExecutor, sink, scrubber, store)
+	w.h().toolRetrier = agenttools.NewRetryingExecutor(agenttools.RetryConfig{
+		MaxAttempts: opts.ToolRetries.MaxAttempts,
+		BaseDelay:   opts.ToolRetries.BaseDelay,
+		MaxDelay:    opts.ToolRetries.MaxDelay,
+	})
+	w.h().capabilities = opts.Capabilities
+	w.h().checkpointStore = wsession.NewMemoryCheckpointStore()
+	w.h().messageEditor = agentcontext.NewMessageEditor(w.h().checkpointStore, w.auditLogger, nil)
+	w.h().topicGuard = agentruntime.NewTopicGuard(gw, opts.TopicGuard)
+	w.h().toolManifest = agenttools.NewToolManifest(opts.ToolManifest)
+}
+
+// processAgentic runs the builtin agentic engine for one task attempt.
+func (w *Worker) processAgentic(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) (LoopResult, bool) {
+	engine := agentic.NewEngine(agentic.Config{
+		Store: w.store, Gateway: w.gateway, Sandbox: w.sandbox,
+		SandboxEnvAllowlist: w.sandboxEnvAllowlist,
+		SandboxExtraEnv:     w.sandboxExtraEnv,
+		SandboxWallTimeout:  w.sandboxWallTimeout,
+		FileContextCfg:      w.fileContextCfg, DocStore: w.h().docStore,
+		ContextCfg: w.contextCfg, ContextTruncation: w.contextTruncation,
+		MaxToolIterations:       w.maxToolIterations,
+		BudgetTracker:           w.budgetTracker,
+		ContextWarningThreshold: w.contextWarningThreshold,
+		ToolFailureStreak:       w.toolFailureStreak, TruncatorMax: w.truncatorMax,
+		CharacterBudget: w.characterBudget, PlanningCfg: w.planningCfg,
+		MessageEditor: w.h().messageEditor, CheckpointStore: w.h().checkpointStore,
+		Capabilities: w.h().capabilities, TopicGuard: w.h().topicGuard,
+		CriteriaMet: w.UpdateCriteriaMet,
+	}, w)
+	w.attempts.begin(task.ID)
+	audit := w.beginTaskAudit(task, project, profile.Provider)
+	result, ok := w.runAgenticAttempt(ctx, engine, task, project, profile)
+	succeeded := ok && result.IsTerminalSuccess()
+	audit.failed = !succeeded
+	audit.reviewHandoff = succeeded && profile.RequireReview
+	w.finishTaskAudit(task, project, profile.Provider, audit)
+	w.attempts.finish(task.ID, succeeded)
+	if succeeded {
+		w.clearAttemptHandoff(ctx, task)
+	}
+	return result, ok
+}
+
+// newWorkerCore constructs the core (non-harness) Worker fields.
+func newWorkerCore(
+	store models.KanbanStore, gw gateway.AIGateway, sb sandbox.Executor, breaker *safety.CircuitBreaker, sink models.EventSink,
+	scrubber sandbox.Scrubber, budgetTracker spec.BudgetTracker, opts WorkerOptions,
 ) *Worker {
 	return &Worker{
 		store: store, gateway: gw, sandbox: sb, breaker: breaker, sink: sink,
@@ -187,21 +298,13 @@ func newWorkerCore(
 		sandboxScrubber:     scrubber,
 		maxRetries:          opts.MaxRetries,
 		goldenCycleCap:      opts.GoldenCycleCap, goldenStallCap: opts.GoldenStallCap,
-		maxToolIterations: opts.MaxToolIterations,
-		truncatorMax:      opts.AgenticTruncatorMax,
-		characterBudget:   opts.AgenticCharacterBudget,
-		toolExecutor:      toolExecutor,
-		toolTimeouts:      opts.ToolTimeouts,
-		toolRetries:       opts.ToolRetries,
-		toolRetrier: agenttools.NewRetryingExecutor(agenttools.RetryConfig{
-			MaxAttempts: opts.ToolRetries.MaxAttempts,
-			BaseDelay:   opts.ToolRetries.BaseDelay,
-			MaxDelay:    opts.ToolRetries.MaxDelay,
-		}),
-		capabilities:            opts.Capabilities,
+		maxToolIterations:       opts.MaxToolIterations,
+		truncatorMax:            opts.AgenticTruncatorMax,
+		characterBudget:         opts.AgenticCharacterBudget,
+		toolTimeouts:            opts.ToolTimeouts,
+		toolRetries:             opts.ToolRetries,
 		tokenBudget:             opts.TokenBudget,
 		budgetTracker:           budgetTracker,
-		hooks:                   hooks,
 		pluginMounter:           opts.PluginMounter,
 		contextCfg:              opts.AgenticContext,
 		contextTruncation:       opts.ContextTruncation,
@@ -217,7 +320,9 @@ func newWorkerCore(
 		fileContextCfg:          opts.FileContext,
 		planningCfg:             opts.Planning,
 		tieredCfg:               opts.Tiered,
-		checkpointStore:         wsession.NewMemoryCheckpointStore(),
+		harness:                 &harnessState{},
+		routes:                  opts.Routes,
+		acp:                     opts.ACP,
 		healingEnabled:          !opts.HealingDisabled,
 		maxHealingTasks:         opts.MaxHealingTasks,
 		splitMaxDepth:           opts.Split.MaxDepth,
@@ -225,38 +330,11 @@ func newWorkerCore(
 	}
 }
 
-func NewWorker(
-	store models.KanbanStore,
-	gw gateway.AIGateway,
-	sb sandbox.Executor,
-	breaker *safety.CircuitBreaker,
-	sink models.EventSink,
-	opts WorkerOptions,
-) *Worker {
-	opts = normalizeOpts(opts)
-	envVars := agenttools.BuildSandboxEnv(opts.SandboxEnvAllowlist, opts.SandboxExtraEnv)
-	var budgetTracker spec.BudgetTracker
-	if opts.TokenBudget > 0 {
-		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
+// h returns the harness state, initializing it for workers built without the
+// constructor.
+func (w *Worker) h() *harnessState {
+	if w.harness == nil {
+		w.harness = &harnessState{}
 	}
-	scrubber := sandbox.NewScrubber(opts.SandboxScrubPatterns)
-	toolExecutor := agenttools.NewToolExecutor(sb, "", envVars, opts.SandboxWallTimeout)
-	hooks := buildWorkerHooks(opts, toolExecutor, sink, scrubber, store)
-
-	w := newWorkerCore(store, gw, sb, breaker, sink, opts, scrubber, budgetTracker, toolExecutor, hooks)
-	w.routes, w.acp = opts.Routes, opts.ACP
-	w.topicGuard = agentruntime.NewTopicGuard(gw, opts.TopicGuard)
-	w.messageEditor = agentcontext.NewMessageEditor(w.checkpointStore, w.auditLogger, nil)
-	w.toolManifest = agenttools.NewToolManifest(opts.ToolManifest)
-	w.batcher = NewTaskBatcher(opts.Batching, w)
-	w.setupFileContext(opts)
-	w.setupOptionalLoaders(opts)
-	return w
-}
-
-func newAuditLogger(cfg config.AuditConfig) *agentruntime.AuditLogger {
-	if !cfg.Enabled || cfg.Path == "" {
-		return nil
-	}
-	return agentruntime.NewAuditLogger(agentruntime.NewFileAuditSink(cfg.Path), true)
+	return w.harness
 }

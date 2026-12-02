@@ -2,11 +2,10 @@ package worker
 
 import (
 	agenthooks "agentd/internal/agent/hooks"
-	agentruntime "agentd/internal/agent/runtime"
-	agenttools "agentd/internal/agent/tools"
+	"agentd/internal/queue/runaudit"
 )
 
-func (w *Worker) finalizeDispatchAudit(hookCtx agenthooks.HookContext, tr agenttools.ToolResult) {
+func (w *Worker) finalizeDispatchAudit(hookCtx agenthooks.HookContext, tr agenthooks.ToolResult) {
 	if w.budgetTracker != nil && hookCtx.SessionID != "" {
 		hookCtx.TokenCountAfter = w.budgetTracker.Usage(hookCtx.SessionID)
 	}
@@ -17,13 +16,13 @@ func (w *Worker) finalizeDispatchAudit(hookCtx agenthooks.HookContext, tr agentt
 	w.recordToolDispatch(hookCtx, tr, verdicts)
 }
 
-func (w *Worker) recordToolDispatch(hookCtx agenthooks.HookContext, tr agenttools.ToolResult, verdicts []string) {
+func (w *Worker) recordToolDispatch(hookCtx agenthooks.HookContext, tr agenthooks.ToolResult, verdicts []string) {
 	if w.auditLogger == nil || !w.auditLogger.Enabled() {
 		return
 	}
 	w.auditLogger.RecordToolDispatch(
 		agenthooks.HookContext(hookCtx),
-		agenttools.ToolResult(tr),
+		agenthooks.ToolResult(tr),
 		verdicts,
 		hookCtx.TokenCountAfter,
 	)
@@ -38,7 +37,7 @@ func (w *Worker) RecordTurnSnapshot(
 	if w.auditLogger == nil || !w.auditLogger.Enabled() {
 		return
 	}
-	w.auditLogger.RecordTurnSnapshot(agentruntime.TurnSnapshotRecord{
+	w.auditLogger.RecordTurnSnapshot(runaudit.TurnSnapshotRecord{
 		TaskID:       sessionID,
 		ProjectID:    projectID,
 		Provider:     provider,

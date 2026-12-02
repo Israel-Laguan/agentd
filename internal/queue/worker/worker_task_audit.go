@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"agentd/internal/config"
 	"agentd/internal/models"
 	"agentd/internal/queue/runaudit"
 )
@@ -48,4 +49,12 @@ func (w *Worker) finishTaskAudit(task models.Task, project models.Project, provi
 		ProjectID:  project.ID,
 		Provider:   provider,
 	})
+}
+
+// newAuditLogger builds the core task-audit logger, or nil when disabled.
+func newAuditLogger(cfg config.AuditConfig) *runaudit.AuditLogger {
+	if !cfg.Enabled || cfg.Path == "" {
+		return nil
+	}
+	return runaudit.NewAuditLogger(runaudit.NewFileAuditSink(cfg.Path), true)
 }

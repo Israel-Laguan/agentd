@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
@@ -66,7 +65,7 @@ func TestAgenticPrivilegeBlockDetectsDenylistSudoVeto(t *testing.T) {
 	t.Parallel()
 	w := &Worker{}
 	call := bashCall("c1", "sudo dmidecode -t memory").ToolCalls[0]
-	veto := agenttools.VetoedResult("c1", agenthooks.DenylistSudoReason)
+	veto := agenthooks.VetoedResult("c1", agenthooks.DenylistSudoReason)
 
 	command, blocked := w.AgenticPrivilegeBlock(call, veto)
 	if !blocked || command != "sudo dmidecode -t memory" {
@@ -80,7 +79,7 @@ func TestAgenticPrivilegeBlockIgnoresOtherDenylistVetoes(t *testing.T) {
 	t.Parallel()
 	w := &Worker{}
 	call := bashCall("c1", "rm -rf /").ToolCalls[0]
-	veto := agenttools.VetoedResult("c1", `command blocked: contains dangerous pattern "rm -rf /"`)
+	veto := agenthooks.VetoedResult("c1", `command blocked: contains dangerous pattern "rm -rf /"`)
 
 	if _, blocked := w.AgenticPrivilegeBlock(call, veto); blocked {
 		t.Fatalf("AgenticPrivilegeBlock blocked a rm -rf / veto; only sudo is a privilege block")

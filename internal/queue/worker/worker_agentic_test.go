@@ -1,6 +1,8 @@
 package worker
 
 import (
+	agenttools "agentd/internal/agent/tools"
+	"agentd/internal/mcp"
 	"context"
 	"encoding/json"
 	"strings"
@@ -8,7 +10,6 @@ import (
 	"time"
 
 	agentcontext "agentd/internal/agent/context"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/capabilities"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
@@ -26,7 +27,7 @@ func TestExecuteAgenticTool_CapabilityRegistry(t *testing.T) {
 			{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}},
 		},
 	})
-	w := &Worker{capabilities: registry}
+	w := &Worker{harness: &harnessState{capabilities: registry}}
 	ex := agenttools.NewToolExecutor(nil, t.TempDir(), nil, 0)
 	toolToAdapter := map[string]string{"capability_tool": "fake"}
 	tr := w.executeAgenticTool(context.Background(), "", ex, gateway.ToolCall{
@@ -55,7 +56,7 @@ func TestDispatchTool_ScopedCapabilityWithoutAdapterIndex(t *testing.T) {
 		},
 	})
 
-	w := &Worker{capabilities: capabilities.NewRegistry()} // Empty global registry
+	w := &Worker{harness: &harnessState{capabilities: capabilities.NewRegistry()}} // Empty global registry
 	ex := agenttools.NewToolExecutor(nil, t.TempDir(), nil, 0)
 
 	// Build a tool call for the scoped tool
@@ -95,7 +96,7 @@ func TestAgenticToolsIncludesExecutorAndCapabilityTools(t *testing.T) {
 		},
 	})
 
-	w := &Worker{capabilities: registry}
+	w := &Worker{harness: &harnessState{capabilities: registry}}
 	executor := agenttools.NewToolExecutor(nil, "", nil, 0)
 
 	tools, _ := w.agenticTools(context.Background(), executor)
@@ -111,7 +112,7 @@ func TestAgenticToolsIncludesExecutorAndCapabilityTools(t *testing.T) {
 	if !containsTool(tools, "delegate_parallel") {
 		t.Fatal("expected delegate_parallel tool")
 	}
-	if !containsTool(tools, agenttools.ToolNameAskHuman) {
+	if !containsTool(tools, mcp.ToolNameAskHuman) {
 		t.Fatal("expected ask_human tool")
 	}
 }
@@ -132,7 +133,7 @@ func TestProcessAgentic_CallsGatewayWithTools(t *testing.T) {
 	if len(tools) != 6 {
 		t.Fatalf("expected 6 tools when no capabilities, got %d", len(tools))
 	}
-	if !containsTool(tools, agenttools.ToolNameAskHuman) {
+	if !containsTool(tools, mcp.ToolNameAskHuman) {
 		t.Fatal("expected ask_human tool when no capabilities")
 	}
 
@@ -163,12 +164,8 @@ func TestProcessAgentic_ExecutesToolCalls(t *testing.T) {
 
 	// Create a mock sandbox that returns expected result
 	mockSandbox := &mockExecSandbox{result: sandbox.Result{Stdout: "hello\n", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSandbox, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
 	// Worker now uses DispatchTool which uses the internal toolExecutor
-	w := &Worker{
-		toolExecutor: executor,
-	}
+	w := NewWorker(nil, nil, mockSandbox, nil, nil, WorkerOptions{})
 
 	// Test bash tool with echo command
 	bashCall := gateway.ToolCall{
@@ -180,7 +177,7 @@ func TestProcessAgentic_ExecutesToolCalls(t *testing.T) {
 	}
 
 	// Use DispatchTool as the single entry point for tool execution
-	tr := w.DispatchTool(context.Background(), "", bashCall, nil, w.toolExecutor)
+	tr := w.DispatchTool(context.Background(), "", bashCall, nil, w.harness.toolExecutor)
 
 	// The result should contain the output
 	if !strings.Contains(tr.Content, "hello") {

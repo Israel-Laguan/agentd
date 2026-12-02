@@ -7,22 +7,10 @@ import (
 	"log/slog"
 	"strings"
 
-	agentruntime "agentd/internal/agent/runtime"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
-)
-
-type LoopStatus = agentruntime.LoopStatus
-type LoopMeta = agentruntime.LoopMeta
-type LoopResult = agentruntime.LoopResult
-
-const (
-	LoopSuccessfulCompletion = agentruntime.LoopSuccessfulCompletion
-	LoopBudgetExhausted      = agentruntime.LoopBudgetExhausted
-	LoopTurnLimitExceeded    = agentruntime.LoopTurnLimitExceeded
-	LoopToolFailure          = agentruntime.LoopToolFailure
 )
 
 func (w *Worker) RecordLoopResult(result LoopResult) {

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
@@ -34,7 +33,7 @@ func TestNewWorker_RegistersScrubAndAuditHooks(t *testing.T) {
 		WorkerOptions{MaxToolIterations: 5},
 	)
 
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(mockSB, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	call := gateway.ToolCall{
 		ID:       "call_integration",
 		Function: gateway.ToolCallFunction{Name: "bash", Arguments: `{"command":"cat secret"}`},
@@ -81,7 +80,7 @@ func TestAuditHook_DispatchToolEmitsConsistently(t *testing.T) {
 		WorkerOptions{MaxToolIterations: 5},
 	)
 
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(mockSB, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 
 	// Call through DispatchTool (no projectID)
 	call1 := gateway.ToolCall{
@@ -200,7 +199,7 @@ func TestErrorPathsRunThroughPostHooks(t *testing.T) {
 		WorkerOptions{MaxToolIterations: 5},
 	)
 
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(mockSB, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 
 	// Call an unknown tool — this used to bypass RunPost
 	call := gateway.ToolCall{
@@ -244,14 +243,14 @@ func TestAuditHook_ClassifiedBashErrorExitCode(t *testing.T) {
 		WorkerOptions{MaxToolIterations: 5},
 	)
 
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(mockSB, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	call := gateway.ToolCall{
 		ID:       "call_bash_err",
 		Function: gateway.ToolCallFunction{Name: "bash", Arguments: `{"command":"bad"}`},
 	}
 	tr := w.dispatchToolWithProject(context.Background(), "task-bash-err", "proj-bash-err", call, nil, executor, nil, false, nil, nil)
 
-	if tr.Status != agenttools.ToolStatusError {
+	if tr.Status != agenthooks.ToolStatusError {
 		t.Fatalf("expected error status, got %s", tr.Status)
 	}
 	forCtx := tr.ForContext()

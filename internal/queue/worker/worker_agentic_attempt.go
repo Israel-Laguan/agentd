@@ -55,7 +55,7 @@ func (w *Worker) runAgenticAttempt(
 		detail = "Attempt awaiting coordinator checks; see check feedback if it was rejected."
 	}
 	// An attempt that could not read the last note never ran; keep that note.
-	if !errors.Is(outcome.Err, errAttemptHandoffUnavailable) && !w.stoppedAtHuman(ctx, clarified.ID, outcome) {
+	if !errors.Is(outcome.Err, errAttemptHandoffUnavailable) && !w.stoppedAtHuman(ctx, clarified.ID, outcome.Kind == agentic.ResultPromptHandoff, outcome.Kind == agentic.ResultNone) {
 		if err := w.writeAttemptHandoff(ctx, clarified, stage.StageResult{Progress: outcome.Text}, errors.New(detail)); err != nil {
 			liveCtx, cancelLive := liveContext(ctx)
 			defer cancelLive()
@@ -75,13 +75,13 @@ func (w *Worker) runAgenticAttempt(
 }
 
 // stoppedAtHuman reports an attempt that handed the task to a human, which is
-// not a failure. ResultNone alone is not enough: a loop error also ends with
+// not a failure. kindNone alone is not enough: a loop error also ends with
 // it, and leaves the task RUNNING, so the stored state decides.
-func (w *Worker) stoppedAtHuman(ctx context.Context, taskID string, outcome agentic.Result) bool {
-	if outcome.Kind == agentic.ResultPromptHandoff {
+func (w *Worker) stoppedAtHuman(ctx context.Context, taskID string, promptHandoff, kindNone bool) bool {
+	if promptHandoff {
 		return true
 	}
-	if outcome.Kind != agentic.ResultNone || w.store == nil {
+	if !kindNone || w.store == nil {
 		return false
 	}
 	current, err := w.store.GetTask(ctx, taskID)

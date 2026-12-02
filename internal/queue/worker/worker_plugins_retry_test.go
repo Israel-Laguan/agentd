@@ -1,6 +1,7 @@
 package worker
 
 import (
+	agenttools "agentd/internal/agent/tools"
 	"context"
 	"errors"
 	"strings"
@@ -9,7 +10,6 @@ import (
 	"time"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
@@ -81,9 +81,8 @@ func retryTestWorker(t *testing.T, sb sandbox.Executor, allowTools ...string) *W
 	for _, name := range allowTools {
 		tools[name] = struct{}{}
 	}
-	executor := agenttools.NewToolExecutor(sb, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-	return &Worker{
-		toolExecutor: executor,
+	w := &Worker{
+		harness: &harnessState{},
 		toolTimeouts: config.ToolTimeoutsConfig{
 			Defaults: map[string]time.Duration{"bash": 30 * time.Second},
 		},
@@ -93,13 +92,15 @@ func retryTestWorker(t *testing.T, sb sandbox.Executor, allowTools ...string) *W
 			MaxDelay:    5 * time.Millisecond,
 			Tools:       tools,
 		},
-		toolRetrier: agenttools.NewRetryingExecutor(agenttools.RetryConfig{
-			MaxAttempts: 3,
-			BaseDelay:   1 * time.Millisecond,
-			MaxDelay:    5 * time.Millisecond,
-		}),
 		hooks: agenthooks.NewHookChain(),
 	}
+	w.harness.toolExecutor = agenttools.NewToolExecutor(sb, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
+	w.harness.toolRetrier = agenttools.NewRetryingExecutor(agenttools.RetryConfig{
+		MaxAttempts: 3,
+		BaseDelay:   1 * time.Millisecond,
+		MaxDelay:    5 * time.Millisecond,
+	})
+	return w
 }
 
 func TestDispatchToolWithHooks_RetryHidesIntermediateFailure(t *testing.T) {
@@ -113,13 +114,13 @@ func TestDispatchToolWithHooks_RetryHidesIntermediateFailure(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
 		t.Fatal("expected suspend=false")
 	}
-	if tr.Status != agenttools.ToolStatusSuccess {
+	if tr.Status != agenthooks.ToolStatusSuccess {
 		t.Fatalf("status = %s, want success", tr.Status)
 	}
 	if !strings.Contains(tr.Content, "ok") {
@@ -149,7 +150,7 @@ func TestDispatchToolWithHooks_SuspendNotRetried(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.toolExecutor, taskHooks, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, taskHooks, nil, "",
 	)
 
 	if !suspended {
@@ -174,7 +175,7 @@ func TestDispatchToolWithHooks_RetryExhaustion(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
@@ -201,13 +202,13 @@ func TestDispatchToolWithHooks_RetryAuditsOnce(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
 		t.Fatal("expected suspend=false")
 	}
-	if tr.Status != agenttools.ToolStatusSuccess {
+	if tr.Status != agenthooks.ToolStatusSuccess {
 		t.Fatalf("status = %s, want success", tr.Status)
 	}
 	if sb.callCount() != 2 {
@@ -238,13 +239,13 @@ func TestDispatchToolWithHooks_TimeoutRetry(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
 		t.Fatal("expected suspend=false")
 	}
-	if tr.Status != agenttools.ToolStatusSuccess {
+	if tr.Status != agenthooks.ToolStatusSuccess {
 		t.Fatalf("status = %s, want success after timeout retry", tr.Status)
 	}
 	if !strings.Contains(tr.Content, "ok") {
@@ -266,7 +267,7 @@ func TestDispatchToolWithHooks_NonAllowlistedNoRetry(t *testing.T) {
 	}
 
 	tr, suspended := w.DispatchToolWithHooks(
-		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.toolExecutor, nil, nil, "",
+		context.Background(), "s1", "p1", "", time.Now(), call, nil, w.harness.toolExecutor, nil, nil, "",
 	)
 
 	if suspended {
@@ -275,7 +276,7 @@ func TestDispatchToolWithHooks_NonAllowlistedNoRetry(t *testing.T) {
 	if sb.callCount() != 1 {
 		t.Fatalf("expected 1 sandbox call without retry, got %d", sb.callCount())
 	}
-	if tr.Status != agenttools.ToolStatusError {
+	if tr.Status != agenthooks.ToolStatusError {
 		t.Fatalf("status = %s, want error", tr.Status)
 	}
 	if tr.Retryable {

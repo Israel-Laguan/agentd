@@ -11,8 +11,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	wskills "agentd/internal/agent/skills"
-	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/capabilities"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -22,11 +20,8 @@ func TestCacheGolden_ByteStableFirstRequest(t *testing.T) {
 
 	task, project, profile := buildTestInputs(t)
 	w := buildTestWorker(t)
-	scoped := buildScopedCapabilities()
-	executor := agenttools.NewToolExecutor(nil, t.TempDir(), nil, 0)
-
 	runOnce := func() ([]byte, []byte) {
-		return executeRequest(t, w, executor, scoped, task, project, profile)
+		return executeRequest(t, w, task, project, profile)
 	}
 
 	m1, t1 := runOnce()
@@ -52,41 +47,34 @@ func buildTestInputs(t *testing.T) (models.Task, models.Project, models.AgentPro
 }
 
 func buildTestWorker(t *testing.T) *Worker {
-	w := &Worker{
-		retriever: &mockMemoryRetriever{
-			memories: []models.Memory{
-				{Scope: "LESSON", Symptom: sql.NullString{String: "slow build", Valid: true}, Solution: sql.NullString{String: "cache deps", Valid: true}},
-			},
+	w := NewWorker(nil, nil, nil, nil, nil, WorkerOptions{})
+	w.retriever = &mockMemoryRetriever{
+		memories: []models.Memory{
+			{Scope: "LESSON", Symptom: sql.NullString{String: "slow build", Valid: true}, Solution: sql.NullString{String: "cache deps", Valid: true}},
 		},
-		capabilities: capabilities.NewRegistry(),
-		skillLoader:  &wskills.SkillLoader{GlobalDir: t.TempDir()},
-		skillRouter:  &wskills.SkillRouter{Threshold: 1.0},
-		toolManifest: nil,
 	}
-	w.capabilities.Register("alpha", &fakeCapabilityAdapter{
+	w.skillLoader = &wskills.SkillLoader{GlobalDir: t.TempDir()}
+	w.skillRouter = &wskills.SkillRouter{Threshold: 1.0}
+	w.harness.capabilities = newTestCapabilityRegistry()
+	w.harness.capabilities.Register("alpha", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "alpha_one", Description: "a"}, {Name: "shared", Description: "s"}},
 	})
-	w.capabilities.Register("zeta", &fakeCapabilityAdapter{
+	w.harness.capabilities.Register("zeta", &fakeCapabilityAdapter{
 		tools: []gateway.ToolDefinition{{Name: "zeta_two", Description: "z"}, {Name: "shared", Description: "s"}, {Name: "alpha_one", Description: "dup"}},
+	})
+	w.harness.capabilities.Register("scoped-adapter", &fakeCapabilityAdapter{
+		tools: []gateway.ToolDefinition{{Name: "scoped_three", Description: "sc"}},
 	})
 	return w
 }
 
-func buildScopedCapabilities() *capabilities.Registry {
-	scoped := capabilities.NewRegistry()
-	scoped.Register("scoped-adapter", &fakeCapabilityAdapter{
-		tools: []gateway.ToolDefinition{{Name: "scoped_three", Description: "sc"}},
-	})
-	return scoped
-}
-
-func executeRequest(t *testing.T, w *Worker, executor *agenttools.ToolExecutor, scoped *capabilities.Registry, task models.Task, project models.Project, profile models.AgentProfile) ([]byte, []byte) {
+func executeRequest(t *testing.T, w *Worker, task models.Task, project models.Project, profile models.AgentProfile) ([]byte, []byte) {
 	t.Helper()
 	messages, err := w.AssembleAgenticSystemPrompt(context.Background(), task, project, profile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tools, _ := w.AgenticToolsWithExtras(context.Background(), executor, scoped)
+	tools, _ := w.AgenticToolsWithExtras(context.Background(), w.harness.toolExecutor, nil)
 	tools, _ = w.FilterAgenticTools(tools, nil, task, profile)
 	messagesBytes, err := json.Marshal(messages)
 	require.NoError(t, err)

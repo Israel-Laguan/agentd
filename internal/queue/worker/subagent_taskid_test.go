@@ -1,10 +1,10 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
 	"context"
 	"testing"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 )
 
@@ -16,13 +16,13 @@ func TestWorker_DelegateTurnsCarryTheTaskID(t *testing.T) {
 	dir := writeSubagentDefinition(t, "helper", "# Subagent: helper\n\n## Purpose\n\nHelp with a bounded task.\n")
 	gw := &subagentMockGateway{}
 	w := &Worker{gateway: gw}
-	toolExec := agenttools.NewToolExecutor(nil, dir, nil, 0).ForTask("task-42", "proj-1")
+	toolExec := newTestToolExecutor(nil, dir, nil, 0).ForTask("task-42", "proj-1")
 
 	w.DispatchTool(context.Background(), "session", gateway.ToolCall{
 		ID:   "delegate-call",
 		Type: "function",
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameDelegate,
+			Name:      agenthooks.ToolNameDelegate,
 			Arguments: `{"subagent":"helper","task":"do helper work"}`,
 		},
 	}, nil, toolExec)
@@ -37,13 +37,13 @@ func TestWorker_DelegateParallelTurnsCarryTheTaskID(t *testing.T) {
 	dir := writeSubagentDefinition(t, "helper", "# Subagent: helper\n\n## Purpose\n\nHelp with a bounded task.\n")
 	gw := &subagentMockGateway{}
 	w := &Worker{gateway: gw}
-	toolExec := agenttools.NewToolExecutor(nil, dir, nil, 0).ForTask("task-42", "proj-1")
+	toolExec := newTestToolExecutor(nil, dir, nil, 0).ForTask("task-42", "proj-1")
 
 	w.DispatchTool(context.Background(), "session", gateway.ToolCall{
 		ID:   "parallel-call",
 		Type: "function",
 		Function: gateway.ToolCallFunction{
-			Name:      agenttools.ToolNameDelegateParallel,
+			Name:      agenthooks.ToolNameDelegateParallel,
 			Arguments: `{"tasks":[{"subagent":"helper","task":"do helper work"}]}`,
 		},
 	}, nil, toolExec)

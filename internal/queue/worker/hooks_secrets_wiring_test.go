@@ -1,12 +1,13 @@
 package worker
 
 import (
+	agenthooks "agentd/internal/agent/hooks"
+	"agentd/internal/sandbox"
 	"context"
 	"strings"
 	"testing"
 	"time"
 
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -26,7 +27,7 @@ func TestNewWorker_CredentialDetectionBlocksArgs(t *testing.T) {
 			Arguments: `{"command":"git clone https://ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij@github.com/org/repo"}`,
 		},
 	}
-	executor := agenttools.NewToolExecutor(&fakeSuccessExecutor{}, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(&fakeSuccessExecutor{}, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 
 	tr, suspended := w.DispatchToolWithHooks(
 		context.Background(), "sess-wiring", "proj-wiring", "", time.Now(),
@@ -35,7 +36,7 @@ func TestNewWorker_CredentialDetectionBlocksArgs(t *testing.T) {
 	if suspended {
 		t.Fatal("expected suspend=false")
 	}
-	if tr.Status != agenttools.ToolStatusVetoed {
+	if tr.Status != agenthooks.ToolStatusVetoed {
 		t.Fatalf("status = %s, want vetoed for credential in args", tr.Status)
 	}
 	if !strings.Contains(tr.Content, "credential pattern") {
@@ -59,7 +60,7 @@ func TestNewWorker_DisableCredentialDetection_SkipsHook(t *testing.T) {
 			Arguments: `{"command":"git clone https://ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghij@github.com/org/repo"}`,
 		},
 	}
-	executor := agenttools.NewToolExecutor(&fakeSuccessExecutor{}, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(&fakeSuccessExecutor{}, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 
 	tr, suspended := w.DispatchToolWithHooks(
 		context.Background(), "sess-wiring-disable", "proj-wiring-disable", "", time.Now(),
@@ -68,8 +69,8 @@ func TestNewWorker_DisableCredentialDetection_SkipsHook(t *testing.T) {
 	if suspended {
 		t.Fatal("expected suspend=false")
 	}
-	if tr.Status != agenttools.ToolStatusSuccess {
-		t.Fatalf("status = %s, want %s when credential detection disabled", tr.Status, agenttools.ToolStatusSuccess)
+	if tr.Status != agenthooks.ToolStatusSuccess {
+		t.Fatalf("status = %s, want %s when credential detection disabled", tr.Status, agenthooks.ToolStatusSuccess)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
 	"agentd/internal/gateway"
 	"agentd/internal/sandbox"
 )
@@ -86,12 +85,9 @@ func TestScrubResultHook_ScrubsBeforeModelContext(t *testing.T) {
 	hc.RegisterPost(agenthooks.ScrubResultHook(scrubber))
 
 	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "key=sk-AAAAAAAAAAAAAAAAAAAAAA\n", Success: true}}
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-
-	w := &Worker{
-		toolExecutor: executor,
-		hooks:        hc,
-	}
+	w := NewWorker(nil, nil, mockSB, nil, nil, WorkerOptions{})
+	w.hooks = hc
+	executor := w.harness.toolExecutor
 
 	call := gateway.ToolCall{
 		ID:       "call_1",

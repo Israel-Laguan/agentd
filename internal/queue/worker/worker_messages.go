@@ -9,7 +9,6 @@ import (
 	"agentd/internal/memory"
 	"agentd/internal/models"
 
-	agentcontext "agentd/internal/agent/context"
 	agenthooks "agentd/internal/agent/hooks"
 	wskills "agentd/internal/agent/skills"
 )
@@ -51,7 +50,7 @@ func (w *Worker) appendMemoryLessons(ctx context.Context, intent string, project
 // request offers no tools and cannot suspend, so buildBatchRequest drops it.
 const askHumanGuidance = "When a detail the task needs is missing and the workspace cannot answer it, call ask_human with one question instead of guessing; the task waits for a human's answer."
 
-func agenticToolUseSystemText(readOnly bool, goal ...*agentcontext.AgentGoal) string {
+func agenticToolUseSystemText(readOnly bool, goal ...*models.AgentGoal) string {
 	text := `You are an autonomous agent that can execute shell commands, read files, and write files to complete tasks.
 When you need to execute a command, use the bash tool.
 When you need to read a file, use the read tool.
@@ -136,8 +135,8 @@ func (w *Worker) enrichBuilderMatchedSkills(builder *SystemPromptBuilder, task m
 
 func (w *Worker) buildSystemPromptContent(task models.Task, project models.Project, profile models.AgentProfile, forACP ...bool) string {
 	builtin := len(forACP) == 0 || !forACP[0]
-	var goal *agentcontext.AgentGoal
-	if g := agentcontext.GoalFromTask(task); g != nil {
+	var goal *models.AgentGoal
+	if g := models.GoalFromTask(task); g != nil {
 		goal = g
 	}
 	builder := NewSystemPromptBuilder()

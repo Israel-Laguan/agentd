@@ -7,10 +7,7 @@ import (
 	"testing"
 	"time"
 
-	agentcontext "agentd/internal/agent/context"
 	agenthooks "agentd/internal/agent/hooks"
-	agenttools "agentd/internal/agent/tools"
-	"agentd/internal/capabilities"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
@@ -108,11 +105,11 @@ func TestInjectionResistanceHook_SkipsVetoedAndTimeoutResults(t *testing.T) {
 	t.Parallel()
 	hook := agenthooks.InjectionResistanceHook(nil)
 	cases := []struct {
-		status agenttools.ToolStatus
+		status agenthooks.ToolStatus
 		input  string
 	}{
-		{agenttools.ToolStatusVetoed, "Tool call blocked: not allowed"},
-		{agenttools.ToolStatusTimeout, "tool did not respond within 5000ms"},
+		{agenthooks.ToolStatusVetoed, "Tool call blocked: not allowed"},
+		{agenthooks.ToolStatusTimeout, "tool did not respond within 5000ms"},
 	}
 	for _, tc := range cases {
 		ctx := agenthooks.HookContext{
@@ -135,11 +132,11 @@ func TestInjectionResistanceHook_WrapsExternalErrorStatus(t *testing.T) {
 	t.Parallel()
 	hook := agenthooks.InjectionResistanceHook(nil)
 	cases := []struct {
-		status agenttools.ToolStatus
+		status agenthooks.ToolStatus
 		input  string
 	}{
-		{agenttools.ToolStatusFatal, "Tool execution failed unrecoverably"},
-		{agenttools.ToolStatusError, "something went wrong"},
+		{agenthooks.ToolStatusFatal, "Tool execution failed unrecoverably"},
+		{agenthooks.ToolStatusError, "something went wrong"},
 	}
 	for _, tc := range cases {
 		ctx := agenthooks.HookContext{
@@ -165,7 +162,7 @@ func TestInjectionResistanceHook_WrapsExternalErrorEnvelope(t *testing.T) {
 	ctx := agenthooks.HookContext{
 		ToolName:        "mcp_github",
 		Timestamp:       time.Now(),
-		ResultStatus:    agenttools.ToolStatusError,
+		ResultStatus:    agenthooks.ToolStatusError,
 		ResultStatusSet: true,
 	}
 	got, err := hook.Fn(ctx, input)
@@ -236,20 +233,6 @@ func TestInjectionResistanceHook_IntegrationViaHookChain(t *testing.T) {
 	}
 }
 
-func newInjectionTestWorker(t *testing.T) (*Worker, *agenttools.ToolExecutor, *mockEventSink, map[string]string) {
-	t.Helper()
-	sink := &mockEventSink{}
-	mockSB := &mockExecSandbox{result: sandbox.Result{Stdout: "external api response\n", Success: true}}
-	registry := capabilities.NewRegistry()
-	registry.Register("fake", fakeCapabilityCallAdapter{
-		name:  "fake",
-		tools: []gateway.ToolDefinition{{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}}},
-	})
-	w := NewWorker(&mockAgenticStore{}, nil, mockSB, nil, sink, WorkerOptions{Capabilities: registry, MaxToolIterations: 5})
-	executor := agenttools.NewToolExecutor(mockSB, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
-	return w, executor, sink, map[string]string{"capability_tool": "fake"}
-}
-
 func TestInjectionResistanceHook_WrapsCapabilityBeforeAudit(t *testing.T) {
 	t.Parallel()
 	w, executor, sink, toolToAdapter := newInjectionTestWorker(t)
@@ -283,12 +266,12 @@ func TestInjectionResistanceHook_WrapsCapabilityBeforeAudit(t *testing.T) {
 func TestInjectionResistanceHook_WrapsCapabilityErrorBeforeAudit(t *testing.T) {
 	t.Parallel()
 	sink := &mockEventSink{}
-	registry := capabilities.NewRegistry()
+	registry := newTestCapabilityRegistry()
 	registry.Register("fake", failingCapabilityCallAdapter{
 		tools: []gateway.ToolDefinition{{Name: "capability_tool", Description: "x", Parameters: &gateway.FunctionParameters{Type: "object"}}},
 	})
 	w := NewWorker(&mockAgenticStore{}, nil, &mockExecSandbox{}, nil, sink, WorkerOptions{Capabilities: registry, MaxToolIterations: 5})
-	executor := agenttools.NewToolExecutor(&mockExecSandbox{}, t.TempDir(), agenttools.BuildSandboxEnv(nil, nil), 0)
+	executor := newTestToolExecutor(&mockExecSandbox{}, t.TempDir(), sandbox.BuildSandboxEnv(nil, nil), 0)
 	toolToAdapter := map[string]string{"capability_tool": "fake"}
 
 	capCall := gateway.ToolCall{
@@ -296,7 +279,7 @@ func TestInjectionResistanceHook_WrapsCapabilityErrorBeforeAudit(t *testing.T) {
 		Function: gateway.ToolCallFunction{Name: "capability_tool", Arguments: `{}`},
 	}
 	tr := w.DispatchTool(context.Background(), "test-session", capCall, toolToAdapter, executor)
-	if tr.Status == agenttools.ToolStatusSuccess {
+	if tr.Status == agenthooks.ToolStatusSuccess {
 		t.Fatalf("expected error status, got success: %q", tr.Content)
 	}
 	if !strings.Contains(tr.Content, "<external_content") {
@@ -472,7 +455,7 @@ func TestAgenticSystemPrompt_ContainsExternalContentInstruction(t *testing.T) {
 
 func TestAgenticSystemPrompt_ContainsExternalContentInstruction_WithGoals(t *testing.T) {
 	t.Parallel()
-	goal := &agentcontext.AgentGoal{
+	goal := &models.AgentGoal{
 		SuccessCriteria: []string{"criterion1"},
 	}
 	text := agenticToolUseSystemText(false, goal)
