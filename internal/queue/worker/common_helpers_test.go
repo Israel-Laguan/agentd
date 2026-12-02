@@ -16,7 +16,6 @@ import (
 	"agentd/internal/config"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
-	"agentd/internal/sandbox"
 	"agentd/internal/testutil"
 )
 
@@ -448,21 +447,6 @@ type storeEventSink struct{ store *testutil.FakeKanbanStore }
 
 func (s *storeEventSink) Emit(ctx context.Context, ev models.Event) error {
 	return s.store.AppendEvent(ctx, ev)
-}
-
-type mockAgenticSandbox struct {
-	results        map[string]sandbox.Result
-	executionCount int
-	lastCommand    string
-}
-
-func (m *mockAgenticSandbox) Execute(ctx context.Context, payload sandbox.Payload) (sandbox.Result, error) {
-	m.executionCount++
-	m.lastCommand = payload.Command
-	if result, ok := m.results[payload.Command]; ok {
-		return result, nil
-	}
-	return sandbox.Result{Success: true, ExitCode: 0, Stdout: "mock output"}, nil
 }
 
 func writeInstructionFixtures(t *testing.T, dir string) string {
