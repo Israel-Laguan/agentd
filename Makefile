@@ -56,9 +56,9 @@ test-fakeacp:
 	$(GO_ENV) $(GO) test -race -tags fakeacp ./internal/agent/acp ./cmd/agentd -run '^TestFake.*|^TestProduction.*'
 
 # E2E tests against live devenv stack. Starts devenv if not already running
-# (or reuses it). dev-up brings up every profile, not just `default`, because
-# J07/J09/J10/J16 run against the healing, faults/breaker, disk and provider
-# profiles.
+# (or reuses it). dev-up brings up every active profile, not just `default`,
+# because J09-A/J10/J23/J24 run against the faults, disk, scheduler and acp
+# profiles (J07, J09-B, J12 and J16 are parked under `_harness/`).
 # Runs with -tags=e2e and does not run with `make test`.
 #
 # The full suite is slow: J08 alone waits out a ~2m recovery window, and J10
@@ -124,9 +124,9 @@ COMPOSE := $(CURDIR)/devenv/compose.yaml
 # Every profile must be named in one invocation. podman-compose 1.3.0
 # resolves depends_on only within the *activated* profiles, so bringing up a
 # single non-default profile alone fails with KeyError: 'litellm'.
-COMPOSE_PROFILES := --profile default --profile healing --profile faults \
-                     --profile breaker --profile disk --profile tiered \
-                     --profile provider --profile scheduler --profile acp
+COMPOSE_PROFILES := --profile default --profile faults \
+                     --profile disk \
+                     --profile scheduler --profile acp
 
 # The UI smoke (web/e2e) needs the default profile plus web: agentd + litellm +
 # mockllm + web. Nothing in the UI tier touches the other variants, and

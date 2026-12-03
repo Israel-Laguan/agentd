@@ -2,7 +2,7 @@
 
 **Status:** draft from competitive positioning review (2026-09-14)  
 **Scope:** make the governance + durability edge visible; do not chase “best coding agent.”  
-**Related:** [README](../README.md), [architecture](architecture.md), [agentic harness](agentic-harness.md), [agentic harness roadmap](agentic-harness-roadmap.md) (inner loop — largely complete), [tasks/ sprint board](../tasks/README.md).
+**Related:** [README](../README.md), [architecture](architecture.md), [agentic harness](../_harness/docs/agentic-harness.md), [agentic harness roadmap](../_harness/docs/agentic-harness-roadmap.md) (inner loop — largely complete), [tasks/ sprint board](../tasks/README.md).
 
 ---
 
@@ -140,7 +140,7 @@ Prioritize work that reinforces the edge; deprioritize “better single-session 
 - Primary KPI = SWE-bench
 - Features that make the transcript the source of truth again
 
-Inner agentic loop work is tracked separately in [agentic-harness-roadmap.md](agentic-harness-roadmap.md) (MVP complete). New coding-loop work should stay opt-in and subordinate to board invariants.
+Inner agentic loop work is tracked separately in [agentic-harness-roadmap.md](../_harness/docs/agentic-harness-roadmap.md) (MVP complete). New coding-loop work should stay opt-in and subordinate to board invariants.
 
 ---
 
@@ -186,7 +186,7 @@ Phase 4 runs continuously; do not block demos on it.
 ## Phase 5 — Tiered execution pipeline (cost wedge)
 
 **Status:** design bet — not shipped as a product surface yet.  
-**Spec:** [tiered-execution.md](tiered-execution.md)  
+**Spec:** [tiered-execution.md](../_harness/docs/tiered-execution.md)  
 **Hard rule:** complexity gate — simple tasks stay one-shot; the pipeline runs only at/above threshold.
 **Goal:** spend strong models only where judgment is scarce; keep gathering and mechanical edits on small/cheap models. Save money and wall-clock without relying on “please don’t search again” prompts.
 
@@ -239,7 +239,7 @@ If the pack is wrong, you pay once to rebuild it on purpose. That is cheaper and
 
 ### Implementation sketch (when we build it)
 
-1. Spec landed: [tiered-execution.md](tiered-execution.md) (ContextPack, step kinds, allowlists, escalation, complexity gate).
+1. Spec landed: [tiered-execution.md](../_harness/docs/tiered-execution.md) (ContextPack, step kinds, allowlists, escalation, complexity gate).
 2. Extend the `tier-*` profile templates for `context` / `decision` / `execute` / `verify`.
 3. Materialize or phase-split complex READY tasks into DAG children with `DEPENDS_ON`.
 4. Worker modes: context-only / decision-only / execute-bounded / verify.

@@ -4,11 +4,6 @@
 # Format: <path> <FuncName> or <path> (Type).MethodName
 #
 internal/sandbox/platform_windows.go configureProcess
-_harness/internal/queue/worker/worker_permission.go containsSudoToken
-_harness/internal/queue/worker/worker_permission.go safeCommandFence
-_harness/internal/queue/worker/worker_tiered_origin.go (*Worker).completeTieredOrigin
-_harness/internal/queue/worker/worker_tiered_origin.go (*Worker).failTieredOrigin
-_harness/internal/queue/worker/worker_tools.go (*Worker).executeDelegate
 internal/agent/acp/client.go (*client).ReadTextFile
 internal/agent/acp/client.go (*client).WriteTextFile
 internal/agent/acp/client.go (*client).CreateTerminal
@@ -25,21 +20,7 @@ internal/agent/acp/fakeagent/fakeagent.go (*agent).ListSessions
 internal/agent/acp/fakeagent/fakeagent.go (*agent).ResumeSession
 internal/agent/acp/fakeagent/fakeagent.go (*agent).SetSessionConfigOption
 internal/agent/acp/fakeagent/fakeagent.go (*agent).SetSessionMode
-internal/agent/filecontext/file_converter.go NewFileConverter
-internal/agent/runtime/guards.go (*IterationGuard).IsExceeded
-internal/agent/runtime/guards.go (*IterationGuard).ShouldInjectFinalMessage
-internal/agent/runtime/guards.go (*IterationGuard).ResetAllowFinal
-internal/agent/runtime/guards.go (*DeadlineGuard).Remaining
-internal/agent/runtime/guards.go (*DeadlineGuard).Deadline
-internal/agent/runtime/guards.go (*ContextBudgetGuard).TotalBudget
-internal/agent/runtime/loop_result.go (LoopResult).IsTerminalSuccess
-internal/agent/runtime/runner.go NewTurnLoopRunner
-internal/agent/runtime/topic_guard.go NewTopicGuard
 internal/agent/skills/skills.go (*Skill).IsEmpty
-internal/agent/subagent/subagent_tools.go (*SubagentDelegate).ExecuteTool
-internal/agent/subagent/subagent_types.go (*SubagentDelegate).WithMaxDelegationDepth
-internal/agent/tools/tool_executor.go (*ToolExecutor).ReadOnlyWorkspace
-internal/agent/tools/tool_retry.go NewRetryingExecutor
 internal/api/controllers/chat.go isAICoreTimeout
 internal/api/controllers/tasks_events.go (*invalidTaskEventLimitError).Error
 internal/api/httpx/response.go WriteSuccess
@@ -53,10 +34,6 @@ internal/bus/agent_bus.go (TaskBridge).PublishTaskAssigned
 internal/bus/agent_bus.go (TaskBridge).PublishTaskRetried
 internal/bus/emitter.go NewEventEmitter
 internal/bus/memory.go NewInProcess
-internal/capabilities/mcp/adapter.go (*MCPAdapter).Name
-internal/capabilities/plugin/loader.go loadCapabilityAdapter
-internal/capabilities/plugin/mounter.go NewMounter
-internal/capabilities/plugin/shell_hook.go runScript
 internal/config/channel.go ChannelGateEnabled
 internal/config/gateway.go (GatewayConfig).TruncatorImpl
 internal/config/gateway_providers.go loadGatewayProviders
@@ -133,7 +110,6 @@ internal/queue/safety/semaphore.go (*Semaphore).InUse
 internal/queue/safety/semaphore.go (*Semaphore).Capacity
 internal/queue/safety/semaphore.go (*Semaphore).Available
 internal/queue/scheduler.go (*Scheduler).Enabled
-internal/queue/worker/agentic/verify.go (*runEvidence).any
 internal/queue/worker/batcher.go NewTaskBatcher
 internal/queue/worker/elicitor.go NewElicitorOn
 internal/queue/worker/hitl_tasks.go (*Worker).RequestClarificationFromAgent
@@ -143,7 +119,6 @@ internal/queue/worker/instructions.go (*UserPreferences).IsEmpty
 internal/queue/worker/instructions.go NewSystemPromptBuilder
 internal/queue/worker/worker_retry.go (*Worker).commit
 internal/queue/worker/worker_support.go NewCancelRegistry
-internal/queue/worker/worker_support.go (*Worker).commitText
 internal/queue/worker/worker_support.go (*Worker).providerSupportsAgentic
 internal/queue/worker/worker_support.go (*Worker).SetSandbox
 internal/sandbox/executor.go containsSudo
@@ -172,16 +147,10 @@ test/e2e/e2e.go (*Harness).BaseURL
 test/e2e/project.go (*ProjectManager).Name
 test/e2e/project.go (*statusError).Error
 tools/checkminfunc/baseline.go violationKey
-_harness/internal/queue/worker/phase_splitter.go (*Worker).shouldPlan
-_harness/internal/queue/worker/worker_tools.go (*Worker).DispatchTool
-_harness/internal/queue/worker/worker_tools.go (*Worker).dispatchToolWithProject
 cmd/agentd/io.go writeLine
 cmd/agentd/io.go writeFormat
 internal/agent/acp/fakeagent/fakeagent.go (*agent).Initialize
 internal/agent/hooks/command_policy.go normalizeCommand
-internal/agent/subagent/subagent_types.go (*SubagentDelegate).withMaxDelegationDepth
-internal/agent/subagent/subagent_types.go (*SubagentDelegate).WithExternalTools
-internal/agent/subagent/subagent_types.go (*SubagentDelegate).WithReadOnlyWorkspace
 internal/api/httpx/trust.go FromTrustedOrigin
 internal/capability/registry.go (*Registry).GetTools
 internal/config/split.go setSplitDefaults
@@ -198,9 +167,6 @@ internal/models/hitl.go IsSelfHealingHandoffTask
 internal/queue/planning/task_split.go (SplitResult).SchemaHint
 internal/queue/runaudit/audit_schema.go HashArgs
 internal/queue/safety/breaker_probe.go (*CircuitBreaker).clearProbeLocked
-internal/queue/worker/agentic/handlers.go (*Engine).applyAgenticTruncation
-internal/queue/worker/agentic/rewind.go resetAgenticStateForTopicDrift
-internal/queue/worker/agentic/setup.go (*Engine).newAgenticContextManagerOnly
 internal/queue/worker/batcher.go (*TaskBatcher).singletonBatch
 internal/queue/worker/elicitor.go (*Elicitor).WithHuman
 internal/queue/worker/hitl_tasks.go (*Worker).AskHuman
@@ -208,7 +174,6 @@ internal/queue/worker/instructions.go (*SystemPromptBuilder).WithGlobal
 internal/queue/worker/instructions.go (*SystemPromptBuilder).WithProject
 internal/queue/worker/instructions.go (*SystemPromptBuilder).WithTask
 internal/queue/worker/instructions.go (*SystemPromptBuilder).WithUserPreferences
-internal/queue/worker/worker_support.go (*Worker).handleIterationExceeded
 internal/sandbox/egress/proxy.go (*Proxy).Serve
 internal/sandbox/egress/proxy.go refuse
 internal/sandbox/jail_options.go (*Egress).bridges

@@ -18,13 +18,8 @@ import (
 // A new site fails this test until it is added here with a purpose.
 var wantSites = map[string][]string{
 	"internal/gateway/truncation/truncator_summarize.go": {"PurposeHiddenTruncateSummary"},
-	"internal/agent/runtime/topic_guard.go":              {"PurposeOverheadTopicDrift"},
-	"internal/agent/context/context_summarize.go":        {"PurposeOverheadCompactContext"},
-	"internal/agent/subagent/subagent.go":                {"PurposeSubagentTurn"},
-	"internal/agent/filecontext/file_embedder.go":        {"PurposeOverheadEmbedFiles"},
 	"internal/queue/worker/worker_batch.go":              {"PurposeExecBatch"},
 	"internal/queue/worker/task_runner.go":               {"PurposeExecSuggestCommand"},
-	"internal/queue/worker/agentic/handlers.go":          {"PurposeExecTurn"},
 	"internal/queue/worker/acp_execution.go":             {"PurposeExecTurn"},
 	"internal/queue/worker/elicitor.go":                  {"PurposeCreateElicit"},
 	"internal/queue/worker/healing_split.go":             {"PurposeCreateSplitTask"},

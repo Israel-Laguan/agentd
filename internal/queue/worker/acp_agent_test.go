@@ -191,8 +191,8 @@ func TestACPAgentRefusesSudoThroughTheRealPermitter(t *testing.T) {
 	res, err := runACPStage(t, a, stage.AccessWrite, false,
 		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindExecute, RawInput: map[string]any{"command": "sudo id"}}},
 		fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
-	if !errors.Is(err, acp.ErrPermissionRefused) {
-		t.Fatalf("err = %v, want ErrPermissionRefused", err)
+	if !errors.Is(err, acp.ErrPermissionRefused) || !strings.Contains(err.Error(), "command blocked") {
+		t.Fatalf("err = %v, want ErrPermissionRefused naming command-policy denial", err)
 	}
 	if !strings.Contains(res.Progress, "permission: reject_once") {
 		t.Fatalf("progress = %q, want the agent to see reject_once", res.Progress)

@@ -141,7 +141,7 @@ path. Python unit tests for the dispatch live in
 | J17 | The token is in the agent's summary, so it reaches `RESULT` (no `COMMAND` or `LOG_CHUNK`). |
 | J18, J23 | Completed script (J23's in the scheduler entry's `description_template`). |
 
-Not ported: `TestJ07_HealingHandoff`, `TestJ09_BreakerOpens`, `TestJ12_TieredExecution`, `TestJ16_SiblingsWaitForProviderProbe`, `TestJ20_AgenticOversizedToolResultIsCut`, `TestJ21_AgenticRepeatedReadIsCounted`, and `TestJ22_AgentdReportAIInsideContainer` are skipped ("moves in T-071"). They previously ran on the builtin loop, which dispatch no longer calls. `TestJ09_ProviderCascade` exercises chat and still runs. J19 is ported to the ACP path as `TestJ19_ACPPermissionRefusesSudo`.
+Moved to `_harness/test/e2e/` (T-071): `TestJ07_HealingHandoff`, `TestJ09_BreakerOpens`, `TestJ12_TieredExecution`, `TestJ16_SiblingsWaitForProviderProbe`, `TestJ20_AgenticOversizedToolResultIsCut`, and `TestJ21_AgenticRepeatedReadIsCounted`. They previously ran on the builtin loop, which dispatch no longer calls. `TestJ09_ProviderCascade` exercises chat and still runs. J19 is ported to the ACP path as `TestJ19_ACPPermissionRefusesSudo`, and J22 is ported to the fake ACP agent on `default` as `TestJ22_AgentdReportAIInsideContainer`.
 
 ---
 
@@ -151,7 +151,7 @@ Not ported: `TestJ07_HealingHandoff`, `TestJ09_BreakerOpens`, `TestJ12_TieredExe
 - J02: board + SSE (2 runs)
 - J03: chat-only response (2 runs)
 - J04: full happy path (2 runs)
-- J07: HUMAN handoff (2 runs) — **deferred until T-071** (the test is skipped as `moves in T-071`)
+- J07: HUMAN handoff (2 runs) — **parked in `_harness/test/e2e/`, excluded from `make test-e2e`**
 - J08: unclean restart recovery (2 runs)
 - J09: cascade (faults) + breaker trip (breaker) (2 runs)
 - J10: disk watchdog dedup (2 runs)
@@ -162,9 +162,9 @@ Not ported: `TestJ07_HealingHandoff`, `TestJ09_BreakerOpens`, `TestJ12_TieredExe
 
 All eleven P0 journeys (10 distinct journeys, J09 is two tests) were
 implemented and passed under stress (historical): **J01, J02, J03, J04, J08,
-J09 (cascade + breaker), J10, J11, J14**. J07 and the J09 breaker test were
-skipped in T-071 (`moves in T-071`), so the P0 exit criteria are not met
-until they are ported. Verified 4 consecutive runs on one
+J09 (cascade + breaker), J10, J11, J14**. J07 and the J09 breaker test are
+parked in `_harness/test/e2e/` and excluded from `make test-e2e` (T-071), so the
+P0 exit criteria are not met until ACP equivalents are added in `test/e2e/`. Verified 4 consecutive runs on one
 stack with zero failures, zero SQLITE_BUSY, and TOKEN_USAGE rows durable
 (0→26 projects, 0→29 tasks, 0→76 token events).
 

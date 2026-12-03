@@ -7,12 +7,8 @@ name: agentd
 #   mockllm - fake OpenAI-compatible backend (devenv/mockllm) - all profiles
 #   litellm - LLM proxy/router (port 4000) - all profiles
 #   agentd  - daemon (port 8765) - default profile
-#   agentd-healing - variant (port 8766) - healing profile
 #   agentd-faults  - variant (port 8767) - faults profile
 #   agentd-disk    - variant (port 8768) - disk profile
-#   agentd-brk     - variant (port 8770) - breaker profile (all providers dead)
-#   agentd-tiered  - variant (port 8769) - tiered profile
-#   agentd-prb     - variant (port 8771) - provider breaker profile (J16)
 #   agentd-sched   - variant (port 8772) - scheduler profile (J23)
 #   agentd-acp     - variant (port 8773) - acp profile (J24): exec.turn on the fake acp agent, in the jail
 #   web     - Next.js frontend (port 3000) - web profile (with default, for the UI tier)
@@ -20,7 +16,7 @@ name: agentd
 # Usage:
 #   make dev-up            # Builds agentd:local, then brings up every agentd variant (no web)
 #   make dev-up-all        # The same plus the web app on :3000
-#   podman compose -f devenv/compose.yaml up -d agentd-healing  # Brings up healing variant
+#   podman compose -f devenv/compose.yaml --profile default --profile faults up -d agentd-faults  # Brings up faults variant
 #
 # The agentd services take a prebuilt image (AGENTD_IMAGE, default agentd:local)
 # rather than a build: context, so a direct `podman compose ... up` on a fresh
@@ -33,12 +29,8 @@ name: agentd
 #
 # Profiles:
 #   default - standard development stack (agentd + web)
-#   healing - self-healing and outage handoff (J07)
 #   faults  - provider cascade to a live secondary (J09 part A)
-#   breaker - every provider dead, so the breaker trips (J09 part B)
 #   disk    - disk space watchdog (J10)
-#   tiered  - tiered execution (J12)
-#   provider- one provider whose model the mock can 429 (J16)
 #   scheduler - one-shot scheduled task runs exactly once (J23)
 #   acp     - a task runs on an acp agent in the bubblewrap jail (J24)
 #
@@ -68,11 +60,8 @@ services:
       - "127.0.0.1:8000:8000"
     profiles:
       - default
-      - healing
       - faults
       - disk
-      - tiered
-      - provider
       - scheduler
       - acp
     healthcheck:
@@ -88,10 +77,8 @@ services:
       - "127.0.0.1:4000:4000"
     profiles:
       - default
-      - healing
       - faults
       - disk
-      - tiered
       - scheduler
     volumes:
       - ./litellm/config.yaml:/app/config.yaml:ro
@@ -128,28 +115,6 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8765/api/v1/system/status"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
-
-  agentd-healing:
-    image: ${AGENTD_IMAGE:-agentd:local}
-    entrypoint: ["sh", "-c", "agentd --config /etc/agentd/config.yaml init && exec agentd --config /etc/agentd/config.yaml start --skip-llm-warmup -v"]
-    ports:
-      - "127.0.0.1:8766:8766"
-    profiles:
-      - healing
-    environment:
-      LITELLM_API_KEY: "sk-demo-litellm-plan-execute-only"
-      AGENTD_API_ADDRESS: "0.0.0.0:8766"
-    volumes:
-      - agentd-data-healing:/home/agentd-healing
-      - ./agentd/config.healing.yaml:/etc/agentd/config.yaml:ro
-    depends_on:
-      litellm:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8766/api/v1/system/status"]
       interval: 3s
       timeout: 3s
       retries: 30
@@ -214,53 +179,6 @@ services:
       timeout: 3s
       retries: 30
 
-  agentd-brk:
-    image: ${AGENTD_IMAGE:-agentd:local}
-    entrypoint: ["sh", "-c", "agentd --config /etc/agentd/config.yaml init && exec agentd --config /etc/agentd/config.yaml start --skip-llm-warmup -v"]
-    ports:
-      - "127.0.0.1:8770:8770"
-    profiles:
-      - breaker
-    environment:
-      LITELLM_API_KEY: "sk-demo-litellm-plan-execute-only"
-      AGENTD_API_ADDRESS: "0.0.0.0:8770"
-    volumes:
-      - agentd-data-brk:/home/agentd-brk
-      - ./agentd/config.breaker.yaml:/etc/agentd/config.yaml:ro
-    depends_on:
-      litellm:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8770/api/v1/system/status"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
-
-  agentd-prb:
-    image: ${AGENTD_IMAGE:-agentd:local}
-    entrypoint: ["sh", "-c", "agentd --config /etc/agentd/config.yaml init && exec agentd --config /etc/agentd/config.yaml start --skip-llm-warmup -v"]
-    ports:
-      - "127.0.0.1:8771:8771"
-    profiles:
-      - provider
-    environment:
-      LITELLM_API_KEY: "sk-demo-litellm-plan-execute-only"
-      AGENTD_API_ADDRESS: "0.0.0.0:8771"
-    volumes:
-      - agentd-data-prb:/home/agentd-prb
-      - ./agentd/config.provider.yaml:/etc/agentd/config.yaml:ro
-    # config.provider.yaml points at mockllm directly, and the provider profile
-    # does not activate litellm — depending on litellm here would fail to
-    # resolve when `--profile provider` runs on its own.
-    depends_on:
-      mockllm:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8771/api/v1/system/status"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
-
   agentd-acp:
     image: ${AGENTD_IMAGE:-agentd:local}
     entrypoint: ["sh", "-c", "agentd --config /etc/agentd/config.yaml init && exec agentd --config /etc/agentd/config.yaml start --skip-llm-warmup -v"]
@@ -319,28 +237,6 @@ services:
       timeout: 3s
       retries: 30
 
-  agentd-tiered:
-    image: ${AGENTD_IMAGE:-agentd:local}
-    entrypoint: ["sh", "-c", "agentd --config /etc/agentd/config.yaml init && exec agentd --config /etc/agentd/config.yaml start --skip-llm-warmup -v"]
-    ports:
-      - "127.0.0.1:8769:8769"
-    profiles:
-      - tiered
-    environment:
-      LITELLM_API_KEY: "sk-demo-litellm-plan-execute-only"
-      AGENTD_API_ADDRESS: "0.0.0.0:8769"
-    volumes:
-      - agentd-data-tiered:/home/agentd-tiered
-      - ./agentd/config.tiered.yaml:/etc/agentd/config.yaml:ro
-    depends_on:
-      litellm:
-        condition: service_healthy
-    healthcheck:
-      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8769/api/v1/system/status"]
-      interval: 3s
-      timeout: 3s
-      retries: 30
-
   web:
     image: node:22-alpine
     user: root
@@ -378,11 +274,7 @@ services:
 
 volumes:
   agentd-data:
-  agentd-data-healing:
   agentd-data-faults:
   agentd-data-disk:
-  agentd-data-brk:
-  agentd-data-prb:
-  agentd-data-tiered:
   agentd-data-sched:
   agentd-data-acp:
