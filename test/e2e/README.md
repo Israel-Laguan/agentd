@@ -185,13 +185,12 @@ Devenv supports multiple configurations via profiles in `devenv/compose.yaml`:
 
 | Profile | Use Case | Services | Config Changes |
 |---------|----------|----------|-----------------|
-| default | Development | agentd | Standard config |
-| web | The board in a browser (UI tier, `make dev-up-ui` / `dev-up-all`) | web | Next.js dev server on :3000; the journeys never call it |
-| healing | Self-healing (J07) | agentd-healing | healing.enabled: true |
-| faults | Provider cascade (J09-A) | agentd-faults | gateway.order: [dead, secondary] |
-| breaker | Breaker trip (J09-B) | agentd-brk | gateway.order: [dead, dead2] (all dead) |
-| disk | Disk watchdog (J10), curator once (J18) | agentd-disk | disk.free_threshold_percent: 100, librarian retention 0 h / grace 0 d + a crontab with `@every 5s disk-watchdog` and `@every 5s memory-curator` |
-| tiered | Tiered execution (J12) | agentd-tiered | tiered.enabled: true |
+| `default` | Development | `agentd` | Standard config (`mcp.enabled: true`, fake ACP for `exec.turn`, J01–J06, J08, J11, J13–J15, J17, J22) |
+| `faults` | Provider cascade (J09-A) | `agentd-faults` | `gateway.order: [dead, secondary]` |
+| `disk` | Disk watchdog (J10), curator once (J18) | `agentd-disk` | `disk.free_threshold_percent: 100`, librarian retention 0 h / grace 0 d + a crontab with `@every 5s disk-watchdog` and `@every 5s memory-curator` |
+| `scheduler` | One-shot scheduled task (J23) | `agentd-sched` | `agentic.scheduler` with `tick_interval: 2s` and one `run_after` entry, disabled at boot |
+| `acp` | ACP permission & jail (J19, J24) | `agentd-acp` | `exec.turn` routed to `kind: acp, preset: fake`; `sandbox.backend: bubblewrap` |
+| `web` | The board in a browser (UI tier, `make dev-up-ui` / `dev-up-all`) | `web` | Next.js dev server on :3000; the journeys never call it |
 
 The `default` profile also sets `mcp.enabled: true` / `transport: http` so
 J15 can reach `/mcp`; the product default is off.

@@ -141,7 +141,7 @@ path. Python unit tests for the dispatch live in
 | J17 | The token is in the agent's summary, so it reaches `RESULT` (no `COMMAND` or `LOG_CHUNK`). |
 | J18, J23 | Completed script (J23's in the scheduler entry's `description_template`). |
 
-Not ported: `TestJ07_HealingHandoff`, `TestJ09_BreakerOpens`, `TestJ12_TieredExecution`, `TestJ16_SiblingsWaitForProviderProbe`, `TestJ20_AgenticOversizedToolResultIsCut`, `TestJ21_AgenticRepeatedReadIsCounted`, and `TestJ22_AgentdReportAIInsideContainer` are skipped ("moves in T-071"). They previously ran on the builtin loop, which dispatch no longer calls. `TestJ09_ProviderCascade` exercises chat and still runs. J19 is ported to the ACP path as `TestJ19_ACPPermissionRefusesSudo`.
+Moved to `_harness/test/e2e/` (T-071): `TestJ07_HealingHandoff`, `TestJ09_BreakerOpens`, `TestJ12_TieredExecution`, `TestJ16_SiblingsWaitForProviderProbe`, `TestJ20_AgenticOversizedToolResultIsCut`, and `TestJ21_AgenticRepeatedReadIsCounted`. They previously ran on the builtin loop, which dispatch no longer calls. `TestJ09_ProviderCascade` exercises chat and still runs. J19 is ported to the ACP path as `TestJ19_ACPPermissionRefusesSudo`, and J22 is ported to the fake ACP agent on `default` as `TestJ22_AgentdReportAIInsideContainer`.
 
 ---
 
