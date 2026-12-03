@@ -24,4 +24,4 @@ Short contrast for people comparing harnesses. Full plan: [product-plan.md](prod
 
 - Architecture / invariants: [architecture.md](architecture.md)
 - Demo path (when present): [demo.md](demo.md)
-- Tiered execution (design): [tiered-execution.md](tiered-execution.md)
+- Tiered execution (design): [_harness/docs/tiered-execution.md](../_harness/docs/tiered-execution.md)
