@@ -75,7 +75,7 @@ func TestSessionOffersTheContractToolsAndOnlyBoardReads(t *testing.T) {
 		names = append(names, tool.Name)
 	}
 	sort.Strings(names)
-	want := "ask_human board.get_project board.get_task board.list_comments board.list_projects board.list_tasks get_context report_outcome"
+	want := "ask_human board.get_project board.get_task board.list_comments board.list_projects board.list_tasks get_context remember report_outcome"
 	if got := strings.Join(names, " "); got != want {
 		t.Fatalf("tools = %s; want %s", got, want)
 	}

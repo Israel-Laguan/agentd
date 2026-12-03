@@ -12,7 +12,7 @@ import (
 // agentd's own, so the tool names read agentd__<tool>. The driver lets its own
 // through without a hook, and refuses any other kind other call. The board.*
 // entries are project-scoped read-only tools (tasks, projects, comments).
-var agentdSessionTools = []string{"report_outcome", "get_context", "ask_human", "board.list_tasks", "board.get_task", "board.list_projects", "board.get_project", "board.list_comments"}
+var agentdSessionTools = []string{"report_outcome", "get_context", "ask_human", "remember", "board.list_tasks", "board.get_task", "board.list_projects", "board.get_project", "board.list_comments"}
 
 // ownTool reports whether p calls one of agentd's own session tools, which the
 // driver allows without a hook: the session tools touch only agentd's session,

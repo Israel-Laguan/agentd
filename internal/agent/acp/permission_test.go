@@ -156,6 +156,7 @@ func TestOwnToolNamesAsCline3Sends(t *testing.T) {
 	for title, want := range map[string]bool{
 		`agentd__report_outcome: {"outcome":"completed"}`: true,
 		"agentd__get_context: {}":                         true,
+		"agentd__remember: {}":                            true,
 		"agentd__board_list_projects_eac0b1bb":            true,
 		"agentd__board_list_tasks_18b7ab84: {}":           true,
 		"agentd__report_outcome_eac0b1bb":                 false, // only dotted tools get a hash
