@@ -65,8 +65,8 @@ linters:
             - agentd/agentkit/
         # The harness can only leave once the core imports none of it (T-066,
         # docs/harness-extraction.md). Test files included. All of
-        # internal/queue/worker is core (T-082); only the host files T-071
-        # moves are excluded.
+        # internal/queue/worker is core (T-082); the harness packages now live
+        # under _harness/.
         core-no-harness:
           files:
             - "**/cmd/**"
@@ -92,14 +92,6 @@ linters:
             - "**/internal/toolenv/**"
             - "**/internal/queue/*.go"
             - "**/internal/queue/worker/*.go"
-            - "!**/internal/queue/worker/worker_agentic*.go"
-            - "!**/internal/queue/worker/worker_tools*.go"
-            - "!**/internal/queue/worker/worker_permission*.go"
-            - "!**/internal/queue/worker/targeted_redo*.go"
-            - "!**/internal/queue/worker/phase_splitter*.go"
-            - "!**/internal/queue/worker/worker_plugins*.go"
-            - "!**/internal/queue/worker/worker_tiered*.go"
-            - "!**/internal/queue/worker/escalation*.go"
             - "**/internal/queue/runaudit/**"
             - "**/internal/queue/hostreport/**"
             - "**/internal/queue/planning/**"
