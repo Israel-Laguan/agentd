@@ -7,30 +7,17 @@ import (
 	"testing"
 
 	"agentd/internal/agent/acp/fakeagent"
-	"agentd/internal/kanban"
 	"agentd/internal/models"
 	"agentd/internal/stage"
+	"agentd/internal/testutil"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )
 
-func openTestKanbanStore(t *testing.T, dbPath, projectsDir string) *kanban.Store {
-	t.Helper()
-	db, err := kanban.Open(dbPath, projectsDir)
-	if err != nil {
-		t.Fatalf("kanban.Open: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-	return kanban.NewStore(db, projectsDir)
-}
-
 func TestRememberAppearsInNextGetContextAndRejectsInvalid(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	dbDir := t.TempDir()
-	projectsDir := t.TempDir()
-	store := openTestKanbanStore(t, filepath.Join(dbDir, "agentd.db"), projectsDir)
-
+	store := testutil.NewFakeStore()
 	project, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{
 		ProjectName: "mem-proj",
 		Tasks:       []models.DraftTask{{Title: "first task", AgentID: "default"}},
@@ -73,10 +60,9 @@ func TestRememberAppearsInNextGetContextAndRejectsInvalid(t *testing.T) {
 func TestProjectMemoryStoreUnreachableFromWorkspace(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
+	store := testutil.NewFakeStore()
 	dbDir := t.TempDir()
-	projectsDir := t.TempDir()
 	dbPath := filepath.Join(dbDir, "agentd.db")
-	store := openTestKanbanStore(t, dbPath, projectsDir)
 
 	project, _, err := store.MaterializePlan(ctx, models.DraftPlan{
 		ProjectName: "jail-proj",
@@ -104,7 +90,6 @@ func TestProjectMemoryStoreUnreachableFromWorkspace(t *testing.T) {
 	if err != nil || res.Outcome != stage.OutcomeCompleted {
 		t.Fatalf("runACPStage = %+v, %v; want completed", res, err)
 	}
-	// Verify project memory store is still empty and intact.
 	got, err := store.ListProjectMemories(ctx, project.ID)
 	if err != nil {
 		t.Fatalf("ListProjectMemories: %v", err)

@@ -2,6 +2,7 @@ package kanban
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -35,50 +36,56 @@ func (s *Store) AppendProjectMemories(ctx context.Context, projectID string, ent
 			return fmt.Errorf("insert project memory: %w", err)
 		}
 	}
-
 	if maxChars > 0 {
-		rows, err := tx.QueryContext(ctx, `
-			SELECT id, entry FROM project_memories
-			WHERE project_id = ?
-			ORDER BY id DESC`, projectID)
-		if err != nil {
-			return fmt.Errorf("scan project memories for cap: %w", err)
-		}
-		var total int
-		var cutoffID int64
-		var dropBefore bool
-		for rows.Next() {
-			var id int64
-			var entry string
-			if err := rows.Scan(&id, &entry); err != nil {
-				_ = rows.Close()
-				return fmt.Errorf("scan project memory row: %w", err)
-			}
-			cost := utf8.RuneCountInString(entry) + 1
-			if total > 0 && total+cost > maxChars {
-				cutoffID = id
-				dropBefore = true
-				break
-			}
-			total += cost
-		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return fmt.Errorf("iterate project memories: %w", err)
-		}
-		_ = rows.Close()
-
-		if dropBefore {
-			if _, err := tx.ExecContext(ctx, `
-				DELETE FROM project_memories
-				WHERE project_id = ? AND id <= ?`, projectID, cutoffID); err != nil {
-				return fmt.Errorf("trim old project memories: %w", err)
-			}
+		if err := trimProjectMemoriesTx(ctx, tx, projectID, maxChars); err != nil {
+			return err
 		}
 	}
-
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("commit project memory tx: %w", err)
+	}
+	return nil
+}
+
+func trimProjectMemoriesTx(ctx context.Context, tx *sql.Tx, projectID string, maxChars int) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT id, entry FROM project_memories
+		WHERE project_id = ?
+		ORDER BY id DESC`, projectID)
+	if err != nil {
+		return fmt.Errorf("scan project memories for cap: %w", err)
+	}
+	var total int
+	var cutoffID int64
+	var dropBefore bool
+	for rows.Next() {
+		var id int64
+		var entry string
+		if err := rows.Scan(&id, &entry); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("scan project memory row: %w", err)
+		}
+		cost := utf8.RuneCountInString(entry) + 1
+		if total > 0 && total+cost > maxChars {
+			cutoffID = id
+			dropBefore = true
+			break
+		}
+		total += cost
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("iterate project memories: %w", err)
+	}
+	_ = rows.Close()
+
+	if !dropBefore {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM project_memories
+		WHERE project_id = ? AND id <= ?`, projectID, cutoffID); err != nil {
+		return fmt.Errorf("trim old project memories: %w", err)
 	}
 	return nil
 }
