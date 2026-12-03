@@ -184,6 +184,7 @@ An ACP agent never gets the daemon-wide server above. Each stage call (`worker.A
 | `report_outcome` | `outcome` (`completed` or `failed`), `summary`, and `result`, which must satisfy the stage's contract (`stage.Contract.Check`). An invalid report comes back to the agent as a tool error; contracts with a schema hint include that hint, and nothing is recorded. A later report replaces an earlier one |
 | `ask_human` | The builtin's arguments. The stage returns `needs_human` with the question and options in its output, which `handOffNeedsHuman` handles once the stage is wired (PR 07). It is final: a second question or a `report_outcome` after it is refused |
 | `get_context` | The context pack agentd built, the same text the prompt carries |
+| `remember` | Append 1 to 5 one-line project lessons (max 200 characters each) to agentd's curated project memory, capped at 4,000 characters (oldest entries drop whole) |
 | `board.list_tasks`, `board.get_task`, `board.list_projects`, `board.get_project`, `board.list_comments` | The read tools above, limited to the task's project. A task or project of another one is not found |
 
 No write tool is offered. The rules around the report:
