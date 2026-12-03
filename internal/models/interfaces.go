@@ -192,3 +192,10 @@ type ScheduledTaskStore interface {
 	GetTask(ctx context.Context, id string) (*Task, error)
 	UpdateTaskState(ctx context.Context, id string, expectedUpdatedAt time.Time, next TaskState) (*Task, error)
 }
+
+// ProjectMemoryStore persists agentd-owned, append-only project lessons
+// written via the remember MCP contract tool (T-063).
+type ProjectMemoryStore interface {
+	AppendProjectMemories(ctx context.Context, projectID string, entries []string, maxChars int) error
+	ListProjectMemories(ctx context.Context, projectID string) ([]string, error)
+}

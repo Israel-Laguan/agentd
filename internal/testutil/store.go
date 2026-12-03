@@ -25,6 +25,7 @@ type FakeKanbanStore struct {
 	events               []models.Event
 	comments             []commentPayloadAtRest
 	memories             []models.Memory
+	projectMemories      map[string][]string
 	profiles             map[string]models.AgentProfile
 	settings             map[string]string
 	scheduled            map[string]models.ScheduledTask

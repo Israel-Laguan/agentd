@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	currentSchemaVersion = 30
+	currentSchemaVersion = 31
 	schemaVersionKey     = "schema_version"
 )
 
@@ -67,6 +67,7 @@ func Run(ctx context.Context, db *sql.DB, projectsDir string) error {
 		{28, migrateToV28},
 		{29, migrateToV29},
 		{30, migrateToV30},
+		{31, migrateToV31},
 	}
 	for _, migration := range migrations {
 		if err := applyMigration(ctx, db, version, migration.version, migration.run); err != nil {
