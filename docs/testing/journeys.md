@@ -151,7 +151,7 @@ Moved to `_harness/test/e2e/` (T-071): `TestJ07_HealingHandoff`, `TestJ09_Breake
 - J02: board + SSE (2 runs)
 - J03: chat-only response (2 runs)
 - J04: full happy path (2 runs)
-- J07: HUMAN handoff (2 runs) — **deferred until T-071** (the test is skipped as `moves in T-071`)
+- J07: HUMAN handoff (2 runs) — **moved to `_harness/test/e2e/` in T-071**
 - J08: unclean restart recovery (2 runs)
 - J09: cascade (faults) + breaker trip (breaker) (2 runs)
 - J10: disk watchdog dedup (2 runs)
@@ -162,8 +162,8 @@ Moved to `_harness/test/e2e/` (T-071): `TestJ07_HealingHandoff`, `TestJ09_Breake
 
 All eleven P0 journeys (10 distinct journeys, J09 is two tests) were
 implemented and passed under stress (historical): **J01, J02, J03, J04, J08,
-J09 (cascade + breaker), J10, J11, J14**. J07 and the J09 breaker test were
-skipped in T-071 (`moves in T-071`), so the P0 exit criteria are not met
+J09 (cascade + breaker), J10, J11, J14**. J07 and the J09 breaker test moved to
+`_harness/test/e2e/` in T-071, so the P0 exit criteria are not met
 until they are ported. Verified 4 consecutive runs on one
 stack with zero failures, zero SQLITE_BUSY, and TOKEN_USAGE rows durable
 (0→26 projects, 0→29 tasks, 0→76 token events).
