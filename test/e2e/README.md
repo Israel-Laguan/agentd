@@ -32,25 +32,21 @@ The journey suite is defined in [docs/testing/journeys.md](../../docs/testing/jo
   returns a deterministic `status_report`, not a `DraftPlan`
 - **J04**: Full happy path — chat → plan → materialize → seed workspace →
   workspace/ready → poll tasks to COMPLETED
-- **J07**: Self-healing handoff (needs the "healing" profile) — a plan
-  materialized against a deliberately dead connector (devenv/agentd/
-  config.healing.yaml) opens the circuit breaker, producing a BLOCKED
-  parent + "Manual review required:" HUMAN child; the journey resets the
-  breaker first (it's process-global, not per-project — see
-  APIClient.ResetBreaker's doc comment) then retries the parent
+- **J07**: Self-healing handoff — **moved to `_harness/test/e2e/` (T-071)**;
+  previously used the removed `healing` profile and is excluded from
+  `make test-e2e`
 
 - **J08**: Unclean kill mid-task — SIGKILLs the agentd container while a
   `SLOW_TASK` (mockllm scenario) is RUNNING, restarts it on the same volume,
   and asserts the task gets a RECOVERY event. Takes ~2 min: boot reconcile
   misses the task because the daemon is PID 1 in the container (known gap,
   see docs/testing/journeys.md), so the stale-heartbeat sweep recovers it
-- **J09**: Provider cascade and circuit breaker, split across two profiles
-  because they need opposite configs. `TestJ09_ProviderCascade` (faults
-  profile) asserts a request succeeds despite a dead first-choice provider
-  and the breaker stays CLOSED; `TestJ09_BreakerOpens` (breaker profile,
-  every provider unreachable) asserts the breaker reaches OPEN and the task
-  gains a "Manual review required:" HUMAN child. ProviderUsed has no HTTP
-  surface, so the cascade is asserted behaviourally
+- **J09**: Provider cascade and circuit breaker. `TestJ09_ProviderCascade`
+  (`faults` profile) asserts a request succeeds despite a dead first-choice
+  provider and the breaker stays CLOSED (ProviderUsed has no HTTP surface, so
+  the cascade is asserted behaviourally). `TestJ09_BreakerOpens` (previously
+  on the removed `breaker` profile) **moved to `_harness/test/e2e/` (T-071)**
+  and is excluded from `make test-e2e`
 - **J10**: Disk space watchdog (disk profile) — asserts exactly one HUMAN
   "Disk space critical" task in `_system` with exactly one
   `DISK_SPACE_CRITICAL` event, still exactly one after several further
@@ -260,9 +256,8 @@ activated profiles, so `--profile breaker up -d` alone fails with
 
 ```bash
 podman compose -f "$PWD/devenv/compose.yaml" \
-  --profile default --profile healing --profile faults \
-  --profile breaker --profile disk --profile tiered \
-  --profile provider --profile scheduler --profile acp up -d
+  --profile default --profile faults \
+  --profile disk --profile scheduler --profile acp up -d
 ```
 
 The mock LLM is published on `127.0.0.1:8000` for J11's request capture.

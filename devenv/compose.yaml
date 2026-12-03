@@ -16,7 +16,7 @@ name: agentd
 # Usage:
 #   make dev-up            # Builds agentd:local, then brings up every agentd variant (no web)
 #   make dev-up-all        # The same plus the web app on :3000
-#   podman compose -f devenv/compose.yaml up -d agentd-healing  # Brings up healing variant
+#   podman compose -f devenv/compose.yaml up -d agentd-faults  # Brings up faults variant
 #
 # The agentd services take a prebuilt image (AGENTD_IMAGE, default agentd:local)
 # rather than a build: context, so a direct `podman compose ... up` on a fresh
