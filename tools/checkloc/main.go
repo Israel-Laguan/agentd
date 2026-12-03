@@ -27,6 +27,7 @@ var defaultExcludes = []string{
 	"go.sum",
 	"package-lock.json",
 	"web/package-lock.json",
+	"_harness/**",
 }
 
 var categoryLimits = []struct {

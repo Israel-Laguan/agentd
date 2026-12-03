@@ -468,3 +468,12 @@ func TestCleanGitEnvDropsSelectorsAndKeepsTheRest(t *testing.T) {
 		t.Fatalf("cleanGitEnv = %v; want %v", got, want)
 	}
 }
+
+func TestDefaultExcludesHarness(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"_harness/foo.go", "_harness/internal/x/y.go"} {
+		if !excluded(path, defaultExcludes) {
+			t.Fatalf("expected %q to be excluded by defaultExcludes", path)
+		}
+	}
+}
