@@ -4,7 +4,6 @@ package e2e
 
 import (
 	"context"
-	"fmt"
 	"testing"
 	"time"
 )
@@ -27,12 +26,6 @@ import (
 // The differential half of the journey is TestJ09_BreakerOpens, which runs
 // against a profile where every provider is dead — so a success here is
 // attributable to the cascade, not to a lenient gateway.
-// hitlSubtaskTitleManualReview mirrors internal/models.HITLSubtaskTitleManualReview.
-// Spelled out rather than imported because the e2e package intentionally does
-// not import internal/ — test/e2e/client.go duplicates the wire shapes for the
-// same reason.
-const hitlSubtaskTitleManualReview = "Manual review required:"
-
 // TestJ09_ProviderCascade tests J09 part A: a dead primary provider cascades
 // to a live secondary.
 func TestJ09_ProviderCascade(t *testing.T) {
@@ -89,139 +82,6 @@ func TestJ09_ProviderCascade(t *testing.T) {
 		status.Breaker.State, status.Breaker.FailureCount)
 }
 
-// TestJ09_BreakerOpens tests J09 part B: consecutive worker failures open the
-// circuit breaker and produce a HUMAN handoff; then the provider returns and the
-// breaker closes on its own (the recovery half, j09AwaitRecovery).
-//
-// This runs against the breaker profile (agentd-brk on :8770), NOT the faults
-// profile. config.faults.yaml's secondary is live, so a worker call always
-// cascades successfully there and the breaker can never open — see
-// devenv/agentd/config.breaker.yaml, which puts two unreachable providers in
-// gateway.order so the cascade is walked to exhaustion.
-//
-// Chat traffic is deliberately NOT used to drive this. Two reasons, both
-// recorded in docs/testing/journeys.md:
-//   - /v1/chat/completions answers 200 even when every provider is dead,
-//     returning a "[SYSTEM] Communication with AI core timed out" message
-//     (verified against :8770). So chat is not a usable failure signal.
-//   - Only the queue worker records breaker failures
-//     (internal/queue/worker/worker_handoffs.go's HandleGatewayError), so
-//     chat traffic could not open the breaker regardless.
-//
-// The trip threshold is 3 consecutive failures
-// (internal/queue/safety.defaultBreakerFailures), not the 5 the original
-// journey spec assumed. The test asserts the observable contract — breaker
-// reaches OPEN, and the failing task gains a HUMAN "Manual review required:"
-// child — rather than a specific count, so it stays correct if the
-// threshold is retuned.
-func TestJ09_BreakerOpens(t *testing.T) {
-	t.Skip("moves in T-071")
-	if testing.Short() {
-		t.Skip("skipping e2e test in short mode")
-	}
-
-	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
-	defer cancel()
-
-	harness := NewHarness(breakerBaseURL, "breaker")
-	if err := harness.WaitForHealthy(ctx, 15*time.Second); err != nil {
-		t.Fatalf("J09 [boot] breaker profile not healthy on %s: %v", breakerBaseURL, err)
-	}
-	client := NewAPIClient(breakerBaseURL, harness.client)
-
-	// The flaky provider must be down before any task runs, or the cascade ends
-	// in success and the breaker never trips. The recovery half brings it back.
-	j09SetOutage(ctx, t, true)
-
-	// The breaker is process-global, not per-project: a prior run (or J07 on
-	// its own profile) may have left it OPEN, which probe-gates dispatch for
-	// up to safety.DefaultBreakerTimeout before any task is even attempted.
-	j09ResetBreaker(ctx, t, client)
-
-	// Three independent tasks, so the worker's failures are three separate
-	// gateway round trips. max_workers defaults to NumCPU-2 (6 here), so
-	// these are claimed concurrently and their failures can land close
-	// together — but the breaker is mutex-guarded, so ordering is irrelevant
-	// to the assertion.
-	plan := DraftPlan{
-		ProjectName:         UniqueProjectName("j09b"),
-		Description:         "J09 breaker trip: every configured provider is unreachable",
-		StartEmptyWorkspace: true,
-		Tasks: []DraftTask{
-			{Title: "J09 breaker task 1", Description: "Doomed: the gateway cascade will be exhausted."},
-			{Title: "J09 breaker task 2", Description: "Doomed: the gateway cascade will be exhausted."},
-			{Title: "J09 breaker task 3", Description: "Doomed: the gateway cascade will be exhausted."},
-		},
-	}
-	materialized := materializePlan(ctx, t, client, "J09", plan)
-	projectID := materialized.Project.ID
-
-	j09AwaitBreakerOpen(ctx, t, client, projectID)
-	humanTask := j09AwaitHandoff(ctx, t, client, projectID)
-	if humanTask.Assignee != TaskAssigneeHuman {
-		t.Fatalf("J09 [handoff] task %s assignee = %s, want HUMAN", humanTask.ID, humanTask.Assignee)
-	}
-	if want := hitlSubtaskTitleManualReview + " AI providers unavailable"; humanTask.Title != want {
-		t.Fatalf("J09 [handoff] title = %q, want %q", humanTask.Title, want)
-	}
-
-	status := j09ReadStatus(ctx, t, client)
-	t.Logf("J09-B: breaker %s after %d failure(s) (last error: %s); HUMAN task %s created in project %s",
-		status.Breaker.State, status.Breaker.FailureCount, status.Breaker.LastError, humanTask.ID, projectID)
-
-	// Recovery half: the provider comes back and nothing resets the breaker.
-	elapsed := j09AwaitRecovery(ctx, t, client, projectID)
-	t.Logf("J09-C: provider back; breaker CLOSED and work completed %s later with no reset", elapsed.Round(time.Second))
-}
-
-// j09AwaitBreakerOpen polls system/status until the global breaker reports
-// OPEN, failing fast if it never leaves CLOSED. Polling the API rather than
-// inferring from task state keeps the assertion on the thing the journey
-// actually specifies (breaker OPEN), and system/status is the only surface
-// that exposes it — there is no GET /api/v1/system/breaker.
-func j09AwaitBreakerOpen(ctx context.Context, t *testing.T, client *APIClient, projectID string) {
-	t.Helper()
-
-	deadline := time.Now().Add(60 * time.Second)
-	var last string
-	for time.Now().Before(deadline) {
-		if status := j09ReadStatus(ctx, t, client); status.Breaker != nil {
-			last = fmt.Sprintf("%s (%d failures, err=%q)", status.Breaker.State, status.Breaker.FailureCount, status.Breaker.LastError)
-			if status.Breaker.State == BreakerOpen {
-				return
-			}
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	t.Fatalf("J09 [breaker] breaker never opened within 60s in project %s (last state: %s) — "+
-		"tasks are not reaching the gateway, or failures are not classified as breaker failures", projectID, last)
-}
-
-// j09AwaitHandoff waits for the provider-exhausted HUMAN child.
-//
-// It deliberately does not reset the breaker. The recovery half of this journey
-// asserts that the breaker comes back on its own, and a reset here would let that
-// assertion pass for the wrong reason: the gate the reset opens lets a task
-// through, that task's success closes the breaker, and j09AwaitRecovery sees a
-// CLOSED breaker with work completed. The breaker profile's 10s open timeout fits
-// well inside the 60s wait below, so a genuine unaided recovery still lands here.
-func j09AwaitHandoff(ctx context.Context, t *testing.T, client *APIClient, projectID string) *Task {
-	t.Helper()
-
-	poller := NewTaskPoller(client, projectID)
-	deadline := time.Now().Add(60 * time.Second)
-
-	for time.Now().Before(deadline) {
-		if task, err := poller.PollHumanHandoff(ctx); err == nil && task != nil {
-			return task
-		}
-		time.Sleep(500 * time.Millisecond)
-	}
-	t.Fatalf("J09 [handoff] breaker opened but no HUMAN task appeared in project %s within 60s "+
-		"— is healing.enabled true on this profile?", projectID)
-	return nil
-}
-
 func j09ReadStatus(ctx context.Context, t *testing.T, client *APIClient) *SystemStatusReport {
 	t.Helper()
 
@@ -234,17 +94,4 @@ func j09ReadStatus(ctx context.Context, t *testing.T, client *APIClient) *System
 		t.Fatalf("J09 [system/status] decode failed: %v", err)
 	}
 	return status
-}
-
-func j09ResetBreaker(ctx context.Context, t *testing.T, client *APIClient) {
-	t.Helper()
-
-	resp, err := client.ResetBreaker(ctx)
-	if err != nil {
-		t.Fatalf("J09 [breaker reset] request failed: %v", err)
-	}
-	_ = resp.Body.Close()
-	if resp.StatusCode != 200 {
-		t.Fatalf("J09 [breaker reset] returned %d, want 200", resp.StatusCode)
-	}
 }

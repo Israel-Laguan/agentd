@@ -124,9 +124,9 @@ COMPOSE := $(CURDIR)/devenv/compose.yaml
 # Every profile must be named in one invocation. podman-compose 1.3.0
 # resolves depends_on only within the *activated* profiles, so bringing up a
 # single non-default profile alone fails with KeyError: 'litellm'.
-COMPOSE_PROFILES := --profile default --profile healing --profile faults \
-                     --profile breaker --profile disk --profile tiered \
-                     --profile provider --profile scheduler --profile acp
+COMPOSE_PROFILES := --profile default --profile faults \
+                     --profile disk \
+                     --profile scheduler --profile acp
 
 # The UI smoke (web/e2e) needs the default profile plus web: agentd + litellm +
 # mockllm + web. Nothing in the UI tier touches the other variants, and
