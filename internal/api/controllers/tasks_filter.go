@@ -1,8 +1,8 @@
 package controllers
 
 import (
-	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"agentd/internal/models"
@@ -58,12 +58,7 @@ func parsePositiveInt(raw string) (int, error) {
 	if raw == "" {
 		return 0, nil
 	}
-	var n int
-	for _, r := range raw {
-		if r < '0' || r > '9' {
-			return 0, errors.New("non-digit character")
-		}
-		n = n*10 + int(r-'0')
-	}
-	return n, nil
+	// ParseUint rejects a sign and, with this bit size, any value that overflows int.
+	n, err := strconv.ParseUint(raw, 10, strconv.IntSize-1)
+	return int(n), err
 }

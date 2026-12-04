@@ -93,3 +93,14 @@ func TestTaskHandler_ListByProjectEmptyPageIsArray(t *testing.T) {
 		t.Fatalf("body = %s, want \"data\":[]", rec.Body.String())
 	}
 }
+
+// B-108: a limit or offset that overflows int is a 400, not a wrapped value.
+func TestTaskHandler_ListByProjectRejectsOverflow(t *testing.T) {
+	h, id := newListFixture(t, 1)
+	for _, q := range []string{"limit=99999999999999999999", "offset=99999999999999999999"} {
+		rec := listByProject(t, h, id, q)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "VALIDATION_FAILED") {
+			t.Fatalf("%s: code = %d body = %s, want 400 VALIDATION_FAILED", q, rec.Code, rec.Body.String())
+		}
+	}
+}
