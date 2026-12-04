@@ -198,6 +198,11 @@ func (h TaskHandler) Split(w http.ResponseWriter, r *http.Request) {
 	}
 	drafts := make([]models.DraftTask, 0, len(req.Subtasks))
 	for _, s := range req.Subtasks {
+		if strings.TrimSpace(s.Title) == "" {
+			httpx.WriteValidationError(w, http.StatusBadRequest, httpx.CodeValidation,
+				"invalid subtask", []string{"subtask title must not be empty"})
+			return
+		}
 		if err := models.ValidateGoldenCriteria(s.SuccessCriteria, s.GoldenCriteria); err != nil {
 			httpx.WriteValidationError(w, http.StatusBadRequest, httpx.CodeValidation, "invalid golden criteria", []string{err.Error()})
 			return
