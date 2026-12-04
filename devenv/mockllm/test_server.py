@@ -475,5 +475,16 @@ class ToolCallScenarioTest(unittest.TestCase):
         self.assertEqual(reply["choices"][0]["message"]["tool_calls"][0]["function"]["name"], "bash")
 
 
+class GeneratePlanNameTests(unittest.TestCase):
+    # B-112: a prompt the English regex misses still names the project from its words.
+    def test_spanish_prompt_is_not_untitled(self):
+        name = server.generate_plan("Crear una API REST para gestionar usuarios y roles")["project_name"]
+        self.assertNotEqual(name, "Untitled Project")
+        self.assertTrue(name.startswith("Crear una API REST"))
+
+    def test_empty_prompt_stays_untitled(self):
+        self.assertEqual(server.generate_plan("  ")["project_name"], "Untitled Project")
+
+
 if __name__ == "__main__":
     unittest.main()
