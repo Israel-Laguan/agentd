@@ -91,7 +91,11 @@ func (r *timelineRecorder) resume(ctx context.Context, store models.KanbanStore)
 	}
 	for _, ev := range rows {
 		var e TimelineEvent
-		if json.Unmarshal([]byte(ev.Payload), &e) == nil && e.Attempt == r.attempt {
+		if err := json.Unmarshal([]byte(ev.Payload), &e); err != nil {
+			slog.Warn("timeline: skipping an unreadable stored row", "task_id", r.taskID, "event_id", ev.ID, "error", err)
+			continue
+		}
+		if e.Attempt == r.attempt {
 			r.seq = max(r.seq, e.Seq)
 		}
 	}
