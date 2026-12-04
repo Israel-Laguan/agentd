@@ -12,6 +12,7 @@ import (
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
 	"agentd/internal/stage"
+	"agentd/internal/testutil"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )
@@ -199,5 +200,34 @@ func TestACPAgentRecordsTimelineAndDenial(t *testing.T) {
 	}
 	if denied != 1 || toolResults != 0 {
 		t.Fatalf("denied events = %d, tool results = %d; want 1 and 0", denied, toolResults)
+	}
+}
+
+// agentd's own decisions share one recorder per attempt, so seq stays strictly
+// increasing across the places that write them.
+func TestWorkerTimelineSharesSeqPerAttempt(t *testing.T) {
+	t.Parallel()
+	sink := &lockedSink{}
+	w := NewWorker(nil, nil, nil, nil, sink, WorkerOptions{})
+	task := testTask("t1", 1)
+	w.timelineFor(context.Background(), task, "fake").Add("routing", "a")
+	w.timelineFor(context.Background(), task, "").Add("golden", "b")
+	next := testTask("t1", 2)
+	w.timelineFor(context.Background(), next, "").Add("retry", "c")
+	got := sink.timeline(t, "t1")
+	if kinds(got) != "routing,golden,retry" || got[0].Seq != 1 || got[1].Seq != 2 || got[2].Seq != 1 || got[1].Agent != "fake" {
+		t.Fatalf("timeline = %+v, want one seq run per attempt and the agent kept", got)
+	}
+}
+
+func TestRequeueWritesARetryRow(t *testing.T) {
+	t.Parallel()
+	fake := testutil.NewFakeStore()
+	running := runningTask(t, fake)
+	sink := &lockedSink{}
+	w := NewWorker(fake, nil, nil, nil, sink, WorkerOptions{})
+	w.requeue(context.Background(), running, "golden checks failed")
+	if got := sink.timeline(t, running.ID); kinds(got) != "retry" || !strings.Contains(got[0].Summary, "golden checks failed") {
+		t.Fatalf("timeline = %+v, want one retry row", got)
 	}
 }

@@ -78,6 +78,9 @@ func (w *Worker) writeAttemptHandoff(ctx context.Context, task models.Task, resu
 		liveCtx, cancel := liveContext(ctx)
 		defer cancel()
 		err = w.store.AppendEvent(liveCtx, models.Event{ProjectID: task.ProjectID, TaskID: sql.NullString{String: task.ID, Valid: true}, Type: attemptHandoffEvent, Payload: string(payload)})
+		if err == nil {
+			w.timelineFor(ctx, task, "").Add("handoff", fmt.Sprintf("note written: %d failed calls, %d files", len(note.FailedTools), len(note.Files)))
+		}
 	}
 	return err
 }

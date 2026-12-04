@@ -48,6 +48,7 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 	}
 	previous := lastGoldenCycle(events)
 	passed, failures := w.runGoldenChecks(ctx, task, *project)
+	w.timelineFor(ctx, task, "").Add("golden", fmt.Sprintf("%d passed, %d failed", passed, len(failures)))
 	if len(failures) == 0 {
 		return true
 	}

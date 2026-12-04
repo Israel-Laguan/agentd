@@ -136,7 +136,8 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 			return stage.StageResult{}, err
 		}
 	}
-	timeline := newTimelineRecorder(ctx, w.sink, w.sandboxScrubber, task, d.Agent)
+	timeline := w.timelineFor(ctx, task, d.Agent)
+	timeline.Add("routing", fmt.Sprintf("%s -> %s (rule %s, level %v)", d.Purpose, d.Agent, d.Rule, d.Required))
 	agent := ACPAgent{
 		Driver: driver, Store: w.store, ProjectID: project.ID,
 		Sessions: w.acp.Sessions, MCPURL: w.acp.MCPURL,

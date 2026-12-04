@@ -19,6 +19,7 @@
 export const SSE_EVENT_NAME = {
   TOOL_CALL: "tool_called",
   TOOL_RESULT: "tool_result",
+  TIMELINE: "timeline",
 } as const;
 
 export type SseEventType = keyof typeof SSE_EVENT_NAME;

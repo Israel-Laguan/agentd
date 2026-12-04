@@ -51,6 +51,19 @@ type timelineRecorder struct {
 	pending struct{ kind, text string }
 }
 
+// timelineFor returns the recorder of task's current attempt, creating it on first use. A non-empty agent names the routed agent for later rows.
+func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string) *timelineRecorder {
+	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
+	v, _ := w.timelines.LoadOrStore(key, newTimelineRecorder(context.WithoutCancel(ctx), w.sink, w.sandboxScrubber, task, agent))
+	r := v.(*timelineRecorder)
+	if agent != "" {
+		r.mu.Lock()
+		r.agent = agent
+		r.mu.Unlock()
+	}
+	return r
+}
+
 func newTimelineRecorder(ctx context.Context, sink models.EventSink, scrub sandbox.Scrubber, task models.Task, agent string) *timelineRecorder {
 	return &timelineRecorder{ctx: ctx, sink: sink, scrub: scrub, task: task, agent: agent}
 }
