@@ -88,9 +88,9 @@ jobs:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
 
-      # Host install must finish before `make test-ui`: dev-up-ui's web
-      # container runs its own `npm ci` over the bind-mounted tree, and
-      # reinstalling node_modules under a live dev server would be a race.
+      # The web container keeps its own node_modules in a named volume (B-103),
+      # so this host install and the container's `npm ci` no longer share a
+      # directory; the host install only has to finish before the tests run.
       - name: Install web deps and Chromium
         working-directory: web
         run: |
