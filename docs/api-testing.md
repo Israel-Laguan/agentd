@@ -351,6 +351,10 @@ Server-Sent Events (SSE) stream for real-time updates.
 
 For the event-name mapping and the `tool_called` / `tool_result` payload contract, see [SSE events & tool-event payloads](sse-events.md).
 
+### GET /api/v1/tasks/{id}/timeline
+
+Replays a task's stored timeline: every attempt's normalised rows, oldest first, in the same envelope as `GET /tasks/{id}/events` (which leaves `TIMELINE` rows out). Each row's `payload` is a JSON string, see [SSE events](sse-events.md#task-timeline-timeline). It returns the newest rows up to `?limit=` (default 500, at most 2000), and `meta.has_more` says older ones exist; an attempt writes at most 501 rows.
+
 ---
 
 ## Error Codes

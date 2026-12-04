@@ -106,3 +106,39 @@ func TestListCompletedTasksOlderThanSkipsTaskWithoutEvents(t *testing.T) {
 		t.Fatal("task with zero events was listed for curation")
 	}
 }
+
+// A task's timeline outlives curation: it is replayed after the task is done.
+func TestCurationKeepsTimelineEvents(t *testing.T) {
+	store := newTestStore(t)
+	task := completedLongAgo(t, store)
+	seedCurationEvent(t, store, task, models.EventTypeTimeline)
+	seedCurationEvent(t, store, task, models.EventTypeLog)
+	ctx := context.Background()
+	if err := store.MarkEventsCurated(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteCuratedEvents(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.ListTimelineByTask(ctx, task.ID)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("timeline = %v, %v; want the TIMELINE row kept", events, err)
+	}
+	if rest, err := store.ListEventsByTask(ctx, task.ID); err != nil || len(rest) != 0 {
+		t.Fatalf("events = %v, %v; want none: ListEventsByTask leaves TIMELINE out", rest, err)
+	}
+}
+
+// A task whose only rows are TIMELINE has nothing to curate, so it is not selected every run.
+func TestCurationSelectionIgnoresTimelineOnlyTasks(t *testing.T) {
+	store := newTestStore(t)
+	task := completedLongAgo(t, store)
+	seedCurationEvent(t, store, task, models.EventTypeTimeline)
+	if listedIDs(t, store)[task.ID] {
+		t.Fatal("a task with only TIMELINE rows was selected for curation")
+	}
+	seedCurationEvent(t, store, task, models.EventTypeLog)
+	if !listedIDs(t, store)[task.ID] {
+		t.Fatal("a task with a real event was not selected")
+	}
+}

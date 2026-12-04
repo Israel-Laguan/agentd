@@ -251,6 +251,8 @@ const (
 	EventTypePermissionHandoff         EventType = "PERMISSION_HANDOFF"
 	EventTypeHumanResolution           EventType = "HUMAN_RESOLUTION"
 	EventTypeTieredEscalationExhausted EventType = "TIERED_ESCALATION_EXHAUSTED"
+	EventTypeTimeline                  EventType = "TIMELINE"
+	EventTypeACPPermissionDenied       EventType = "ACP_PERMISSION_DENIED"
 )
 
 // CommentAuthor identifies the actor that produced a comment.

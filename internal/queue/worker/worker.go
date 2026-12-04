@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"agentd/internal/config"
@@ -27,8 +28,12 @@ const DefaultMaxRetries = 3
 
 type Worker struct {
 	attempts attemptRecords
-	store    models.KanbanStore
-	gateway  gateway.AIGateway
+	// timelines holds one recorder per task attempt, so every writer of an
+	// attempt's timeline shares its seq.
+	// shortcut: entries are never freed (about 100 bytes per attempt); drop them when an attempt ends if a long-lived daemon shows it.
+	timelines sync.Map
+	store     models.KanbanStore
+	gateway   gateway.AIGateway
 	// stageAgent runs the task-creation stages (healing split, elicitor, work
 	// plan, next-phase plan). It defaults to a ModelAgent over gateway.
 	stageAgent stage.Agent

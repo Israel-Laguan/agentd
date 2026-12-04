@@ -127,6 +127,8 @@ func eventName(t string) string {
 		return "tool_called"
 	case models.EventTypeToolResult:
 		return "tool_result"
+	case models.EventTypeTimeline:
+		return "timeline"
 	}
 	switch t {
 	case "agent_updated", "agent_deleted", "task_assigned", "task_split", "task_retried":

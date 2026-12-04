@@ -38,6 +38,8 @@ type ACPAgent struct {
 	MCPURL   string
 	// Permit answers the agent's permission requests (ACPPermitter).
 	Permit acp.Permitter
+	// Timeline, when set, records the session's updates (T-061).
+	Timeline *timelineRecorder
 }
 
 var _ stage.Agent = ACPAgent{}
@@ -60,11 +62,16 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 	defer remove()
 	repaired := false
 	var evidence acpAttemptEvidence
+	onUpdate := evidence.record
+	if a.Timeline != nil {
+		defer a.Timeline.Flush()
+		onUpdate = func(u acpsdk.SessionUpdate) { evidence.record(u); a.Timeline.OnUpdate(u) }
+	}
 	run, err := a.Driver.Call(ctx, acp.Request{
 		Prompt:      pack + "\n\n" + outcomePrompt,
 		MCPServers:  []acpsdk.McpServer{{Http: &acpsdk.McpServerHttpInline{Name: "agentd", Type: "http", Url: a.MCPURL + path, Headers: []acpsdk.HttpHeader{}}}},
 		Permit:      a.Permit,
-		OnUpdate:    evidence.record,
+		OnUpdate:    onUpdate,
 		ReadOnly:    req.Access != stage.AccessWrite,
 		NoWorkspace: req.Access == stage.AccessNone,
 		Followup: func() string {

@@ -68,3 +68,34 @@ fields are length-capped (`internal/queue/worker/worker_events.go`).
 Consumers pair a `tool_result` to its earlier `tool_called` by shared `call_id`
 (where ordering allows); results whose call was not seen, and calls that have not
 yet returned, render standalone.
+
+## Task timeline (`timeline`)
+
+An attempt that runs on an ACP agent, or passes through golden checks, a retry
+or an attempt handoff, writes an ordered timeline of `TIMELINE` events (SSE name
+`timeline`). They are stored in the `events` table and replayed by
+`GET /api/v1/tasks/{id}/timeline`. It is an inspection log, not a chat UI; an
+attempt that runs on a model agent with none of those writes no rows. The
+payload (`internal/queue/worker/timeline.go`):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | string | `message`, `thought`, `tool_call`, `tool_update`, `plan`, `permission`, or `truncated`; agentd's own decisions add `routing` (ACP stages only), `golden`, `retry`, `handoff` |
+| `attempt` | int | The task's retry count when the row was written |
+| `agent` | string | The routed agent (`agentd` before one is routed) |
+| `seq` | int | 1, 2, 3, ... per attempt; strictly increasing, and it continues after a daemon restart |
+| `summary` | string | Scrubbed and capped at 500 chars; a thought is stored as an excerpt, never in full |
+| `correlation_id` | string | Optional. The ACP tool call id: pairs `tool_call`, `tool_update` and `permission` rows |
+
+Volume: a run of consecutive thought or message chunks is one row holding the
+head of the run (at most 500 chars), written when another kind arrives or the ACP session ends. An
+attempt writes at most 500 rows, then one `truncated` row. Secrets are
+redacted before storage with the sandbox scrubber, over the whole run, so a
+secret split across chunks is still caught.
+
+A `retry` row sits at the end of the attempt that was requeued (golden checks,
+LLM outages) or at the start of the next one (an agent failure).
+
+A permission agentd refuses an ACP agent also writes an `ACP_PERMISSION_DENIED`
+event (SSE name `acp_permission_denied`, payload: the scrubbed summary text),
+the audit record of the denial; the ACP path writes no `TOOL_RESULT`.
