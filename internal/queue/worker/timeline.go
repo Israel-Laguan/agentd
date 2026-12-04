@@ -54,7 +54,7 @@ type timelineRecorder struct {
 // timelineFor returns the recorder of task's current attempt, creating it on first use. A non-empty agent names the routed agent for later rows.
 func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string) *timelineRecorder {
 	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
-	v, _ := w.timelines.LoadOrStore(key, newTimelineRecorder(context.WithoutCancel(ctx), w.sink, w.sandboxScrubber, task, agent))
+	v, _ := w.timelines.LoadOrStore(key, &timelineRecorder{ctx: context.WithoutCancel(ctx), sink: w.sink, scrub: w.sandboxScrubber, task: task, agent: agent})
 	r := v.(*timelineRecorder)
 	if agent != "" {
 		r.mu.Lock()
@@ -64,12 +64,14 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 	return r
 }
 
-func newTimelineRecorder(ctx context.Context, sink models.EventSink, scrub sandbox.Scrubber, task models.Task, agent string) *timelineRecorder {
-	return &timelineRecorder{ctx: ctx, sink: sink, scrub: scrub, task: task, agent: agent}
+// Add records one row: an agentd decision (routing, a permission verdict, a golden
+// check, a retry, a handoff) or a tool call. correlation pairs rows of one call.
+func (r *timelineRecorder) Add(kind, correlation, summary string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.flush()
+	r.write(kind, correlation, summary)
 }
-
-// Add records one agentd decision (routing, a permission verdict, a golden check, a retry, a handoff).
-func (r *timelineRecorder) Add(kind, summary string) { r.add(kind, "", summary) }
 
 // Flush writes the coalesced chunk, if any.
 func (r *timelineRecorder) Flush() {
@@ -87,16 +89,16 @@ func (r *timelineRecorder) OnUpdate(u acpsdk.SessionUpdate) {
 		r.chunk("message", u.AgentMessageChunk.Content.Text.Text)
 	case u.ToolCall != nil:
 		c := u.ToolCall
-		r.add("tool_call", string(c.ToolCallId), fmt.Sprintf("%s [%s] %s %s", c.Title, c.Kind, c.Status, marshal(c.RawInput)))
+		r.Add("tool_call", string(c.ToolCallId), fmt.Sprintf("%s [%s] %s %s", c.Title, c.Kind, c.Status, marshal(c.RawInput)))
 	case u.ToolCallUpdate != nil:
 		c := u.ToolCallUpdate
 		status := ""
 		if c.Status != nil {
 			status = string(*c.Status)
 		}
-		r.add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, marshal(c.RawOutput)))
+		r.Add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, marshal(c.RawOutput)))
 	case u.Plan != nil:
-		r.add("plan", "", marshal(u.Plan.Entries))
+		r.Add("plan", "", marshal(u.Plan.Entries))
 	}
 }
 
@@ -116,7 +118,7 @@ func (r *timelineRecorder) Permit(next acp.Permitter) acp.Permitter {
 			}
 			r.emit(models.EventTypeACPPermissionDenied, r.clip(summary))
 		}
-		r.add("permission", p.ToolCallID, summary)
+		r.Add("permission", p.ToolCallID, summary)
 		return v, nil
 	}
 }
@@ -132,13 +134,6 @@ func (r *timelineRecorder) chunk(kind, text string) {
 	if len(r.pending.text) >= maxTimelineSummary {
 		r.flush()
 	}
-}
-
-func (r *timelineRecorder) add(kind, correlation, summary string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.flush()
-	r.write(kind, correlation, summary)
 }
 
 // flush and write need r.mu.

@@ -31,14 +31,11 @@ type taskEventResponse struct {
 	UpdatedAt        time.Time        `json:"updated_at"`
 }
 
-// ListEvents lists a task's events except its timeline rows, which ListTimeline replays.
-func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) { h.listEvents(w, r, false) }
-
-// ListTimeline replays a task's TIMELINE rows in order (T-061). The attempt's
-// row cap bounds it, so it takes no limit.
-func (h TaskHandler) ListTimeline(w http.ResponseWriter, r *http.Request) { h.listEvents(w, r, true) }
-
-func (h TaskHandler) listEvents(w http.ResponseWriter, r *http.Request, timeline bool) {
+// ListEvents serves GET /tasks/{id}/events, which leaves a task's TIMELINE rows
+// out, and GET /tasks/{id}/timeline (T-061), which replays only them in order.
+// An attempt's row cap bounds the timeline, so it takes no limit.
+func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
+	timeline := strings.HasSuffix(r.URL.Path, "/timeline")
 	if h.Store == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, httpx.CodeUnavailable, "task store is not configured")
 		return

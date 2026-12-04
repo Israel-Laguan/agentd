@@ -57,7 +57,7 @@ func testTask(id string, attempt int) models.Task {
 
 func newTestRecorder(sink models.EventSink, taskID string) *timelineRecorder {
 	task := testTask(taskID, 2)
-	return newTimelineRecorder(context.Background(), sink, sandbox.NewScrubber(nil), task, "fake")
+	return &timelineRecorder{ctx: context.Background(), sink: sink, scrub: sandbox.NewScrubber(nil), task: task, agent: "fake"}
 }
 
 func kinds(events []TimelineEvent) string {
@@ -77,7 +77,7 @@ func TestTimelineMapsAnUpdateStreamInOrder(t *testing.T) {
 	done := acpsdk.ToolCallStatusCompleted
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &done}})
 	r.OnUpdate(acpsdk.SessionUpdate{Plan: &acpsdk.SessionUpdatePlan{Entries: []acpsdk.PlanEntry{{Content: "step one", Status: acpsdk.PlanEntryStatusPending}}}})
-	r.Add("permission", "denied: command blocked")
+	r.Add("permission", "", "denied: command blocked")
 	r.Flush()
 
 	got := sink.timeline(t, "t1")
@@ -104,7 +104,7 @@ func TestTimelineSeqIncreasesPerTaskWithConcurrentWorkers(t *testing.T) {
 			defer wg.Done()
 			r := newTestRecorder(sink, id)
 			for range 50 {
-				r.Add("routing", "step")
+				r.Add("routing", "", "step")
 			}
 		}()
 	}
@@ -161,7 +161,7 @@ func TestTimelineCoalescesChunksAndCapsRows(t *testing.T) {
 	}
 	// Distinct tool calls cannot coalesce: the cap must still hold.
 	for i := range 2 * maxTimelineRows {
-		r.Add("routing", string(rune('a'+i%26)))
+		r.Add("routing", "", string(rune('a'+i%26)))
 	}
 	got = sink.timeline(t, "t1")
 	if len(got) > maxTimelineRows+1 || got[len(got)-1].Kind != "truncated" {
@@ -177,7 +177,7 @@ func TestACPAgentRecordsTimelineAndDenial(t *testing.T) {
 	task := testTask("t1", 0)
 	w := NewWorker(nil, nil, &batchCountingSandbox{}, nil, sink, WorkerOptions{})
 	taskHooks, _ := w.MountAgenticHooks(models.Project{}, models.AgentProfile{})
-	rec := newTimelineRecorder(context.Background(), sink, sandbox.NewScrubber(nil), task, "fake")
+	rec := &timelineRecorder{ctx: context.Background(), sink: sink, scrub: sandbox.NewScrubber(nil), task: task, agent: "fake"}
 	a := fakeACPAgent(t, rec.Permit(ACPPermitter(task, taskHooks, w.hooks)))
 	a.Timeline = rec
 	_, _ = runACPStage(t, a, stage.AccessWrite, false,
@@ -210,10 +210,10 @@ func TestWorkerTimelineSharesSeqPerAttempt(t *testing.T) {
 	sink := &lockedSink{}
 	w := NewWorker(nil, nil, nil, nil, sink, WorkerOptions{})
 	task := testTask("t1", 1)
-	w.timelineFor(context.Background(), task, "fake").Add("routing", "a")
-	w.timelineFor(context.Background(), task, "").Add("golden", "b")
+	w.timelineFor(context.Background(), task, "fake").Add("routing", "", "a")
+	w.timelineFor(context.Background(), task, "").Add("golden", "", "b")
 	next := testTask("t1", 2)
-	w.timelineFor(context.Background(), next, "").Add("retry", "c")
+	w.timelineFor(context.Background(), next, "").Add("retry", "", "c")
 	got := sink.timeline(t, "t1")
 	if kinds(got) != "routing,golden,retry" || got[0].Seq != 1 || got[1].Seq != 2 || got[2].Seq != 1 || got[1].Agent != "fake" {
 		t.Fatalf("timeline = %+v, want one seq run per attempt and the agent kept", got)

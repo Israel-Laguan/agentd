@@ -136,7 +136,7 @@ func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) 
 	}
 	if strings.TrimSpace(payload) != "" {
 		w.Emit(ctx, task, "RETRY", truncate(payload, 1000))
-		w.timelineFor(ctx, task, "").Add("retry", payload)
+		w.timelineFor(ctx, task, "").Add("retry", "", payload)
 	}
 }
 

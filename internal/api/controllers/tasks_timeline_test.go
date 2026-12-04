@@ -25,11 +25,11 @@ func TestTaskTimelineEndpointReplaysOnlyTimelineRows(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	get := func(handler http.HandlerFunc) []string {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks/"+taskID+"/timeline", nil)
+	get := func(suffix string) []string {
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/tasks/"+taskID+suffix, nil)
 		req.SetPathValue("id", taskID)
 		rec := httptest.NewRecorder()
-		handler(rec, req)
+		h.ListEvents(rec, req)
 		var body struct {
 			Data []struct {
 				Payload string `json:"payload"`
@@ -44,10 +44,10 @@ func TestTaskTimelineEndpointReplaysOnlyTimelineRows(t *testing.T) {
 		}
 		return out
 	}
-	if got := get(h.ListTimeline); len(got) != 2 || got[0] != "one" || got[1] != "two" {
+	if got := get("/timeline"); len(got) != 2 || got[0] != "one" || got[1] != "two" {
 		t.Fatalf("timeline = %v, want [one two]", got)
 	}
-	if got := get(h.ListEvents); len(got) != 1 || got[0] != "log" {
+	if got := get("/events"); len(got) != 1 || got[0] != "log" {
 		t.Fatalf("events = %v, want [log]", got)
 	}
 }
