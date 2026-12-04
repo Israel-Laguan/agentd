@@ -178,6 +178,8 @@ def generate_plan(user_content: str) -> dict:
         words = re.sub(r"[^\w\s-]", " ", user_content).split()[:8]
         if words:
             project_name = " ".join(words)
+            if len(project_name) > 60:
+                project_name = project_name[:57] + "..."
 
     tasks = []
     task_list = re.search(

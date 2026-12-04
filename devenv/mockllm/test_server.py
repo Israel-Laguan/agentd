@@ -482,6 +482,10 @@ class GeneratePlanNameTests(unittest.TestCase):
         self.assertNotEqual(name, "Untitled Project")
         self.assertTrue(name.startswith("Crear una API REST"))
 
+    def test_long_fallback_name_is_capped(self):
+        name = server.generate_plan(" ".join(["palabralarga"] * 8))["project_name"]
+        self.assertLessEqual(len(name), 60)
+
     def test_empty_prompt_stays_untitled(self):
         self.assertEqual(server.generate_plan("  ")["project_name"], "Untitled Project")
 
