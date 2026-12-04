@@ -56,7 +56,7 @@ export async function getProjectTasks(projectId: string): Promise<{ tasks: Task[
 export async function getBoard(): Promise<BoardSnapshot> {
   if (USE_MOCK) return structuredClone(mockBoard);
 
-  const projects = await requestJSON<Record<string, unknown>[]>(`${API}/api/v1/projects`);
+  const projects = (await requestJSON<Record<string, unknown>[] | null>(`${API}/api/v1/projects`)) ?? [];
   const snapshot: BoardSnapshot = { tasks: [], failedProjects: [], cappedProjects: [] };
 
   const results = await Promise.all(
