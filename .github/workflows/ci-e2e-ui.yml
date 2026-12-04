@@ -145,7 +145,7 @@ jobs:
   report:
     name: Report to the issue
     needs: ui
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' && (needs.ui.outputs.smoke == 'failure' || needs.ui.outputs.smoke == 'success')
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' && (needs.ui.outputs.smoke == 'failure' || needs.ui.outputs.smoke == 'cancelled' || needs.ui.outputs.smoke == 'success')
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -159,7 +159,7 @@ jobs:
       - name: Red opens or updates the issue, green closes it
         run: |
           n="$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title==\"$TITLE\")][0].number // empty")"
-          if [ "$SMOKE" = failure ]; then
+          if [ "$SMOKE" != success ]; then
             body="Run: $RUN_URL
           Commit: $GITHUB_SHA ($GITHUB_EVENT_NAME)
           Failing tests: see the UI smoke step in the run log; the Playwright trace is attached to the run."
