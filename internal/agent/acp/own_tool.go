@@ -12,11 +12,14 @@ import (
 // agentd's own, so the tool names read agentd__<tool>. The driver lets its own
 // through without a hook, and refuses any other kind other call. The board.*
 // entries are project-scoped read-only tools (tasks, projects, comments).
-var agentdSessionTools = []string{"report_outcome", "get_context", "ask_human", "board.list_tasks", "board.get_task", "board.list_projects", "board.get_project", "board.list_comments"}
+var agentdSessionTools = []string{"report_outcome", "get_context", "ask_human", "remember", "board.list_tasks", "board.get_task", "board.list_projects", "board.get_project", "board.list_comments"}
 
 // ownTool reports whether p calls one of agentd's own session tools, which the
 // driver allows without a hook: the session tools touch only agentd's session,
-// and the board.* tools are project-scoped reads. The names must match exactly,
+// the board.* tools are project-scoped reads, and remember writes project memory.
+// This session contract tool is intentionally hook-free, including in read-only
+// and no-workspace stages; those restrictions govern workspace access.
+// The names must match exactly,
 // never a prefix, so an agent that names an unmapped kind with a title of its
 // own cannot ride the bypass.
 func ownTool(p Permission, servers []acpsdk.McpServer) bool {

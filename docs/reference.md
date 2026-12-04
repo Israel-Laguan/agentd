@@ -229,3 +229,15 @@ task["id"], task["project_id"], task["state"]
 | `librarian.preferences_top_k` | `3` | Not implemented: parsed and ignored; saved preferences are always recalled in full. |
 | `librarian.dream_cluster_min_size` | `3` | Minimum cluster size for dream consolidation. |
 | `librarian.dream_similarity_threshold` | `0.7` | Jaccard similarity threshold for memory clustering. |
+
+## ACP Session Contract Tools
+
+Each ACP session gets a scoped per-session MCP server (`internal/mcp/session.go`) with these contract and board-read tools:
+
+| Tool | Purpose |
+| --- | --- |
+| `report_outcome` | Report task `completed` (with contract-validated `result`) or `failed` with `summary`. |
+| `ask_human` | Suspend the stage with a question and optional choices (`needs_human`). |
+| `get_context` | Return the context pack `agentd` built for the task (including curated project memory). |
+| `remember` | Append 1–5 one-line project lessons (max 200 characters each) to `agentd`-owned project memory, capped at ~4,000 characters by dropping whole oldest entries. |
+| `board.list_tasks`, `board.get_task`, `board.list_projects`, `board.get_project`, `board.list_comments` | Project-scoped read-only board queries. |

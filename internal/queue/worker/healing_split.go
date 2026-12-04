@@ -46,6 +46,7 @@ func (w *Worker) handleHealingSplit(ctx context.Context, task models.Task, proje
 func (w *Worker) splitTask(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) (planning.SplitResult, error) {
 	messages := planning.SplitMessages(task)
 	messages = w.appendMemoryLessons(ctx, task.Title+" "+task.Description, task.ProjectID, project.UserID, messages)
+	messages = w.appendProjectMemory(ctx, task.ProjectID, messages)
 	messages, _ = w.PrependReviewRejectionFeedback(ctx, task, messages)
 	messages = w.PrependSandboxViolationFeedback(ctx, task, messages)
 	res, err := w.taskCreationAgent(task, project).Call(gateway.WithTaskID(ctx, task.ID), stage.StageRequest{

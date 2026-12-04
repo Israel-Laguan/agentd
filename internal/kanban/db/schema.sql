@@ -13,6 +13,15 @@ CREATE TABLE IF NOT EXISTS projects (
     CHECK (status IN ('ACTIVE', 'COMPLETED', 'ARCHIVED'))
 ) STRICT;
 
+CREATE TABLE IF NOT EXISTS project_memories (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    entry TEXT NOT NULL,
+    created_at TEXT NOT NULL
+) STRICT;
+
+CREATE INDEX IF NOT EXISTS idx_project_memories_project_id_id ON project_memories(project_id, id);
+
 CREATE TABLE IF NOT EXISTS tasks (
     id TEXT PRIMARY KEY NOT NULL,
     project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"strings"
 
 	"agentd/internal/gateway"
 	"agentd/internal/memory"
@@ -44,6 +45,35 @@ func (w *Worker) appendMemoryLessons(ctx context.Context, intent string, project
 		messages = append(messages, gateway.PromptMessage{Role: "system", Content: prefs, Section: gateway.SectionMemories})
 	}
 	return messages
+}
+
+// appendProjectMemory appends agentd-owned project lessons
+// (T-063) wrapped as external content for every agent kind.
+func (w *Worker) appendProjectMemory(ctx context.Context, projectID string, messages []gateway.PromptMessage) []gateway.PromptMessage {
+	if w.store == nil || projectID == "" {
+		return messages
+	}
+	memStore, ok := w.store.(models.ProjectMemoryStore)
+	if !ok {
+		return messages
+	}
+	entries, err := memStore.ListProjectMemories(ctx, projectID)
+	if err != nil {
+		slog.Warn("failed to load project memory", "project_id", projectID, "error", err)
+		return messages
+	}
+	if len(entries) == 0 {
+		return messages
+	}
+	var b strings.Builder
+	b.WriteString("PROJECT MEMORY (curated lessons):\n")
+	for _, entry := range entries {
+		b.WriteString("- ")
+		b.WriteString(entry)
+		b.WriteByte('\n')
+	}
+	content := agenthooks.WrapExternalContent("project_memory", b.String())
+	return append(messages, gateway.PromptMessage{Role: "system", Content: content, Section: gateway.SectionMemories})
 }
 
 // askHumanGuidance tells the agentic model when to call ask_human. A batch
@@ -190,6 +220,7 @@ func (w *Worker) assembleStageContext(ctx context.Context, task models.Task, pro
 	}
 	intent := task.Title + " " + task.Description
 	messages = w.appendMemoryLessons(ctx, intent, task.ProjectID, project.UserID, messages, forACP)
+	messages = w.appendProjectMemory(ctx, task.ProjectID, messages)
 	if w.store != nil {
 		messages, _ = w.PrependReviewRejectionFeedback(ctx, task, messages)
 		messages = w.PrependSandboxViolationFeedback(ctx, task, messages)
@@ -226,5 +257,6 @@ func (w *Worker) AssembleAgenticSystemPromptWithUserContent(
 		{Role: "user", Content: userContent, Section: gateway.SectionTask},
 	}
 	intent := task.Title + " " + task.Description
-	return w.appendMemoryLessons(ctx, intent, task.ProjectID, project.UserID, messages)
+	messages = w.appendMemoryLessons(ctx, intent, task.ProjectID, project.UserID, messages)
+	return w.appendProjectMemory(ctx, task.ProjectID, messages)
 }

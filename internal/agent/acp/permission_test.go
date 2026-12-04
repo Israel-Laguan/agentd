@@ -156,6 +156,7 @@ func TestOwnToolNamesAsCline3Sends(t *testing.T) {
 	for title, want := range map[string]bool{
 		`agentd__report_outcome: {"outcome":"completed"}`: true,
 		"agentd__get_context: {}":                         true,
+		"agentd__remember: {}":                            true,
 		"agentd__board_list_projects_eac0b1bb":            true,
 		"agentd__board_list_tasks_18b7ab84: {}":           true,
 		"agentd__report_outcome_eac0b1bb":                 false, // only dotted tools get a hash
@@ -199,6 +200,19 @@ func TestPermissionDeniedByTheHooksRejects(t *testing.T) {
 	}
 	if seen := hooks.calls(); len(seen) != 1 || seen[0].Tool != "write" {
 		t.Fatalf("hooks saw %+v; want one write call", seen)
+	}
+}
+
+func TestRememberIsAWorkspaceIndependentSessionTool(t *testing.T) {
+	for _, noWorkspace := range []bool{false, true} {
+		hooks := &recorder{verdict: Verdict{Reason: "denied"}}
+		req := Request{ReadOnly: true, NoWorkspace: noWorkspace, Permit: hooks.permit,
+			MCPServers: []acpsdk.McpServer{{Http: &acpsdk.McpServerHttpInline{Name: "agentd", Type: "http", Url: "http://localhost", Headers: []acpsdk.HttpHeader{}}}}}
+		step := fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindOther, Title: "agentd__remember: {}"}}
+		r, err := call(t, fakeDriver(t, Config{ReadOnly: true}), req, step)
+		if err != nil || r.Text != "permission: allow_once" || len(hooks.calls()) != 0 {
+			t.Fatalf("noWorkspace=%v: result=%q err=%v hooks=%v", noWorkspace, r.Text, err, hooks.calls())
+		}
 	}
 }
 

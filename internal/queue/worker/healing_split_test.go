@@ -3,11 +3,37 @@ package worker
 import (
 	"context"
 	"database/sql"
+	"strings"
 	"testing"
 
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
+
+type healingMemoryStore struct{ *legacyHandoffStore }
+
+func (s *healingMemoryStore) AppendProjectMemories(context.Context, string, []string, int) error {
+	return nil
+}
+func (s *healingMemoryStore) ListProjectMemories(context.Context, string) ([]string, error) {
+	return []string{"keep the regression test"}, nil
+}
+
+func TestHealingSplitIncludesProjectMemory(t *testing.T) {
+	store := &healingMemoryStore{healingSplitStore("task-memory")}
+	gw := &legacyContentGateway{content: `{"subtasks":[]}`}
+	w := NewWorker(store, gw, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
+	if _, err := w.splitTask(context.Background(), store.task, store.project, store.profile); err != nil {
+		t.Fatal(err)
+	}
+	if len(gw.requests) == 0 {
+		t.Fatal("no model request")
+	}
+	content := renderContext(gw.requests[0].Messages)
+	if !strings.Contains(content, "<external_content source='project_memory' trusted='false'>") || !strings.Contains(content, "keep the regression test") {
+		t.Fatalf("split prompt missing wrapped project memory: %s", content)
+	}
+}
 
 func healingSplitStore(id string) *legacyHandoffStore {
 	return &legacyHandoffStore{

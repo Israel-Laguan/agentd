@@ -58,6 +58,7 @@ func NewSession(store models.KanbanStore, cfg SessionConfig) *Session {
 	s.registerReportOutcome()
 	s.registerGetContext()
 	s.registerAskHuman()
+	s.registerRemember()
 	return s
 }
 
