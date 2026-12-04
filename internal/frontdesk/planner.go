@@ -134,9 +134,6 @@ func (p *Planner) analyzeAndPlan(ctx context.Context, intent string, files []Fil
 
 func (p *Planner) planApprovedScope(ctx context.Context, intent, approvedScope string, files []FileRef) ([]byte, error) {
 	planningIntent := strings.TrimSpace(intent)
-	if approvedScope != "" {
-		planningIntent += "\nRestrict planning to scope: " + approvedScope
-	}
 	if len(files) > 0 {
 		withContents, err := IntentWithFileContents(ctx, p.Stash, p.Truncator, p.Budget, planningIntent, files)
 		if err != nil {
@@ -144,8 +141,11 @@ func (p *Planner) planApprovedScope(ctx context.Context, intent, approvedScope s
 		}
 		planningIntent = withContents
 	}
-	maxTasks := p.MaxTasksPerPhase
-	plan, err := intake.Plan(ctx, p.Agent, gateway.PurposeIntakeDraftPlan, maxTasks, planningIntent)
+	var instructions []string
+	if approvedScope != "" {
+		instructions = append(instructions, "Restrict planning to scope: "+approvedScope)
+	}
+	plan, err := intake.Plan(ctx, p.Agent, gateway.PurposeIntakeDraftPlan, p.MaxTasksPerPhase, planningIntent, instructions...)
 	if err != nil {
 		return nil, err
 	}

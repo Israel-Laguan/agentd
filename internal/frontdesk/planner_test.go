@@ -176,8 +176,12 @@ func TestPlanner_PlanContent_approvedScope(t *testing.T) {
 	if gw.planCalls != 1 {
 		t.Fatalf("GeneratePlan calls = %d, want 1", gw.planCalls)
 	}
-	if !strings.Contains(gw.lastPlanIntent, "Restrict planning to scope: backend-api") {
-		t.Fatalf("lastPlanIntent = %q, want approved scope suffix", gw.lastPlanIntent)
+	// B-110: the scope is an instruction, never part of the user's text.
+	if strings.Contains(gw.lastPlanIntent, "Restrict planning") {
+		t.Fatalf("lastPlanIntent = %q, scope directive leaked into the user intent", gw.lastPlanIntent)
+	}
+	if !strings.Contains(gw.lastPlanSystem, "Restrict planning to scope: backend-api") {
+		t.Fatalf("system prompt = %q, want the approved scope instruction", gw.lastPlanSystem)
 	}
 }
 
@@ -310,6 +314,7 @@ type mockGateway struct {
 	planErr        error
 	planCalls      int
 	lastPlanIntent string
+	lastPlanSystem string
 	lastHouseRules string
 }
 
@@ -343,6 +348,7 @@ func (m *mockGateway) Call(ctx context.Context, req stage.StageRequest) (stage.S
 	}
 	m.planCalls++
 	m.lastPlanIntent = intent
+	m.lastPlanSystem = req.Context[0].Content
 	m.lastHouseRules = gateway.HouseRulesFromContext(ctx)
 	if m.planErr != nil {
 		return stageOutput(nil, m.planErr)
