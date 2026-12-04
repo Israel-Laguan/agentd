@@ -104,3 +104,20 @@ func TestTaskHandler_ListByProjectRejectsOverflow(t *testing.T) {
 		}
 	}
 }
+
+// B-109: meta.per_page is the page size the store applied, not the one asked for.
+func TestTaskHandler_ListByProjectReportsClampedPerPage(t *testing.T) {
+	h, id := newListFixture(t, 1)
+	rec := listByProject(t, h, id, "limit=1000")
+	var resp struct {
+		Meta struct {
+			PerPage int `json:"per_page"`
+		} `json:"meta"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Meta.PerPage != 200 {
+		t.Fatalf("per_page = %d, want 200 (body %s)", resp.Meta.PerPage, rec.Body.String())
+	}
+}

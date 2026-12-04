@@ -124,5 +124,6 @@ func paginatedResult[T any](data []T, total int, params models.PaginationParams)
 		Data:    data,
 		Total:   total,
 		HasNext: nextOffset < total,
+		Limit:   params.Limit,
 	}
 }

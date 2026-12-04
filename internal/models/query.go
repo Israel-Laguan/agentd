@@ -15,6 +15,8 @@ type PaginatedResult[T any] struct {
 	Data    []T
 	Total   int
 	HasNext bool
+	// Limit is the page size the store applied after clamping; zero when unknown.
+	Limit int
 }
 
 // TaskFilter safely constrains task list queries.

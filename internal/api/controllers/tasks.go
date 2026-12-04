@@ -144,6 +144,9 @@ func (h TaskHandler) ListByProject(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteMappedError(w, err)
 		return
 	}
+	if page.Limit > 0 {
+		filter.Pagination.Limit = page.Limit
+	}
 	meta := httpx.MetaFromPagination(filter.Pagination, page.Total)
 	// The store knows the clamped page size; has_more is what a paging client
 	// (the web board) reads to fetch the next page.
