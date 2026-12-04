@@ -203,6 +203,19 @@ func TestPermissionDeniedByTheHooksRejects(t *testing.T) {
 	}
 }
 
+func TestRememberIsAWorkspaceIndependentSessionTool(t *testing.T) {
+	for _, noWorkspace := range []bool{false, true} {
+		hooks := &recorder{verdict: Verdict{Reason: "denied"}}
+		req := Request{ReadOnly: true, NoWorkspace: noWorkspace, Permit: hooks.permit,
+			MCPServers: []acpsdk.McpServer{{Http: &acpsdk.McpServerHttpInline{Name: "agentd", Type: "http", Url: "http://localhost", Headers: []acpsdk.HttpHeader{}}}}}
+		step := fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindOther, Title: "agentd__remember: {}"}}
+		r, err := call(t, fakeDriver(t, Config{ReadOnly: true}), req, step)
+		if err != nil || r.Text != "permission: allow_once" || len(hooks.calls()) != 0 {
+			t.Fatalf("noWorkspace=%v: result=%q err=%v hooks=%v", noWorkspace, r.Text, err, hooks.calls())
+		}
+	}
+}
+
 // opencode answers a rejected permission by ending the turn cancelled, with no
 // error (live, v2.2.5). That turn did not do its work, so the call fails.
 func TestTurnEndedAfterARefusalFails(t *testing.T) {

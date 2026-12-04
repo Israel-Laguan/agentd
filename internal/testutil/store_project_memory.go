@@ -18,6 +18,11 @@ func (s *FakeKanbanStore) AppendProjectMemories(_ context.Context, projectID str
 	if len(entries) == 0 {
 		return nil
 	}
+	for _, entry := range entries {
+		if maxChars > 0 && utf8.RuneCountInString(entry) > maxChars {
+			return fmt.Errorf("project memory entry exceeds character limit %d", maxChars)
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.projectMemories == nil {
@@ -28,8 +33,11 @@ func (s *FakeKanbanStore) AppendProjectMemories(_ context.Context, projectID str
 		total := 0
 		keepFrom := len(all)
 		for i := len(all) - 1; i >= 0; i-- {
-			cost := utf8.RuneCountInString(all[i]) + 1
-			if total > 0 && total+cost > maxChars {
+			cost := utf8.RuneCountInString(all[i])
+			if keepFrom < len(all) {
+				cost++
+			}
+			if total+cost > maxChars {
 				break
 			}
 			total += cost

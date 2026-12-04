@@ -22,6 +22,11 @@ func (s *Store) AppendProjectMemories(ctx context.Context, projectID string, ent
 	if len(entries) == 0 {
 		return nil
 	}
+	for _, entry := range entries {
+		if maxChars > 0 && utf8.RuneCountInString(entry) > maxChars {
+			return fmt.Errorf("project memory entry exceeds character limit %d", maxChars)
+		}
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return fmt.Errorf("begin project memory tx: %w", err)
@@ -58,6 +63,7 @@ func trimProjectMemoriesTx(ctx context.Context, tx *sql.Tx, projectID string, ma
 	var total int
 	var cutoffID int64
 	var dropBefore bool
+	var kept bool
 	for rows.Next() {
 		var id int64
 		var entry string
@@ -65,13 +71,17 @@ func trimProjectMemoriesTx(ctx context.Context, tx *sql.Tx, projectID string, ma
 			_ = rows.Close()
 			return fmt.Errorf("scan project memory row: %w", err)
 		}
-		cost := utf8.RuneCountInString(entry) + 1
-		if total > 0 && total+cost > maxChars {
+		cost := utf8.RuneCountInString(entry)
+		if kept {
+			cost++ // newline between entries
+		}
+		if total+cost > maxChars {
 			cutoffID = id
 			dropBefore = true
 			break
 		}
 		total += cost
+		kept = true
 	}
 	if err := rows.Err(); err != nil {
 		_ = rows.Close()

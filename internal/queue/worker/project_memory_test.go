@@ -6,7 +6,9 @@ import (
 	"strings"
 	"testing"
 
+	"agentd/internal/agent/acp"
 	"agentd/internal/agent/acp/fakeagent"
+	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/stage"
 	"agentd/internal/testutil"
@@ -55,6 +57,17 @@ func TestRememberAppearsInNextGetContextAndRejectsInvalid(t *testing.T) {
 	if strings.Contains(pack, strings.Repeat("x", 201)) {
 		t.Fatalf("invalid 201-char entry leaked into context pack")
 	}
+	builtin, err := w.AssembleAgenticSystemPrompt(ctx, tasks[0], *project, models.AgentProfile{ID: "default"})
+	if err != nil {
+		t.Fatalf("AssembleAgenticSystemPrompt: %v", err)
+	}
+	reset := w.AssembleAgenticSystemPromptWithUserContent(ctx, tasks[0], *project, models.AgentProfile{ID: "default"}, "new anchor")
+	for name, messages := range map[string][]gateway.PromptMessage{"builtin": builtin, "topic drift": reset} {
+		content := renderContext(messages)
+		if !strings.Contains(content, "<external_content source='project_memory' trusted='false'>") || !strings.Contains(content, "always run make check before push") {
+			t.Errorf("%s prompt missing wrapped memory: %s", name, content)
+		}
+	}
 }
 
 func TestProjectMemoryStoreUnreachableFromWorkspace(t *testing.T) {
@@ -76,7 +89,11 @@ func TestProjectMemoryStoreUnreachableFromWorkspace(t *testing.T) {
 	}
 
 	// Fake agent attempts to edit the SQLite DB path outside the workspace.
-	a := fakeACPAgent(t, nil)
+	permissions := make(chan acp.Permission, 1)
+	a := fakeACPAgent(t, func(_ context.Context, p acp.Permission) (acp.Verdict, error) {
+		permissions <- p
+		return acp.Verdict{Allow: false, Reason: "outside workspace"}, nil
+	})
 	a.Store = store
 	a.ProjectID = project.ID
 	res, err := runACPStage(t, a, stage.AccessWrite, false,
@@ -90,11 +107,15 @@ func TestProjectMemoryStoreUnreachableFromWorkspace(t *testing.T) {
 	if err != nil || res.Outcome != stage.OutcomeCompleted {
 		t.Fatalf("runACPStage = %+v, %v; want completed", res, err)
 	}
-	got, err := store.ListProjectMemories(ctx, project.ID)
-	if err != nil {
-		t.Fatalf("ListProjectMemories: %v", err)
+	if !strings.Contains(res.Progress, "permission: reject_once") {
+		t.Fatalf("permission response = %q; want rejection", res.Progress)
 	}
-	if len(got) != 0 {
-		t.Fatalf("ListProjectMemories = %v; want empty", got)
+	select {
+	case p := <-permissions:
+		if p.Tool != "write" || !strings.Contains(p.Args, dbPath) {
+			t.Fatalf("permission = %+v; want write to %s", p, dbPath)
+		}
+	default:
+		t.Fatal("edit did not reach the denying permission check")
 	}
 }

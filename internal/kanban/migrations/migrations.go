@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	currentSchemaVersion = 31
+	currentSchemaVersion = 32
 	schemaVersionKey     = "schema_version"
 )
 
@@ -68,14 +68,15 @@ func Run(ctx context.Context, db *sql.DB, projectsDir string) error {
 		{29, migrateToV29},
 		{30, migrateToV30},
 		{31, migrateToV31},
+		{32, migrateToV32},
 	}
 	for _, migration := range migrations {
 		if err := applyMigration(ctx, db, version, migration.version, migration.run); err != nil {
 			return err
 		}
 	}
-	if version >= currentSchemaVersion {
-		return migrateWorkspacePaths(ctx, db, projectsDir, v18ValidateMode)
+	if err := migrateWorkspacePaths(ctx, db, projectsDir, v18ValidateMode); err != nil {
+		return err
 	}
 	slog.Debug("schema migration complete", "version", currentSchemaVersion)
 	return nil

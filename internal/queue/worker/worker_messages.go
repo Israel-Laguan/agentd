@@ -47,7 +47,7 @@ func (w *Worker) appendMemoryLessons(ctx context.Context, intent string, project
 	return messages
 }
 
-// appendProjectMemory appends agentd-owned, append-only project lessons
+// appendProjectMemory appends agentd-owned project lessons
 // (T-063) wrapped as external content for every agent kind.
 func (w *Worker) appendProjectMemory(ctx context.Context, projectID string, messages []gateway.PromptMessage) []gateway.PromptMessage {
 	if w.store == nil || projectID == "" {
