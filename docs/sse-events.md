@@ -68,3 +68,29 @@ fields are length-capped (`internal/queue/worker/worker_events.go`).
 Consumers pair a `tool_result` to its earlier `tool_called` by shared `call_id`
 (where ordering allows); results whose call was not seen, and calls that have not
 yet returned, render standalone.
+
+## Task timeline (`timeline`)
+
+Every attempt, whichever agent ran it, writes an ordered timeline of `TIMELINE`
+events (SSE name `timeline`), stored in the `events` table and replayed by
+`GET /api/v1/tasks/{id}/timeline`. It is an inspection log, not a chat UI. The
+payload (`internal/queue/worker/timeline.go`):
+
+| Field | Type | Notes |
+| --- | --- | --- |
+| `kind` | string | `message`, `thought`, `tool_call`, `tool_update`, `plan`, `permission`, or `truncated`; agentd's own decisions add `routing`, `golden`, `retry`, `handoff` |
+| `attempt` | int | The task's retry count when the row was written |
+| `agent` | string | The routed agent |
+| `seq` | int | 1, 2, 3, ... per attempt; strictly increasing |
+| `summary` | string | Scrubbed and capped at 500 chars; a thought is never stored in full |
+| `correlation_id` | string | Optional. The ACP tool call id: pairs `tool_call`, `tool_update` and `permission` rows |
+| `tokens`, `cost` | number | Optional, when known |
+
+Volume: consecutive thought or message chunks coalesce into one row (flushed at
+500 chars or when another kind arrives), and an attempt writes at most 500 rows,
+then one `truncated` row. Secrets are redacted before storage with the sandbox
+scrubber.
+
+A permission agentd refuses an ACP agent also writes an `ACP_PERMISSION_DENIED`
+event (SSE name `acp_permission_denied`, payload: the scrubbed summary text),
+the audit record of the denial; the ACP path writes no `TOOL_RESULT`.

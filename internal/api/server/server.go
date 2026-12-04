@@ -79,6 +79,7 @@ func NewHandler(deps ServerDeps) http.Handler {
 	mux.HandleFunc("GET /api/v1/tasks/{id}/comments", tasks.ListComments)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/comments", tasks.AddComment)
 	mux.HandleFunc("GET /api/v1/tasks/{id}/events", tasks.ListEvents)
+	mux.HandleFunc("GET /api/v1/tasks/{id}/timeline", tasks.ListTimeline)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/human-resolution", tasks.ResolveHumanHandoff)
 	mux.HandleFunc("PATCH /api/v1/tasks/{id}", tasks.Patch)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/assign", tasks.Assign)

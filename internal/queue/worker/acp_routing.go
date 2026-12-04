@@ -136,10 +136,12 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 			return stage.StageResult{}, err
 		}
 	}
+	timeline := newTimelineRecorder(ctx, w.sink, w.sandboxScrubber, task, d.Agent)
 	agent := ACPAgent{
 		Driver: driver, Store: w.store, ProjectID: project.ID,
 		Sessions: w.acp.Sessions, MCPURL: w.acp.MCPURL,
-		Permit: ACPPermitter(task, taskHooks, w.hooks),
+		Permit:   timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
+		Timeline: timeline,
 	}
 	started := time.Now()
 	res, err := agent.Call(ctx, req)

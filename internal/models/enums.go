@@ -251,6 +251,10 @@ const (
 	EventTypePermissionHandoff         EventType = "PERMISSION_HANDOFF"
 	EventTypeHumanResolution           EventType = "HUMAN_RESOLUTION"
 	EventTypeTieredEscalationExhausted EventType = "TIERED_ESCALATION_EXHAUSTED"
+	// EventTypeTimeline is one row of a task attempt's normalised timeline (T-061).
+	EventTypeTimeline EventType = "TIMELINE"
+	// EventTypeACPPermissionDenied audits a permission agentd refused an ACP agent (T-061).
+	EventTypeACPPermissionDenied EventType = "ACP_PERMISSION_DENIED"
 )
 
 // CommentAuthor identifies the actor that produced a comment.

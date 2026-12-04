@@ -106,3 +106,22 @@ func TestListCompletedTasksOlderThanSkipsTaskWithoutEvents(t *testing.T) {
 		t.Fatal("task with zero events was listed for curation")
 	}
 }
+
+// A task's timeline outlives curation: it is replayed after the task is done.
+func TestCurationKeepsTimelineEvents(t *testing.T) {
+	store := newTestStore(t)
+	task := completedLongAgo(t, store)
+	seedCurationEvent(t, store, task, models.EventTypeTimeline)
+	seedCurationEvent(t, store, task, models.EventTypeLog)
+	ctx := context.Background()
+	if err := store.MarkEventsCurated(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.DeleteCuratedEvents(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	events, err := store.ListEventsByTask(ctx, task.ID)
+	if err != nil || len(events) != 1 || events[0].Type != models.EventTypeTimeline {
+		t.Fatalf("events = %v, %v; want only the TIMELINE row", events, err)
+	}
+}

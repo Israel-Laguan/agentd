@@ -31,7 +31,14 @@ type taskEventResponse struct {
 	UpdatedAt        time.Time        `json:"updated_at"`
 }
 
-func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
+// ListEvents lists a task's events except its timeline rows, which ListTimeline replays.
+func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) { h.listEvents(w, r, false) }
+
+// ListTimeline replays a task's TIMELINE rows in order (T-061). The attempt's
+// row cap bounds it, so it takes no limit.
+func (h TaskHandler) ListTimeline(w http.ResponseWriter, r *http.Request) { h.listEvents(w, r, true) }
+
+func (h TaskHandler) listEvents(w http.ResponseWriter, r *http.Request, timeline bool) {
 	if h.Store == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, httpx.CodeUnavailable, "task store is not configured")
 		return
@@ -42,6 +49,9 @@ func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	limit, err := parseTaskEventLimit(r)
+	if timeline {
+		limit, err = 1<<30, nil
+	}
 	if err != nil {
 		httpx.WriteValidationError(w, http.StatusBadRequest, httpx.CodeValidation,
 			"invalid event query parameters", []string{err.Error()})
@@ -52,6 +62,13 @@ func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteMappedError(w, err)
 		return
 	}
+	kept := events[:0]
+	for _, e := range events {
+		if (e.Type == models.EventTypeTimeline) == timeline {
+			kept = append(kept, e)
+		}
+	}
+	events = kept
 	total := len(events)
 	start := 0
 	if total > limit {

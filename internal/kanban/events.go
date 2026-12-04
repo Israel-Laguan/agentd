@@ -209,7 +209,7 @@ func (s *Store) MarkEventsCurated(ctx context.Context, taskID string) error {
 	sentinel := curatedPrefix + formatTime(now)
 	_, err := s.db.ExecContext(ctx, `
 		UPDATE events SET updated_at = ?
-		WHERE task_id = ? AND updated_at NOT LIKE 'CURATED:%'`,
+		WHERE task_id = ? AND type != 'TIMELINE' AND updated_at NOT LIKE 'CURATED:%'`,
 		sentinel, taskID)
 	if err != nil {
 		return fmt.Errorf("mark events curated: %w", err)
