@@ -78,8 +78,7 @@ func NewHandler(deps ServerDeps) http.Handler {
 	mux.HandleFunc("POST /api/v1/projects/{id}/workspace/ready", projects.WorkspaceReady)
 	mux.HandleFunc("GET /api/v1/tasks/{id}/comments", tasks.ListComments)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/comments", tasks.AddComment)
-	mux.HandleFunc("GET /api/v1/tasks/{id}/events", tasks.ListEvents)
-	mux.HandleFunc("GET /api/v1/tasks/{id}/timeline", tasks.ListEvents)
+	registerTaskEventRoutes(mux, tasks)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/human-resolution", tasks.ResolveHumanHandoff)
 	mux.HandleFunc("PATCH /api/v1/tasks/{id}", tasks.Patch)
 	mux.HandleFunc("POST /api/v1/tasks/{id}/assign", tasks.Assign)
@@ -109,6 +108,13 @@ func NewHandler(deps ServerDeps) http.Handler {
 		mux.Handle("/mcp", deps.MCPHandler)
 	}
 	return requestLoggingMiddleware(corsMiddleware(deps.UIOrigin, guardMiddleware(guardConfig{allowedHosts: deps.AllowedHosts, uiOrigin: deps.UIOrigin}, mux)))
+}
+
+// registerTaskEventRoutes serves the event log and the timeline replay (T-061) from one handler, which picks by path.
+func registerTaskEventRoutes(mux *http.ServeMux, tasks controllers.TaskHandler) {
+	for _, suffix := range []string{"events", "timeline"} {
+		mux.HandleFunc("GET /api/v1/tasks/{id}/"+suffix, tasks.ListEvents)
+	}
 }
 
 // handleLanding serves a minimal daemon landing page so GET / identifies the
