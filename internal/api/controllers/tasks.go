@@ -61,7 +61,7 @@ func (h TaskHandler) attachAgent(ctx context.Context, task *models.Task) taskRes
 
 func (h TaskHandler) attachAgents(ctx context.Context, tasks []models.Task) []taskResponse {
 	if len(tasks) == 0 {
-		return nil
+		return []taskResponse{}
 	}
 	cache := map[string]*agentResponse{}
 	out := make([]taskResponse, len(tasks))
