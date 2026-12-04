@@ -7,16 +7,22 @@ name: CI (e2e UI smoke)
 # the scaffold T-040 ("real-browser e2e tier") grows the suite on.
 #
 # Runs:
-#   - weekly, on main;
+#   - weekly, on main, and on every push to main (T-075: a regression that
+#     lands on main shows up at the merge, not at the next Monday);
 #   - on demand (Actions > CI (e2e UI smoke) > Run workflow);
 #   - on a pull request that touches the web app, the stack it runs against
 #     (devenv/, the Dockerfile that builds the agentd image), the daemon's
 #     HTTP contract (see the path list below), or the Makefile target that
 #     drives both. Markdown-only changes and Go test files never trigger it.
+#
+# A failed run on main opens (or comments on) one issue, and a green run on
+# main closes it. A pull request run never touches the issue.
 on:
   schedule:
     - cron: "17 5 * * 1"
   workflow_dispatch:
+  push:
+    branches: [main]
   pull_request:
     paths:
       - "web/**"
@@ -45,7 +51,9 @@ on:
 
 concurrency:
   group: ci-e2e-ui-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push to main must not cancel the run that is checking the one
+  # before it; only superseded PR runs are cancelled.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ui:
@@ -54,6 +62,9 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
+    # The reporting job reads this, so a setup failure is not "UI smoke red".
+    outputs:
+      smoke: ${{ steps.smoke.outcome }}
     steps:
       - uses: actions/checkout@v6
 
@@ -102,6 +113,7 @@ jobs:
       # the same recipe a developer runs locally, so the tier has exactly one
       # definition.
       - name: UI smoke (make test-ui)
+        id: smoke
         run: make test-ui
 
       - name: Playwright trace on failure
@@ -125,3 +137,33 @@ jobs:
       - name: Tear down
         if: always()
         run: make dev-clean || true
+
+  # Same shape as the report job in ci-e2e.yml: only main (push or schedule)
+  # reports, from its own job so the issue-writing token never reaches the code
+  # `make test-ui` runs. always() keeps it from being skipped when the smoke
+  # fails, which is exactly when it must run.
+  report:
+    name: Report to the issue
+    needs: ui
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' && (needs.ui.outputs.smoke == 'failure' || needs.ui.outputs.smoke == 'success')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: e2e UI smoke red on main
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      SMOKE: ${{ needs.ui.outputs.smoke }}
+    steps:
+      - name: Red opens or updates the issue, green closes it
+        run: |
+          n="$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title==\"$TITLE\")][0].number // empty")"
+          if [ "$SMOKE" = failure ]; then
+            body="Run: $RUN_URL
+          Commit: $GITHUB_SHA ($GITHUB_EVENT_NAME)
+          Failing tests: see the UI smoke step in the run log; the Playwright trace is attached to the run."
+            if [ -n "$n" ]; then gh issue comment "$n" --body "$body"; else gh issue create --title "$TITLE" --body "$body"; fi
+          elif [ "$SMOKE" = success ] && [ -n "$n" ]; then
+            gh issue close "$n" --comment "Green again: $RUN_URL"
+          fi
