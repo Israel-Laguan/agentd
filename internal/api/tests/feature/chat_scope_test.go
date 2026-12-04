@@ -61,6 +61,9 @@ func TestChatCompletionApprovedScopeSkipsAnalyzer(t *testing.T) {
 	if strings.Contains(gw.lastPlanIntent, "Restrict planning") {
 		t.Fatalf("scope directive leaked into the plan intent: %q", gw.lastPlanIntent)
 	}
+	if !strings.Contains(gw.lastPlanSystem, `Restrict planning to scope: "backend-api"`) {
+		t.Fatalf("plan system prompt missing the scope restriction: %q", gw.lastPlanSystem)
+	}
 }
 
 func TestChatCompletionRejectsMultipleApprovedScopes(t *testing.T) {
