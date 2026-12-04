@@ -33,9 +33,11 @@ func (nilProjectsStore) ListProjects(context.Context) ([]models.Project, error) 
 // B-114: a daemon with no projects lists [] so clients can map over it.
 func TestProjectHandler_ListEmptyIsArray(t *testing.T) {
 	h := controllers.ProjectHandler{Store: nilProjectsStore{testutil.NewFakeStore()}}
-	rec := httptest.NewRecorder()
-	h.List(rec, httptest.NewRequest(http.MethodGet, "/api/v1/projects", nil))
-	if !strings.Contains(rec.Body.String(), `"data":[]`) {
-		t.Fatalf("body = %s, want \"data\":[]", rec.Body.String())
+	for _, url := range []string{"/api/v1/projects", "/api/v1/projects?include_system=true"} {
+		rec := httptest.NewRecorder()
+		h.List(rec, httptest.NewRequest(http.MethodGet, url, nil))
+		if !strings.Contains(rec.Body.String(), `"data":[]`) {
+			t.Fatalf("%s: body = %s, want \"data\":[]", url, rec.Body.String())
+		}
 	}
 }

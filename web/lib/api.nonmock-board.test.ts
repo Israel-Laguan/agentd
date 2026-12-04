@@ -127,4 +127,11 @@ describe("API (non-mock board, no projects)", () => {
     const board = await getBoard();
     expect(board.tasks).toEqual([]);
   });
+
+  it("rejects a reply with no data field instead of showing an empty board", async () => {
+    enableNonMock();
+    vi.stubGlobal("fetch", vi.fn(async () => ok({})));
+    const { getBoard } = await NON_MOCK_ENV.importApi();
+    await expect(getBoard()).rejects.toThrow(/no data/);
+  });
 });
