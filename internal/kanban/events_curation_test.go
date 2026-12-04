@@ -120,8 +120,11 @@ func TestCurationKeepsTimelineEvents(t *testing.T) {
 	if err := store.DeleteCuratedEvents(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	events, err := store.ListEventsByTask(ctx, task.ID)
-	if err != nil || len(events) != 1 || events[0].Type != models.EventTypeTimeline {
-		t.Fatalf("events = %v, %v; want only the TIMELINE row", events, err)
+	events, err := store.ListTimelineByTask(ctx, task.ID)
+	if err != nil || len(events) != 1 {
+		t.Fatalf("timeline = %v, %v; want the TIMELINE row kept", events, err)
+	}
+	if rest, _ := store.ListEventsByTask(ctx, task.ID); len(rest) != 0 {
+		t.Fatalf("events = %v, want none: ListEventsByTask leaves TIMELINE out", rest)
 	}
 }

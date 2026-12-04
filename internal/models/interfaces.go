@@ -10,6 +10,12 @@ type EventSink interface {
 	Emit(ctx context.Context, ev Event) error
 }
 
+// TimelineLister is implemented by stores that read one task's TIMELINE rows in
+// SQL, oldest first (T-061). ListEventsByTask leaves those rows out.
+type TimelineLister interface {
+	ListTimelineByTask(ctx context.Context, taskID string) ([]Event, error)
+}
+
 // EventBroadcaster broadcasts an already-persisted event to live subscribers
 // without writing it to the store again.
 //

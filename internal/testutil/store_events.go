@@ -115,16 +115,25 @@ func (s *FakeKanbanStore) AppendEvent(_ context.Context, e models.Event) error {
 	return nil
 }
 
+// ListEventsByTask leaves TIMELINE rows out, as the real store does.
 func (s *FakeKanbanStore) ListEventsByTask(_ context.Context, taskID string) ([]models.Event, error) {
+	return s.taskEvents(taskID, false), nil
+}
+
+func (s *FakeKanbanStore) ListTimelineByTask(_ context.Context, taskID string) ([]models.Event, error) {
+	return s.taskEvents(taskID, true), nil
+}
+
+func (s *FakeKanbanStore) taskEvents(taskID string, timeline bool) []models.Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []models.Event
 	for _, e := range s.events {
-		if e.TaskID.Valid && e.TaskID.String == taskID {
+		if e.TaskID.Valid && e.TaskID.String == taskID && (e.Type == models.EventTypeTimeline) == timeline {
 			out = append(out, e)
 		}
 	}
-	return out, nil
+	return out
 }
 
 func (s *FakeKanbanStore) MarkEventsCurated(context.Context, string) error   { return nil }

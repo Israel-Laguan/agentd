@@ -1,10 +1,13 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"strings"
 	"sync"
 
 	"agentd/internal/agent/acp"
@@ -19,42 +22,53 @@ const (
 	maxTimelineSummary = 500
 	// maxTimelineRows caps one attempt's rows, then one "truncated" row ends it.
 	maxTimelineRows = 500
+	// scrubSlack is the text a run keeps past the cap, so a secret that straddles the cut is redacted whole before it.
+	scrubSlack = 256
 )
 
 // TimelineEvent is the payload of a TIMELINE event: one row of an attempt's
 // ordered timeline, whichever agent ran it. The row's time is the event's
 // created_at.
 type TimelineEvent struct {
-	Kind          string  `json:"kind"`
-	Attempt       int     `json:"attempt"`
-	Agent         string  `json:"agent"`
-	Seq           int     `json:"seq"`
-	Summary       string  `json:"summary"`
-	CorrelationID string  `json:"correlation_id,omitempty"`
-	Tokens        int     `json:"tokens,omitempty"`
-	Cost          float64 `json:"cost,omitempty"`
+	Kind          string `json:"kind"`
+	Attempt       int    `json:"attempt"`
+	Agent         string `json:"agent"`
+	Seq           int    `json:"seq"`
+	Summary       string `json:"summary"`
+	CorrelationID string `json:"correlation_id,omitempty"`
 }
 
 // timelineRecorder writes one attempt's timeline. It numbers its own rows, so
-// seq is strictly increasing per task however many workers run. Consecutive
-// thought or message chunks coalesce into one row, flushed when the text
-// reaches maxTimelineSummary or another kind arrives.
+// seq is strictly increasing per task however many workers run. A run of
+// consecutive thought or message chunks is one row holding the head of the run
+// (at most maxTimelineSummary characters), written when another kind arrives.
 type timelineRecorder struct {
-	ctx     context.Context
-	sink    models.EventSink
-	scrub   sandbox.Scrubber
-	task    models.Task
-	agent   string
-	mu      sync.Mutex
-	seq     int
-	capped  bool
-	pending struct{ kind, text string }
+	sink      models.EventSink
+	scrub     sandbox.Scrubber
+	taskID    string
+	projectID string
+	attempt   int
+	agent     string
+	mu        sync.Mutex
+	seq       int
+	capped    bool
+	pending   struct{ kind, text string }
 }
 
-// timelineFor returns the recorder of task's current attempt, creating it on first use. A non-empty agent names the routed agent for later rows.
+// timelineFor returns the recorder of task's current attempt, creating it on first use and
+// resuming its seq from the stored rows, so a restart does not restart the numbering.
+// A non-empty agent names the routed agent for later rows.
+// shortcut: one recorder per task stays after its last attempt (a few hundred bytes); evict when attempts end if a long-lived daemon shows it.
 func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string) *timelineRecorder {
 	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
-	v, _ := w.timelines.LoadOrStore(key, &timelineRecorder{ctx: context.WithoutCancel(ctx), sink: w.sink, scrub: w.sandboxScrubber, task: task, agent: agent})
+	v, ok := w.timelines.Load(key)
+	if !ok {
+		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd")}
+		r.resume(ctx, w.store)
+		if v, ok = w.timelines.LoadOrStore(key, r); !ok {
+			w.timelines.Delete(fmt.Sprintf("%s#%d", task.ID, task.RetryCount-1))
+		}
+	}
 	r := v.(*timelineRecorder)
 	if agent != "" {
 		r.mu.Lock()
@@ -62,6 +76,26 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 		r.mu.Unlock()
 	}
 	return r
+}
+
+// resume continues the numbering after the attempt's stored rows.
+func (r *timelineRecorder) resume(ctx context.Context, store models.KanbanStore) {
+	lister, ok := store.(models.TimelineLister)
+	if !ok {
+		return
+	}
+	rows, err := lister.ListTimelineByTask(ctx, r.taskID)
+	if err != nil {
+		slog.Warn("timeline: resume numbering failed", "task_id", r.taskID, "error", err)
+		return
+	}
+	for _, ev := range rows {
+		var e TimelineEvent
+		if json.Unmarshal([]byte(ev.Payload), &e) == nil && e.Attempt == r.attempt {
+			r.seq = max(r.seq, e.Seq)
+		}
+	}
+	r.capped = r.seq > maxTimelineRows
 }
 
 // Add records one row: an agentd decision (routing, a permission verdict, a golden
@@ -73,7 +107,7 @@ func (r *timelineRecorder) Add(kind, correlation, summary string) {
 	r.write(kind, correlation, summary)
 }
 
-// Flush writes the coalesced chunk, if any.
+// Flush writes the pending run, if any.
 func (r *timelineRecorder) Flush() {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -123,6 +157,7 @@ func (r *timelineRecorder) Permit(next acp.Permitter) acp.Permitter {
 	}
 }
 
+// chunk keeps the head of a run: text past the cap (and the scrubber's slack) is dropped.
 func (r *timelineRecorder) chunk(kind, text string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -130,9 +165,8 @@ func (r *timelineRecorder) chunk(kind, text string) {
 		r.flush()
 		r.pending.kind = kind
 	}
-	r.pending.text += text
-	if len(r.pending.text) >= maxTimelineSummary {
-		r.flush()
+	if room := maxTimelineSummary + scrubSlack - len(r.pending.text); room > 0 {
+		r.pending.text += strings.ToValidUTF8(text[:min(len(text), room)], "")
 	}
 }
 
@@ -155,7 +189,7 @@ func (r *timelineRecorder) write(kind, correlation, summary string) {
 		kind, correlation, summary = "truncated", "", fmt.Sprintf("timeline capped at %d rows", maxTimelineRows)
 	}
 	r.seq++
-	payload, _ := json.Marshal(TimelineEvent{Kind: kind, Attempt: r.task.RetryCount, Agent: r.agent, Seq: r.seq, Summary: r.clip(summary), CorrelationID: correlation})
+	payload, _ := json.Marshal(TimelineEvent{Kind: kind, Attempt: r.attempt, Agent: r.agent, Seq: r.seq, Summary: r.clip(summary), CorrelationID: correlation})
 	r.emit(models.EventTypeTimeline, string(payload))
 }
 
@@ -171,7 +205,11 @@ func (r *timelineRecorder) emit(t models.EventType, payload string) {
 	if r.sink == nil {
 		return
 	}
-	_ = r.sink.Emit(r.ctx, models.Event{ProjectID: r.task.ProjectID, TaskID: sql.NullString{String: r.task.ID, Valid: true}, Type: t, Payload: payload})
+	// A recorder outlives the call that made it, so it never holds that call's context.
+	err := r.sink.Emit(context.Background(), models.Event{ProjectID: r.projectID, TaskID: sql.NullString{String: r.taskID, Valid: true}, Type: t, Payload: payload})
+	if err != nil {
+		slog.Error("timeline: failed to append event", "task_id", r.taskID, "type", t, "error", err)
+	}
 }
 
 func marshal(v any) string {

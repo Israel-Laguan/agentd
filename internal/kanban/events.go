@@ -159,12 +159,21 @@ func scanComments(rows *sql.Rows) ([]models.Comment, error) {
 	return comments, nil
 }
 
+// ListEventsByTask lists a task's events except its TIMELINE rows, which
+// ListTimelineByTask reads: curation and every prompt reader want only the former.
 func (s *Store) ListEventsByTask(ctx context.Context, taskID string) ([]models.Event, error) {
+	return s.listTaskEvents(ctx, `task_id = ? AND type != 'TIMELINE' AND updated_at NOT LIKE 'CURATED:%'`, taskID)
+}
+
+// ListTimelineByTask lists a task's TIMELINE rows, oldest first (T-061).
+func (s *Store) ListTimelineByTask(ctx context.Context, taskID string) ([]models.Event, error) {
+	return s.listTaskEvents(ctx, `task_id = ? AND type = 'TIMELINE'`, taskID)
+}
+
+func (s *Store) listTaskEvents(ctx context.Context, where, taskID string) ([]models.Event, error) {
 	rows, err := s.db.QueryContext(ctx, `
 		SELECT id, project_id, task_id, type, payload, created_at, updated_at
-		FROM events
-		WHERE task_id = ? AND updated_at NOT LIKE 'CURATED:%'
-		ORDER BY rowid`, taskID)
+		FROM events WHERE `+where+` ORDER BY rowid`, taskID)
 	if err != nil {
 		return nil, fmt.Errorf("list events by task: %w", err)
 	}

@@ -130,13 +130,16 @@ func (w *Worker) tunePayload(profile models.AgentProfile, action planning.Healin
 }
 
 func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) {
+	// Before the task is READY: a dispatch may claim it at once and start the next attempt's rows.
+	if strings.TrimSpace(payload) != "" {
+		w.timelineFor(ctx, task, "").Add("retry", "", payload)
+	}
 	err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
 	if err != nil && !errors.Is(err, models.ErrStateConflict) {
 		w.Emit(ctx, task, "ERROR", err.Error())
 	}
 	if strings.TrimSpace(payload) != "" {
 		w.Emit(ctx, task, "RETRY", truncate(payload, 1000))
-		w.timelineFor(ctx, task, "").Add("retry", "", payload)
 	}
 }
 

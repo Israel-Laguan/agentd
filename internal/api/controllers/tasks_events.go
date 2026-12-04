@@ -1,6 +1,7 @@
 package controllers
 
 import (
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,7 +16,10 @@ import (
 const (
 	defaultTaskEventLimit = 100
 	maxTaskEventLimit     = 200
-	maxTaskEventPayload   = 16 * 1024
+	// The timeline is read whole to replay an attempt, so its window is wider.
+	defaultTimelineLimit = 500
+	maxTimelineLimit     = 2000
+	maxTaskEventPayload  = 16 * 1024
 )
 
 var defaultTaskEventScrubber = sandbox.NewScrubber(nil)
@@ -33,7 +37,7 @@ type taskEventResponse struct {
 
 // ListEvents serves GET /tasks/{id}/events, which leaves a task's TIMELINE rows
 // out, and GET /tasks/{id}/timeline (T-061), which replays only them in order.
-// An attempt's row cap bounds the timeline, so it takes no limit.
+// Both return the newest rows up to ?limit=, and meta.has_more says older ones exist.
 func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
 	timeline := strings.HasSuffix(r.URL.Path, "/timeline")
 	if h.Store == nil {
@@ -45,27 +49,30 @@ func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteMappedError(w, err)
 		return
 	}
-	limit, err := parseTaskEventLimit(r)
+	defLimit, maxLimit := defaultTaskEventLimit, maxTaskEventLimit
 	if timeline {
-		limit, err = 1<<30, nil
+		defLimit, maxLimit = defaultTimelineLimit, maxTimelineLimit
 	}
+	limit, err := parseTaskEventLimit(r, defLimit, maxLimit)
 	if err != nil {
 		httpx.WriteValidationError(w, http.StatusBadRequest, httpx.CodeValidation,
 			"invalid event query parameters", []string{err.Error()})
 		return
 	}
-	events, err := h.Store.ListEventsByTask(r.Context(), taskID)
+	list := h.Store.ListEventsByTask
+	if timeline {
+		lister, ok := h.Store.(models.TimelineLister)
+		if !ok {
+			httpx.WriteError(w, http.StatusServiceUnavailable, httpx.CodeUnavailable, "task store has no timeline")
+			return
+		}
+		list = lister.ListTimelineByTask
+	}
+	events, err := list(r.Context(), taskID)
 	if err != nil {
 		httpx.WriteMappedError(w, err)
 		return
 	}
-	kept := events[:0]
-	for _, e := range events {
-		if (e.Type == models.EventTypeTimeline) == timeline {
-			kept = append(kept, e)
-		}
-	}
-	events = kept
 	total := len(events)
 	start := 0
 	if total > limit {
@@ -82,22 +89,22 @@ func (h TaskHandler) ListEvents(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func parseTaskEventLimit(r *http.Request) (int, error) {
+func parseTaskEventLimit(r *http.Request, def, maxLimit int) (int, error) {
 	raw := strings.TrimSpace(r.URL.Query().Get("limit"))
 	if raw == "" {
-		return defaultTaskEventLimit, nil
+		return def, nil
 	}
 	limit, err := strconv.Atoi(raw)
-	if err != nil || limit < 1 || limit > maxTaskEventLimit {
-		return 0, &invalidTaskEventLimitError{}
+	if err != nil || limit < 1 || limit > maxLimit {
+		return 0, &invalidTaskEventLimitError{max: maxLimit}
 	}
 	return limit, nil
 }
 
-type invalidTaskEventLimitError struct{}
+type invalidTaskEventLimitError struct{ max int }
 
-func (*invalidTaskEventLimitError) Error() string {
-	return "limit must be an integer between 1 and 200"
+func (e *invalidTaskEventLimitError) Error() string {
+	return fmt.Sprintf("limit must be an integer between 1 and %d", e.max)
 }
 
 func (h TaskHandler) eventScrubber() sandbox.Scrubber {

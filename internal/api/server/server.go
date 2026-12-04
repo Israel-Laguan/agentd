@@ -149,7 +149,7 @@ func handleDocs(w http.ResponseWriter, _ *http.Request) {
 <ul>
 <li>GET /api/v1/projects, GET /api/v1/projects/{id}, GET /api/v1/projects/{id}/tasks</li>
 <li>POST /api/v1/projects/materialize, POST /api/v1/projects/{id}/workspace/ready</li>
-<li>GET/POST /api/v1/tasks/{id}/comments, GET /api/v1/tasks/{id}/events, PATCH /api/v1/tasks/{id}</li>
+<li>GET/POST /api/v1/tasks/{id}/comments, GET /api/v1/tasks/{id}/events, GET /api/v1/tasks/{id}/timeline, PATCH /api/v1/tasks/{id}</li>
 <li>POST /api/v1/tasks/{id}/assign, /split, /retry, /human-resolution</li>
 <li>GET /api/v1/agents, POST /api/v1/agents, GET/PATCH/DELETE /api/v1/agents/{id}, GET /api/v1/gateway/providers</li>
 <li>GET /api/v1/reports/ai-usage</li>

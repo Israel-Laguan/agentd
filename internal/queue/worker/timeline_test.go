@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -56,8 +57,11 @@ func testTask(id string, attempt int) models.Task {
 }
 
 func newTestRecorder(sink models.EventSink, taskID string) *timelineRecorder {
-	task := testTask(taskID, 2)
-	return &timelineRecorder{ctx: context.Background(), sink: sink, scrub: sandbox.NewScrubber(nil), task: task, agent: "fake"}
+	return testRecorderFor(sink, testTask(taskID, 2))
+}
+
+func testRecorderFor(sink models.EventSink, task models.Task) *timelineRecorder {
+	return &timelineRecorder{sink: sink, scrub: sandbox.NewScrubber(nil), taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: "fake"}
 }
 
 func kinds(events []TimelineEvent) string {
@@ -97,22 +101,25 @@ func TestTimelineMapsAnUpdateStreamInOrder(t *testing.T) {
 func TestTimelineSeqIncreasesPerTaskWithConcurrentWorkers(t *testing.T) {
 	t.Parallel()
 	sink := &lockedSink{}
+	w := NewWorker(nil, nil, nil, nil, sink, WorkerOptions{})
 	var wg sync.WaitGroup
+	// Four goroutines per task, each asking the worker for the recorder: they must share one.
 	for _, id := range []string{"a", "b"} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r := newTestRecorder(sink, id)
-			for range 50 {
-				r.Add("routing", "", "step")
-			}
-		}()
+		for range 4 {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for range 50 {
+					w.timelineFor(context.Background(), testTask(id, 0), "").Add("routing", "", "step")
+				}
+			}()
+		}
 	}
 	wg.Wait()
 	for _, id := range []string{"a", "b"} {
 		got := sink.timeline(t, id)
-		if len(got) != 50 {
-			t.Fatalf("task %s: %d events, want 50", id, len(got))
+		if len(got) != 200 {
+			t.Fatalf("task %s: %d events, want 200", id, len(got))
 		}
 		for i, e := range got {
 			if e.Seq != i+1 {
@@ -151,8 +158,8 @@ func TestTimelineCoalescesChunksAndCapsRows(t *testing.T) {
 	}
 	r.Flush()
 	got := sink.timeline(t, "t1")
-	if len(got) >= 1000 {
-		t.Fatalf("%d rows for 1000 thought chunks, want them coalesced", len(got))
+	if len(got) != 1 {
+		t.Fatalf("%d rows for one run of 1000 thought chunks, want 1", len(got))
 	}
 	for _, e := range got {
 		if len(e.Summary) > maxTimelineSummary {
@@ -177,14 +184,16 @@ func TestACPAgentRecordsTimelineAndDenial(t *testing.T) {
 	task := testTask("t1", 0)
 	w := NewWorker(nil, nil, &batchCountingSandbox{}, nil, sink, WorkerOptions{})
 	taskHooks, _ := w.MountAgenticHooks(models.Project{}, models.AgentProfile{})
-	rec := &timelineRecorder{ctx: context.Background(), sink: sink, scrub: sandbox.NewScrubber(nil), task: task, agent: "fake"}
+	rec := testRecorderFor(sink, task)
 	a := fakeACPAgent(t, rec.Permit(ACPPermitter(task, taskHooks, w.hooks)))
 	a.Timeline = rec
-	_, _ = runACPStage(t, a, stage.AccessWrite, false,
+	_, err := runACPStage(t, a, stage.AccessWrite, false,
 		fakeagent.Step{Message: "starting"},
 		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindExecute, RawInput: map[string]any{"command": "sudo id"}}},
 		fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
-	_ = acp.ErrPermissionRefused
+	if !errors.Is(err, acp.ErrPermissionRefused) {
+		t.Fatalf("err = %v, want the turn to end on the refused permission", err)
+	}
 	got := sink.timeline(t, "t1")
 	if !strings.Contains(kinds(got), "message") || !strings.Contains(kinds(got), "permission") {
 		t.Fatalf("kinds = %s, want a message and a permission row", kinds(got))
@@ -231,3 +240,53 @@ func TestRequeueWritesARetryRow(t *testing.T) {
 		t.Fatalf("timeline = %+v, want one retry row", got)
 	}
 }
+
+// One long thought is one capped row, not many: it is never stored in full.
+func TestTimelineKeepsOnlyTheHeadOfAThought(t *testing.T) {
+	t.Parallel()
+	sink := &lockedSink{}
+	r := newTestRecorder(sink, "t1")
+	for range 40 {
+		r.OnUpdate(acpsdk.UpdateAgentThoughtText(strings.Repeat("x", 50)))
+	}
+	r.Flush()
+	if got := sink.timeline(t, "t1"); len(got) != 1 || len(got[0].Summary) > maxTimelineSummary {
+		t.Fatalf("timeline = %+v, want one row within the cap", got)
+	}
+}
+
+// A secret split over chunks is redacted as one, not stored in fragments.
+func TestTimelineRedactsASecretSplitAcrossChunks(t *testing.T) {
+	t.Parallel()
+	sink := &lockedSink{}
+	r := newTestRecorder(sink, "t1")
+	for _, part := range []string{"key sk-01234", "56789abcdef", "ghijklmnop done"} {
+		r.OnUpdate(acpsdk.UpdateAgentThoughtText(part))
+	}
+	r.Flush()
+	if got := sink.timeline(t, "t1"); len(got) != 1 || !strings.Contains(got[0].Summary, "[REDACTED]") || strings.Contains(got[0].Summary, "sk-") {
+		t.Fatalf("timeline = %+v, want the split secret redacted", got)
+	}
+}
+
+// After a restart the attempt's numbering continues from the stored rows.
+func TestTimelineResumesSeqFromStoredRows(t *testing.T) {
+	t.Parallel()
+	store := testutil.NewFakeStore()
+	task := testTask("t1", 1)
+	first := NewWorker(store, nil, nil, nil, storeSink{store}, WorkerOptions{})
+	first.timelineFor(context.Background(), task, "").Add("routing", "", "a")
+	first.timelineFor(context.Background(), task, "").Add("routing", "", "b")
+	restarted := NewWorker(store, nil, nil, nil, storeSink{store}, WorkerOptions{})
+	restarted.timelineFor(context.Background(), task, "").Add("retry", "", "c")
+	rows, _ := store.ListTimelineByTask(context.Background(), "t1")
+	var e TimelineEvent
+	if err := json.Unmarshal([]byte(rows[len(rows)-1].Payload), &e); err != nil || len(rows) != 3 || e.Seq != 3 {
+		t.Fatalf("rows = %d, last = %+v (%v); want seq 3 after the restart", len(rows), e, err)
+	}
+}
+
+// storeSink persists emitted events in the store, as the daemon's sink does.
+type storeSink struct{ models.KanbanStore }
+
+func (s storeSink) Emit(ctx context.Context, ev models.Event) error { return s.AppendEvent(ctx, ev) }
