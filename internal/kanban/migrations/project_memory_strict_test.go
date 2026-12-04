@@ -35,6 +35,7 @@ func TestProjectMemoryV32Upgrade(t *testing.T) {
 			if _, err := db.Exec(`INSERT INTO project_memories(project_id, entry, created_at) VALUES (?, 'lesson', 'now')`, id); err != nil {
 				t.Fatal(err)
 			}
+			addSecondOrphan(t, db, orphan)
 			err = migrateToV32(ctx, db)
 			if orphan {
 				assertOrphanRollback(t, db, err)
@@ -64,16 +65,28 @@ func TestProjectMemoryV32Upgrade(t *testing.T) {
 	}
 }
 
+func addSecondOrphan(t *testing.T, db *sql.DB, orphan bool) {
+	t.Helper()
+	if orphan {
+		if _, err := db.Exec(`INSERT INTO project_memories(project_id, entry, created_at) VALUES ('missing2', 'lesson2', 'now')`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 func assertOrphanRollback(t *testing.T, db *sql.DB, migrationErr error) {
 	t.Helper()
 	if migrationErr == nil {
 		t.Fatal("orphan should fail migration")
 	}
+	if !strings.Contains(migrationErr.Error(), "2 orphaned project memory entries") {
+		t.Fatalf("migration error should report orphan count: %v", migrationErr)
+	}
 	var version, entry string
 	if err := db.QueryRow(`SELECT value FROM settings WHERE key='schema_version'`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT entry FROM project_memories`).Scan(&entry); err != nil {
+	if err := db.QueryRow(`SELECT entry FROM project_memories ORDER BY id LIMIT 1`).Scan(&entry); err != nil {
 		t.Fatal(err)
 	}
 	if version != "31" || entry != "lesson" {
