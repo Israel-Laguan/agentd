@@ -88,7 +88,7 @@ payload (`internal/queue/worker/timeline.go`):
 | `correlation_id` | string | Optional. The ACP tool call id: pairs `tool_call`, `tool_update` and `permission` rows |
 
 Volume: a run of consecutive thought or message chunks is one row holding the
-head of the run (at most 500 chars), written when another kind arrives. An
+head of the run (at most 500 chars), written when another kind arrives or the ACP session ends. An
 attempt writes at most 500 rows, then one `truncated` row. Secrets are
 redacted before storage with the sandbox scrubber, over the whole run, so a
 secret split across chunks is still caught.

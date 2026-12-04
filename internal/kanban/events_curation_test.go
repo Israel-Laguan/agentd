@@ -124,7 +124,21 @@ func TestCurationKeepsTimelineEvents(t *testing.T) {
 	if err != nil || len(events) != 1 {
 		t.Fatalf("timeline = %v, %v; want the TIMELINE row kept", events, err)
 	}
-	if rest, _ := store.ListEventsByTask(ctx, task.ID); len(rest) != 0 {
-		t.Fatalf("events = %v, want none: ListEventsByTask leaves TIMELINE out", rest)
+	if rest, err := store.ListEventsByTask(ctx, task.ID); err != nil || len(rest) != 0 {
+		t.Fatalf("events = %v, %v; want none: ListEventsByTask leaves TIMELINE out", rest, err)
+	}
+}
+
+// A task whose only rows are TIMELINE has nothing to curate, so it is not selected every run.
+func TestCurationSelectionIgnoresTimelineOnlyTasks(t *testing.T) {
+	store := newTestStore(t)
+	task := completedLongAgo(t, store)
+	seedCurationEvent(t, store, task, models.EventTypeTimeline)
+	if listedIDs(t, store)[task.ID] {
+		t.Fatal("a task with only TIMELINE rows was selected for curation")
+	}
+	seedCurationEvent(t, store, task, models.EventTypeLog)
+	if !listedIDs(t, store)[task.ID] {
+		t.Fatal("a task with a real event was not selected")
 	}
 }
