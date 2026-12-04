@@ -61,7 +61,7 @@ func (h TaskHandler) attachAgent(ctx context.Context, task *models.Task) taskRes
 
 func (h TaskHandler) attachAgents(ctx context.Context, tasks []models.Task) []taskResponse {
 	if len(tasks) == 0 {
-		return nil
+		return []taskResponse{}
 	}
 	cache := map[string]*agentResponse{}
 	out := make([]taskResponse, len(tasks))
@@ -144,6 +144,9 @@ func (h TaskHandler) ListByProject(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteMappedError(w, err)
 		return
 	}
+	if page.Limit > 0 {
+		filter.Pagination.Limit = page.Limit
+	}
 	meta := httpx.MetaFromPagination(filter.Pagination, page.Total)
 	// The store knows the clamped page size; has_more is what a paging client
 	// (the web board) reads to fetch the next page.
@@ -195,6 +198,11 @@ func (h TaskHandler) Split(w http.ResponseWriter, r *http.Request) {
 	}
 	drafts := make([]models.DraftTask, 0, len(req.Subtasks))
 	for _, s := range req.Subtasks {
+		if strings.TrimSpace(s.Title) == "" {
+			httpx.WriteValidationError(w, http.StatusBadRequest, httpx.CodeValidation,
+				"invalid subtask", []string{"subtask title must not be empty"})
+			return
+		}
 		if err := models.ValidateGoldenCriteria(s.SuccessCriteria, s.GoldenCriteria); err != nil {
 			httpx.WriteValidationError(w, http.StatusBadRequest, httpx.CodeValidation, "invalid golden criteria", []string{err.Error()})
 			return

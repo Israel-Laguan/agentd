@@ -135,8 +135,6 @@ export function displayContentForChat(
   if (intake?.scopeClarification?.message) return intake.scopeClarification.message;
   if (intake?.intentClarification?.message) return intake.intentClarification.message;
   if (intake?.feasibilityMessage) return intake.feasibilityMessage;
-  const trimmed = (content ?? "").trim();
-  if (trimmed) return trimmed;
   if (plan) return "I've prepared a draft plan for your review below.";
-  return "";
+  return (content ?? "").trim();
 }

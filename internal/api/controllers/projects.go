@@ -36,8 +36,11 @@ func (h ProjectHandler) List(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteMappedError(w, err)
 		return
 	}
+	if projects == nil {
+		projects = []models.Project{}
+	}
 	if r.URL.Query().Get("include_system") != "true" {
-		filtered := projects[:0]
+		filtered := make([]models.Project, 0, len(projects))
 		for _, p := range projects {
 			if p.Name != "_system" {
 				filtered = append(filtered, p)

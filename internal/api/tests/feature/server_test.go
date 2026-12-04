@@ -110,6 +110,9 @@ func decodeBody(t *testing.T, resp *httptest.ResponseRecorder) map[string]any {
 // Generate answers the intake purposes from the fake's answer helpers, so the real
 // ModelAgent and contract run over them. Other purposes get an empty response.
 func (g *apiGateway) Generate(ctx context.Context, req gateway.AIRequest) (gateway.AIResponse, error) {
+	if req.Purpose == gateway.PurposeIntakeDraftPlan && len(req.Messages) > 0 {
+		g.lastPlanSystem = req.Messages[0].Content
+	}
 	return intakeResponse(ctx, req, g.answerClassify, g.answerScope, g.answerPlan)
 }
 
@@ -172,6 +175,7 @@ type apiGateway struct {
 	lastAnalyzeIntent  string
 	planCalls          int
 	lastPlanIntent     string
+	lastPlanSystem     string
 	plan               *models.DraftPlan
 	planErr            error
 }

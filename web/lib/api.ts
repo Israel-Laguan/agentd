@@ -56,7 +56,10 @@ export async function getProjectTasks(projectId: string): Promise<{ tasks: Task[
 export async function getBoard(): Promise<BoardSnapshot> {
   if (USE_MOCK) return structuredClone(mockBoard);
 
-  const projects = await requestJSON<Record<string, unknown>[]>(`${API}/api/v1/projects`);
+  const listed = await requestJSON<Record<string, unknown>[] | null | undefined>(`${API}/api/v1/projects`);
+  // null is an empty list (B-114); an envelope with no data field is a broken reply.
+  if (listed === undefined) throw new Error("Daemon returned no data for /api/v1/projects");
+  const projects = listed ?? [];
   const snapshot: BoardSnapshot = { tasks: [], failedProjects: [], cappedProjects: [] };
 
   const results = await Promise.all(

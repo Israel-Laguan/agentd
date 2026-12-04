@@ -58,8 +58,11 @@ func TestChatCompletionApprovedScopeSkipsAnalyzer(t *testing.T) {
 	if gw.analyzeCalls != 0 {
 		t.Fatalf("AnalyzeScope call count = %d, want 0", gw.analyzeCalls)
 	}
-	if !strings.Contains(gw.lastPlanIntent, "Restrict planning to scope: backend-api") {
-		t.Fatalf("GeneratePlan intent missing scope restriction: %q", gw.lastPlanIntent)
+	if strings.Contains(gw.lastPlanIntent, "Restrict planning") {
+		t.Fatalf("scope directive leaked into the plan intent: %q", gw.lastPlanIntent)
+	}
+	if !strings.Contains(gw.lastPlanSystem, `Restrict planning to scope: "backend-api"`) {
+		t.Fatalf("plan system prompt missing the scope restriction: %q", gw.lastPlanSystem)
 	}
 }
 

@@ -96,4 +96,12 @@ describe("chat-intake", () => {
       "Pick one scope"
     );
   });
+
+  // B-113: a parsed plan card replaces the raw JSON in the bubble.
+  it("displayContentForChat hides raw plan JSON behind the summary", () => {
+    expect(displayContentForChat('{"project_name":"x","tasks":[]}', true)).toBe(
+      "I've prepared a draft plan for your review below."
+    );
+    expect(displayContentForChat("hello", false)).toBe("hello");
+  });
 });

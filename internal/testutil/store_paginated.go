@@ -31,6 +31,7 @@ func (s *FakeKanbanStore) ListProjectsPage(_ context.Context, params models.Pagi
 		Data:    all[start:end],
 		Total:   total,
 		HasNext: end < total,
+		Limit:   page.Limit,
 	}, nil
 }
 
@@ -70,6 +71,7 @@ func (s *FakeKanbanStore) ListTasks(_ context.Context, filter models.TaskFilter)
 		Data:    all[start:end],
 		Total:   total,
 		HasNext: end < total,
+		Limit:   page.Limit,
 	}, nil
 }
 

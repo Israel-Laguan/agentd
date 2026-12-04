@@ -115,3 +115,23 @@ describe("API (non-mock board and human resolution)", () => {
     expect(resolution.result).toBe("operator output");
   });
 });
+
+describe("API (non-mock board, no projects)", () => {
+  const enableNonMock = useNonMockMode();
+
+  // B-114: a fresh daemon may answer data: null; the board must be empty, not an error.
+  it("treats a null projects list as an empty board", async () => {
+    enableNonMock();
+    vi.stubGlobal("fetch", vi.fn(async () => ok({ data: null })));
+    const { getBoard } = await NON_MOCK_ENV.importApi();
+    const board = await getBoard();
+    expect(board.tasks).toEqual([]);
+  });
+
+  it("rejects a reply with no data field instead of showing an empty board", async () => {
+    enableNonMock();
+    vi.stubGlobal("fetch", vi.fn(async () => ok({})));
+    const { getBoard } = await NON_MOCK_ENV.importApi();
+    await expect(getBoard()).rejects.toThrow(/no data/);
+  });
+});
