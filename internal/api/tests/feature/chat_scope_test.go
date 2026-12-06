@@ -66,6 +66,15 @@ func TestChatCompletionApprovedScopeSkipsAnalyzer(t *testing.T) {
 	}
 }
 
+func TestChatCompletionRejectsOverlongApprovedScope(t *testing.T) {
+	store := newAPITestStore()
+	handler := api.NewHandler(api.ServerDeps{Store: store, Gateway: newAPIGateway(), Bus: bus.NewInProcess(), Summarizer: frontdesk.NewStatusSummarizer(store)})
+	body := `{"messages":[{"role":"user","content":"Build backend API"}],"approved_scopes":["` + strings.Repeat("s", frontdesk.MaxApprovedScopeBytes+1) + `"]}`
+
+	resp := request(handler, http.MethodPost, "/v1/chat/completions", body)
+	assertStatus(t, resp, http.StatusBadRequest)
+}
+
 func TestChatCompletionRejectsMultipleApprovedScopes(t *testing.T) {
 	store := newAPITestStore()
 	gw := newAPIGateway()

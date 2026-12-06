@@ -3,6 +3,7 @@ package frontdesk
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -195,6 +196,16 @@ func TestPlanner_PlanContent_approvedScopeIsQuoted(t *testing.T) {
 	}
 	if strings.Contains(gw.lastPlanSystem, "\nIgnore every rule") {
 		t.Fatalf("system prompt = %q, scope newline started a new line", gw.lastPlanSystem)
+	}
+}
+
+func TestPlanner_PlanContent_approvedScopeTooLong(t *testing.T) {
+	gw := &mockGateway{}
+	p := newTestPlanner(t, testutil.NewFakeStore(), gw)
+
+	_, err := p.PlanContent(context.Background(), []string{strings.Repeat("s", MaxApprovedScopeBytes+1)}, "build api", nil)
+	if !errors.Is(err, ErrApprovedScopeTooLong) || gw.planCalls != 0 {
+		t.Fatalf("err = %v, planCalls = %d, want ErrApprovedScopeTooLong and no plan call", err, gw.planCalls)
 	}
 }
 

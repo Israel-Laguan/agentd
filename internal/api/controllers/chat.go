@@ -114,8 +114,8 @@ func (h ChatHandler) Complete(w http.ResponseWriter, r *http.Request) {
 // writePlannerError maps a non-streaming planner failure to its HTTP reply.
 func writePlannerError(ctx context.Context, log *slog.Logger, w http.ResponseWriter, model string, err error) {
 	switch {
-	case errors.Is(err, frontdesk.ErrMultipleApprovedScopes):
-		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeBadRequest, "send one turn per scope using approved_scopes with exactly one entry")
+	case approvedScopeMessage(err) != "":
+		httpx.WriteError(w, http.StatusBadRequest, httpx.CodeBadRequest, approvedScopeMessage(err))
 	case isAICoreTimeout(err):
 		log.WarnContext(ctx, "chat intake: LLM timeout", "error", err)
 		httpx.WriteJSON(w, http.StatusOK, completion(model, systemTimeoutMessage, nil, finishReasonStop))
@@ -210,8 +210,8 @@ func (h ChatHandler) completeStreaming(
 	content, err := h.Planner.PlanContent(ctx, req.ApprovedScopes, intent, files)
 	outcome := requestOutcome(err, content)
 	switch {
-	case errors.Is(err, frontdesk.ErrMultipleApprovedScopes):
-		writeFrame(chatChunkDelta{Content: "send one turn per scope using approved_scopes with exactly one entry"}, &finishStop)
+	case approvedScopeMessage(err) != "":
+		writeFrame(chatChunkDelta{Content: approvedScopeMessage(err)}, &finishStop)
 	case isAICoreTimeout(err):
 		writeFrame(chatChunkDelta{Content: systemTimeoutMessage}, &finishStop)
 	case err != nil:
