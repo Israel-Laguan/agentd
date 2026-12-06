@@ -78,6 +78,8 @@ test-e2e: dev-up
 # dev-up-ui returns once every container is healthy, web included (its
 # compose healthcheck answers on :3000 and warms the Next.js dev compile).
 test-ui: dev-up-ui
+	# The web container keeps its own node_modules (B-103), so the host needs its own.
+	@test -x web/node_modules/.bin/playwright || (cd web && npm ci)
 	cd web && npx playwright test
 
 # Compile (but don't run) per-package test binaries, e.g. for a debugger that

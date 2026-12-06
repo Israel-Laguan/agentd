@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
@@ -51,14 +52,14 @@ func phasePlanningPrompt(maxTasksPerPhase int) string {
 //
 // The plan may carry a ClarificationQuestion and no tasks (B-085); every caller
 // must check it.
-func Plan(ctx context.Context, agent stage.Agent, purpose spec.Purpose, maxTasksPerPhase int, userIntent string) (*models.DraftPlan, error) {
-	return PlanInStage(ctx, agent, stage.StageIntake, purpose, maxTasksPerPhase, userIntent)
+func Plan(ctx context.Context, agent stage.Agent, purpose spec.Purpose, maxTasksPerPhase int, userIntent string, instructions ...string) (*models.DraftPlan, error) {
+	return PlanInStage(ctx, agent, stage.StageIntake, purpose, maxTasksPerPhase, userIntent, instructions...)
 }
 
 // PlanInStage is Plan for a caller whose call belongs to another stage: the
 // next-phase plan is task creation, but it uses the same prompt and contract.
-func PlanInStage(ctx context.Context, agent stage.Agent, st stage.Stage, purpose spec.Purpose, maxTasksPerPhase int, userIntent string) (*models.DraftPlan, error) {
-	plan, result, err := PlanInStageWithResult(ctx, agent, st, purpose, maxTasksPerPhase, userIntent)
+func PlanInStage(ctx context.Context, agent stage.Agent, st stage.Stage, purpose spec.Purpose, maxTasksPerPhase int, userIntent string, instructions ...string) (*models.DraftPlan, error) {
+	plan, result, err := PlanInStageWithResult(ctx, agent, st, purpose, maxTasksPerPhase, userIntent, instructions...)
 	if err != nil {
 		return nil, err
 	}
@@ -69,13 +70,15 @@ func PlanInStage(ctx context.Context, agent stage.Agent, st stage.Stage, purpose
 }
 
 // PlanInStageWithResult returns the stage result so callers can account for its
-// usage even when decoding or provider validation fails.
-func PlanInStageWithResult(ctx context.Context, agent stage.Agent, st stage.Stage, purpose spec.Purpose, maxTasksPerPhase int, userIntent string) (*models.DraftPlan, stage.StageResult, error) {
+// usage even when decoding or provider validation fails. instructions are
+// appended to the system prompt, so routing directives stay out of the user
+// text the plan echoes into its description.
+func PlanInStageWithResult(ctx context.Context, agent stage.Agent, st stage.Stage, purpose spec.Purpose, maxTasksPerPhase int, userIntent string, instructions ...string) (*models.DraftPlan, stage.StageResult, error) {
 	res, err := agent.Call(ctx, stage.StageRequest{
 		Stage:   st,
 		Purpose: purpose,
 		Context: []spec.PromptMessage{
-			{Role: "system", Content: phasePlanningPrompt(maxTasksPerPhase)},
+			{Role: "system", Content: strings.Join(append([]string{phasePlanningPrompt(maxTasksPerPhase)}, instructions...), "\n")},
 			{Role: "user", Content: userIntent},
 		},
 		Contract:    stage.NewContract[models.DraftPlan](),

@@ -173,6 +173,13 @@ def generate_plan(user_content: str) -> dict:
         project_name = match.group(1).strip()
         if len(project_name) > 60:
             project_name = project_name[:57] + "..."
+    else:
+        # The regex is English-only: name the project from the prompt's first words.
+        words = re.sub(r"[^\w\s-]", " ", user_content).split()[:8]
+        if words:
+            project_name = " ".join(words)
+            if len(project_name) > 60:
+                project_name = project_name[:57] + "..."
 
     tasks = []
     task_list = re.search(

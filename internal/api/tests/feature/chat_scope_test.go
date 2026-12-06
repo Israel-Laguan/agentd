@@ -58,9 +58,21 @@ func TestChatCompletionApprovedScopeSkipsAnalyzer(t *testing.T) {
 	if gw.analyzeCalls != 0 {
 		t.Fatalf("AnalyzeScope call count = %d, want 0", gw.analyzeCalls)
 	}
-	if !strings.Contains(gw.lastPlanIntent, "Restrict planning to scope: backend-api") {
-		t.Fatalf("GeneratePlan intent missing scope restriction: %q", gw.lastPlanIntent)
+	if strings.Contains(gw.lastPlanIntent, "Restrict planning") {
+		t.Fatalf("scope directive leaked into the plan intent: %q", gw.lastPlanIntent)
 	}
+	if !strings.Contains(gw.lastPlanSystem, `Restrict planning to scope: "backend-api"`) {
+		t.Fatalf("plan system prompt missing the scope restriction: %q", gw.lastPlanSystem)
+	}
+}
+
+func TestChatCompletionRejectsOverlongApprovedScope(t *testing.T) {
+	store := newAPITestStore()
+	handler := api.NewHandler(api.ServerDeps{Store: store, Gateway: newAPIGateway(), Bus: bus.NewInProcess(), Summarizer: frontdesk.NewStatusSummarizer(store)})
+	body := `{"messages":[{"role":"user","content":"Build backend API"}],"approved_scopes":["` + strings.Repeat("s", frontdesk.MaxApprovedScopeBytes+1) + `"]}`
+
+	resp := request(handler, http.MethodPost, "/v1/chat/completions", body)
+	assertStatus(t, resp, http.StatusBadRequest)
 }
 
 func TestChatCompletionRejectsMultipleApprovedScopes(t *testing.T) {
