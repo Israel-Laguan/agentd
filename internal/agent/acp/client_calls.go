@@ -1,0 +1,74 @@
+package acp
+
+import (
+	"time"
+
+	acpsdk "github.com/coder/acp-go-sdk"
+)
+
+type toolCall struct {
+	kind     acpsdk.ToolKind
+	status   acpsdk.ToolCallStatus
+	title    string
+	rawInput any
+}
+
+// callStartWait bounds how long a permission request for a call agentd has
+// not seen yet waits for the call's start: the SDK handles a request on its
+// own goroutine while notifications are applied in order, so the start the
+// agent sent first may still be queued.
+const callStartWait = 2 * time.Second
+
+// recordedCall is what ACP last recorded for a tool call. A later
+// request_permission may omit the kind, title or input, so the driver falls
+// back to these before checking the call. With wait, a call not seen yet is
+// waited for up to callStartWait; ok is false when it never arrived.
+func (s *session) recordedCall(id acpsdk.ToolCallId, wait bool) (toolCall, bool) {
+	timer := time.NewTimer(callStartWait)
+	defer timer.Stop()
+	for {
+		s.mu.Lock()
+		call, ok := s.calls[id]
+		if s.noted == nil {
+			s.noted = make(chan struct{})
+		}
+		noted := s.noted
+		s.mu.Unlock()
+		if ok || !wait {
+			return call, ok
+		}
+		select {
+		case <-noted:
+		case <-timer.C:
+			return toolCall{}, false
+		case <-s.ctx.Done():
+			return toolCall{}, false
+		}
+	}
+}
+
+// noteToolCall records a tool call's latest kind and status. ACP lets either
+// change in a later update, so a call counts as evidence only when both its
+// latest values qualify.
+func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, status *acpsdk.ToolCallStatus, title *string, rawInput any) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	call := s.calls[id]
+	if kind != nil && *kind != "" {
+		call.kind = *kind
+	}
+	if status != nil {
+		call.status = *status
+	}
+	if title != nil && *title != "" {
+		call.title = *title
+	}
+	if rawInput != nil {
+		call.rawInput = rawInput
+	}
+	s.calls[id] = call
+	if s.noted != nil {
+		close(s.noted)
+		s.noted = nil
+	}
+}
