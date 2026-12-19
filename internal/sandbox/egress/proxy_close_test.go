@@ -6,6 +6,7 @@ import (
 	"net"
 	"net/http"
 	"runtime"
+	"sync"
 	"testing"
 	"time"
 )
@@ -128,4 +129,53 @@ func waitGoroutines(t *testing.T, before int) {
 	if n := runtime.NumGoroutine(); n > before {
 		t.Fatalf("%d goroutines after Close, %d before: proxy goroutines outlived the run", n, before)
 	}
+}
+
+// A second Close returns only once the first has finished shutting down.
+func TestProxyConcurrentCloseWaitsForShutdown(t *testing.T) {
+	inner, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln := &stallingListener{Listener: inner, accepting: make(chan struct{}), closing: make(chan struct{}), release: make(chan struct{})}
+	proxy := &Proxy{}
+	go func() { _ = proxy.Serve(ln) }()
+	<-ln.accepting
+	go func() { _ = proxy.Close() }()
+	<-ln.closing // the first Close is stalled mid-shutdown
+	second := make(chan struct{})
+	go func() { _ = proxy.Close(); close(second) }()
+	select {
+	case <-second:
+		t.Fatal("the second Close returned before the first finished")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(ln.release)
+	select {
+	case <-second:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the second Close never returned")
+	}
+}
+
+// stallingListener holds its Close until release.
+type stallingListener struct {
+	net.Listener
+	once                        sync.Once
+	accepting, closing, release chan struct{}
+}
+
+func (l *stallingListener) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.accepting) })
+	return l.Listener.Accept()
+}
+
+func (l *stallingListener) Close() error {
+	select {
+	case <-l.closing:
+	default:
+		close(l.closing)
+	}
+	<-l.release
+	return l.Listener.Close()
 }

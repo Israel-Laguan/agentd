@@ -42,6 +42,7 @@ type Proxy struct {
 	tunnels  map[net.Conn]struct{}
 	handlers sync.WaitGroup
 	stop     chan struct{}
+	done     chan struct{} // closed once the first Close has finished
 }
 
 // Serve answers CONNECT requests on ln until ln or the proxy is closed.
@@ -65,11 +66,14 @@ func (p *Proxy) Serve(ln net.Listener) error {
 func (p *Proxy) Close() error {
 	p.mu.Lock()
 	if p.closed {
+		done := p.done
 		p.mu.Unlock()
-		p.handlers.Wait()
+		<-done
 		return nil
 	}
 	p.closed = true
+	p.done = make(chan struct{})
+	defer close(p.done)
 	close(p.stopped())
 	server, tunnels := p.server, p.tunnels
 	p.tunnels = nil
