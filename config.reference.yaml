@@ -94,6 +94,11 @@ sandbox:
     cpu_seconds: 600
     open_files: 1024
     processes: 256
+  # An ACP agent's process (T-081): virtual memory (Node reserves far more
+  # than it uses) and cumulative CPU seconds per agent process.
+  agent_limits:
+    address_space_bytes: 4294967296
+    cpu_seconds: 600
 healing:
   enabled: true
   strategy: "increase_effort"

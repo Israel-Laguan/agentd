@@ -21,6 +21,8 @@ const (
 	defaultSandboxCPULimitSeconds   = 600
 	defaultSandboxOpenFilesLimit    = 1024
 	defaultSandboxProcessesLimit    = 256
+	defaultAgentAddressSpaceBytes   = 4 * 1024 * 1024 * 1024
+	defaultAgentCPULimitSeconds     = 600
 )
 
 var defaultSandboxEnvAllowlist = []string{"PATH", "HOME", "LANG", "LC_ALL", "USER"}
@@ -46,6 +48,9 @@ type SandboxConfig struct {
 	// their bin directories on its PATH (B-081).
 	ToolchainPaths []string
 	Limits         SandboxLimitsConfig
+	// AgentLimits bound an ACP agent's process (T-081); only the address
+	// space and CPU time are used.
+	AgentLimits SandboxLimitsConfig
 }
 
 func setSandboxDefaults(v *viper.Viper) {
@@ -62,6 +67,8 @@ func setSandboxDefaults(v *viper.Viper) {
 	v.SetDefault("sandbox.limits.cpu_seconds", defaultSandboxCPULimitSeconds)
 	v.SetDefault("sandbox.limits.open_files", defaultSandboxOpenFilesLimit)
 	v.SetDefault("sandbox.limits.processes", defaultSandboxProcessesLimit)
+	v.SetDefault("sandbox.agent_limits.address_space_bytes", defaultAgentAddressSpaceBytes)
+	v.SetDefault("sandbox.agent_limits.cpu_seconds", defaultAgentCPULimitSeconds)
 }
 
 func loadSandboxConfig(v *viper.Viper) SandboxConfig {
@@ -80,6 +87,10 @@ func loadSandboxConfig(v *viper.Viper) SandboxConfig {
 			CPUSeconds:        v.GetUint64("sandbox.limits.cpu_seconds"),
 			OpenFiles:         v.GetUint64("sandbox.limits.open_files"),
 			Processes:         v.GetUint64("sandbox.limits.processes"),
+		},
+		AgentLimits: SandboxLimitsConfig{
+			AddressSpaceBytes: v.GetUint64("sandbox.agent_limits.address_space_bytes"),
+			CPUSeconds:        v.GetUint64("sandbox.agent_limits.cpu_seconds"),
 		},
 	}
 	if cfg.Backend == "" {
@@ -115,7 +126,19 @@ func loadSandboxConfig(v *viper.Viper) SandboxConfig {
 	if cfg.Limits.Processes == 0 {
 		cfg.Limits.Processes = defaultSandboxProcessesLimit
 	}
+	cfg.AgentLimits = agentLimitsOrDefault(cfg.AgentLimits)
 	return cfg
+}
+
+// agentLimitsOrDefault fills an ACP agent's unset limits (T-081).
+func agentLimitsOrDefault(limits SandboxLimitsConfig) SandboxLimitsConfig {
+	if limits.AddressSpaceBytes == 0 {
+		limits.AddressSpaceBytes = defaultAgentAddressSpaceBytes
+	}
+	if limits.CPUSeconds == 0 {
+		limits.CPUSeconds = defaultAgentCPULimitSeconds
+	}
+	return limits
 }
 
 // validateSandboxConfig rejects settings the sandbox would otherwise accept

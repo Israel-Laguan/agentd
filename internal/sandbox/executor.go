@@ -28,6 +28,9 @@ type BashExecutor struct {
 	MaxLogBytes int
 	Scrubber    Scrubber
 	Limits      ResourceLimits
+	// AgentLimits bounds an ACP agent's process (AgentCommand): only
+	// AddressSpaceBytes and CPUSeconds are used; zero takes the default.
+	AgentLimits ResourceLimits
 	// Backend selects the execution isolation: auto (default), bubblewrap
 	// or filter-only. See internal/sandbox/bubblewrap.go.
 	Backend string

@@ -71,6 +71,10 @@ func newRuntimeDeps(cfg config.Config, store models.KanbanStore) (runtimeDeps, e
 			OpenFiles:         cfg.Sandbox.Limits.OpenFiles,
 			Processes:         cfg.Sandbox.Limits.Processes,
 		},
+		AgentLimits: sandbox.ResourceLimits{
+			AddressSpaceBytes: cfg.Sandbox.AgentLimits.AddressSpaceBytes,
+			CPUSeconds:        cfg.Sandbox.AgentLimits.CPUSeconds,
+		},
 	}
 	return runtimeDeps{
 		bus:              eventBus,
