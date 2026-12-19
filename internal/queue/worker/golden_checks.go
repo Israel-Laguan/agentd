@@ -26,6 +26,16 @@ type goldenCycle struct {
 
 type goldenCheckedKey struct{}
 
+// goldenSettleKey carries a func the caller needs run before a failed check
+// moves the task out of RUNNING: once it is READY another worker may claim it.
+type goldenSettleKey struct{}
+
+func settleBeforeGoldenExit(ctx context.Context) {
+	if settle, ok := ctx.Value(goldenSettleKey{}).(func()); ok {
+		settle()
+	}
+}
+
 // checkGoldenCriteria executes every check and records failed cycles before
 // requeueing, so both the limits and feedback survive a daemon restart.
 func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool {
@@ -33,16 +43,19 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 		return true
 	}
 	if err := models.ValidateGoldenCriteria(task.SuccessCriteria, task.GoldenCriteria); err != nil {
+		settleBeforeGoldenExit(ctx)
 		w.failTerminal(ctx, task, fmt.Errorf("invalid golden checks: %w", err), models.TaskStateFailedRequiresHuman)
 		return false
 	}
 	project, err := w.store.GetProject(ctx, task.ProjectID)
 	if err != nil || project == nil || strings.TrimSpace(project.WorkspacePath) == "" || w.sandbox == nil {
+		settleBeforeGoldenExit(ctx)
 		w.failTerminal(ctx, task, fmt.Errorf("golden checks unavailable: project workspace or sandbox unavailable: %v", err), models.TaskStateFailedRequiresHuman)
 		return false
 	}
 	events, err := w.store.ListEventsByTask(ctx, task.ID)
 	if err != nil {
+		settleBeforeGoldenExit(ctx)
 		w.requeue(ctx, task, fmt.Sprintf("read golden check history: %v", err))
 		return false
 	}
@@ -57,12 +70,15 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 	liveCtx, cancel := liveContext(ctx)
 	defer cancel()
 	if err := w.store.AppendEvent(liveCtx, models.Event{ProjectID: task.ProjectID, TaskID: sql.NullString{String: task.ID, Valid: true}, Type: goldenEventType, Payload: string(payload)}); err != nil {
+		settleBeforeGoldenExit(ctx)
 		w.failTerminal(liveCtx, task, fmt.Errorf("persist golden check failure: %w", err), models.TaskStateFailedRequiresHuman)
 		return false
 	}
 	if cycle.Cycle >= w.goldenCycleCap || cycle.Stall >= w.goldenStallCap {
+		settleBeforeGoldenExit(ctx)
 		w.failTerminal(liveCtx, task, fmt.Errorf("golden checks stopped after %d cycles (%d stalled): %s", cycle.Cycle, cycle.Stall, cycle.Feedback), models.TaskStateFailedRequiresHuman)
 	} else {
+		settleBeforeGoldenExit(ctx)
 		w.requeue(liveCtx, task, "golden checks failed; feedback will be included in the next attempt")
 	}
 	return false

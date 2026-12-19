@@ -188,11 +188,18 @@ func (w *Worker) tryFinalizeApprovedReview(ctx context.Context, task models.Task
 		}
 		return true, nil
 	}
-	if !w.checkGoldenCriteria(ctx, *fresh) {
-		if err := markReviewUsed(ctx, w.store, task.ID, review.ID); err != nil {
-			return true, err
+	// A failed check consumes the review before the parent leaves RUNNING, so a
+	// worker that claims it at once cannot finalize this approval again.
+	var consumed bool
+	var consumeErr error
+	consume := func() {
+		if !consumed {
+			consumed, consumeErr = true, markReviewUsed(ctx, w.store, task.ID, review.ID)
 		}
-		return true, nil
+	}
+	if !w.checkGoldenCriteria(context.WithValue(ctx, goldenSettleKey{}, consume), *fresh) {
+		consume()
+		return true, consumeErr
 	}
 	ctx = context.WithValue(ctx, goldenCheckedKey{}, task.ID)
 	result := sandbox.Result{Success: true, Stdout: draft}
