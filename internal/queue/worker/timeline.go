@@ -57,8 +57,8 @@ type timelineRecorder struct {
 
 // timelineFor returns the recorder of task's current attempt, creating it on first use and
 // resuming its seq from the stored rows, so a restart does not restart the numbering.
-// A non-empty agent names the routed agent for later rows.
-// shortcut: one recorder per task stays after its last attempt (a few hundred bytes); evict when attempts end if a long-lived daemon shows it.
+// A non-empty agent names the routed agent for later rows. endTimeline frees it
+// when the attempt ends.
 func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string) *timelineRecorder {
 	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
 	v, ok := w.timelines.Load(key)
@@ -76,6 +76,14 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 		r.mu.Unlock()
 	}
 	return r
+}
+
+// endTimeline flushes and frees the attempt's recorder (T-087). A later write
+// for the same attempt makes a new one that resumes from the stored rows.
+func (w *Worker) endTimeline(task models.Task) {
+	if v, ok := w.timelines.LoadAndDelete(fmt.Sprintf("%s#%d", task.ID, task.RetryCount)); ok {
+		v.(*timelineRecorder).Flush()
+	}
 }
 
 // resume continues the numbering after the attempt's stored rows.
@@ -140,25 +148,33 @@ func (r *timelineRecorder) OnUpdate(u acpsdk.SessionUpdate) {
 	}
 }
 
-// Permit records each verdict the next permitter gives; a refusal also writes an ACP_PERMISSION_DENIED event, the audit record.
-// shortcut: the driver's own refusals (read-only, package installs, unknown calls) never reach next, so they leave no row; add them if audits need them.
+// Permit records each verdict the next permitter gives. The driver's own
+// refusals never reach next; they come through Verdict as the request's
+// OnRefusal (T-087), so each verdict is recorded once.
 func (r *timelineRecorder) Permit(next acp.Permitter) acp.Permitter {
 	return func(ctx context.Context, p acp.Permission) (acp.Verdict, error) {
 		v, err := next(ctx, p)
 		if err != nil {
 			return v, err
 		}
-		summary := fmt.Sprintf("%s allowed", p.Tool)
-		if !v.Allow {
-			summary = fmt.Sprintf("%s denied: %s", p.Tool, v.Reason)
-			if v.Suspend {
-				summary = fmt.Sprintf("%s suspended: %s", p.Tool, v.Reason)
-			}
-			r.emit(models.EventTypeACPPermissionDenied, r.clip(summary))
-		}
-		r.Add("permission", p.ToolCallID, summary)
+		r.Verdict(p, v)
 		return v, nil
 	}
+}
+
+// Verdict writes one permission row; a refusal also writes an
+// ACP_PERMISSION_DENIED event, the audit record.
+func (r *timelineRecorder) Verdict(p acp.Permission, v acp.Verdict) {
+	tool := cmp.Or(p.Tool, p.Kind)
+	summary := fmt.Sprintf("%s allowed", tool)
+	if !v.Allow {
+		summary = fmt.Sprintf("%s denied: %s", tool, v.Reason)
+		if v.Suspend {
+			summary = fmt.Sprintf("%s suspended: %s", tool, v.Reason)
+		}
+		r.emit(models.EventTypeACPPermissionDenied, r.clip(summary))
+	}
+	r.Add("permission", p.ToolCallID, summary)
 }
 
 // chunk keeps the head of a run: text past the cap (and the scrubber's slack) is dropped.

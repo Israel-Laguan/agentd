@@ -99,3 +99,13 @@ LLM outages) or at the start of the next one (an agent failure).
 A permission agentd refuses an ACP agent also writes an `ACP_PERMISSION_DENIED`
 event (SSE name `acp_permission_denied`, payload: the scrubbed summary text),
 the audit record of the denial; the ACP path writes no `TOOL_RESULT`.
+Some calls are refused by the ACP driver itself, before any hook runs:
+
+- a write in a read-only stage;
+- a package install;
+- a call of a kind agentd cannot check, such as a webfetch;
+- any call in a stage with no workspace access.
+
+Each of these refusals also writes one `permission` row and one `ACP_PERMISSION_DENIED` event (T-087). For a call of a kind agentd cannot check, the row names the ACP kind (`fetch denied: ...`). A verdict that the hooks gave is never recorded twice.
+
+Rows have no `phase` or `purpose` field, and model-routed stages have no `routing` row. Both were left out on purpose and deferred in T-087: a `routing` row is written only for ACP stages.

@@ -63,14 +63,17 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 	repaired := false
 	var evidence acpAttemptEvidence
 	onUpdate := evidence.record
+	var onRefusal func(acp.Permission, acp.Verdict)
 	if a.Timeline != nil {
 		defer a.Timeline.Flush()
 		onUpdate = func(u acpsdk.SessionUpdate) { evidence.record(u); a.Timeline.OnUpdate(u) }
+		onRefusal = a.Timeline.Verdict
 	}
 	run, err := a.Driver.Call(ctx, acp.Request{
 		Prompt:      pack + "\n\n" + outcomePrompt,
 		MCPServers:  []acpsdk.McpServer{{Http: &acpsdk.McpServerHttpInline{Name: "agentd", Type: "http", Url: a.MCPURL + path, Headers: []acpsdk.HttpHeader{}}}},
 		Permit:      a.Permit,
+		OnRefusal:   onRefusal,
 		OnUpdate:    onUpdate,
 		ReadOnly:    req.Access != stage.AccessWrite,
 		NoWorkspace: req.Access == stage.AccessNone,
