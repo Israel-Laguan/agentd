@@ -98,3 +98,23 @@ func TestAttemptExitFreesItsTimelineRecorder(t *testing.T) {
 		})
 	}
 }
+
+// A dispatch frees only the recorder it made: a golden-check retry keeps the
+// retry count, so the old dispatch's late cleanup must leave the new one's.
+func TestLateAttemptExitKeepsTheNextDispatchRecorder(t *testing.T) {
+	t.Parallel()
+	w := NewWorker(nil, nil, &batchCountingSandbox{}, nil, &lockedSink{}, WorkerOptions{})
+	task := testTask("t1", 0)
+	old, next := context.WithValue(context.Background(), timelineOwnerKey{}, new(byte)), context.WithValue(context.Background(), timelineOwnerKey{}, new(byte))
+	w.timelineFor(old, task, "").Add("golden", "", "1 failed")
+	w.endTimeline(old, task) // requeue frees it before READY
+	routed := w.timelineFor(next, task, "opencode")
+	w.endTimeline(old, task) // the old dispatch's deferred cleanup
+	if got := w.timelineFor(next, task, ""); got != routed || got.agent != "opencode" {
+		t.Fatalf("the next dispatch's recorder was freed by the old one (agent %q)", got.agent)
+	}
+	w.endTimeline(next, task)
+	if n := timelineCount(w); n != 0 {
+		t.Fatalf("%d recorders left; want 0", n)
+	}
+}

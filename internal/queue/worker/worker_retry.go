@@ -134,7 +134,7 @@ func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) 
 	if strings.TrimSpace(payload) != "" {
 		w.timelineFor(ctx, task, "").Add("retry", "", payload)
 		// The row opens the next attempt; free it before READY lets a dispatch claim it (T-087).
-		w.endTimeline(task)
+		w.endTimeline(ctx, task)
 	}
 	err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
 	if err != nil && !errors.Is(err, models.ErrStateConflict) {

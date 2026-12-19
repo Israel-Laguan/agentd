@@ -49,11 +49,17 @@ type timelineRecorder struct {
 	projectID string
 	attempt   int
 	agent     string
+	owner     *byte // the dispatch that made it; see timelineOwnerKey
 	mu        sync.Mutex
 	seq       int
 	capped    bool
 	pending   struct{ kind, text string }
 }
+
+// timelineOwnerKey marks a ctx as one dispatch's (a *byte), so endTimeline
+// frees only the recorder that dispatch made: a golden-check retry keeps the
+// retry count, and the old dispatch's late cleanup must not free the next one's.
+type timelineOwnerKey struct{}
 
 // timelineFor returns the recorder of task's current attempt, creating it on first use and
 // resuming its seq from the stored rows, so a restart does not restart the numbering.
@@ -63,7 +69,8 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
 	v, ok := w.timelines.Load(key)
 	if !ok {
-		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd")}
+		owner, _ := ctx.Value(timelineOwnerKey{}).(*byte)
+		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd"), owner: owner}
 		r.resume(ctx, w.store)
 		if v, ok = w.timelines.LoadOrStore(key, r); !ok {
 			w.timelines.Delete(fmt.Sprintf("%s#%d", task.ID, task.RetryCount-1))
@@ -78,10 +85,17 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 	return r
 }
 
-// endTimeline flushes and frees the attempt's recorder (T-087). A later write
-// for the same attempt makes a new one that resumes from the stored rows.
-func (w *Worker) endTimeline(task models.Task) {
-	if v, ok := w.timelines.LoadAndDelete(fmt.Sprintf("%s#%d", task.ID, task.RetryCount)); ok {
+// endTimeline flushes and frees the attempt's recorder (T-087) when ctx's
+// dispatch made it. A later write for the same attempt makes a new one that
+// resumes from the stored rows.
+func (w *Worker) endTimeline(ctx context.Context, task models.Task) {
+	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
+	owner, _ := ctx.Value(timelineOwnerKey{}).(*byte)
+	v, ok := w.timelines.Load(key)
+	if !ok || v.(*timelineRecorder).owner != owner {
+		return
+	}
+	if w.timelines.CompareAndDelete(key, v) {
 		v.(*timelineRecorder).Flush()
 	}
 }
