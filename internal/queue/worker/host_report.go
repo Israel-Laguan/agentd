@@ -22,7 +22,8 @@ import (
 // on its event log when it has none rather than burning the retry budget on an
 // unchanged workspace (B-046).
 func (w *Worker) tryRenderHostReport(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) bool {
-	if w.goldenRepairPending(ctx, task) {
+	// A read-only profile must not get a file written for it, review or not.
+	if profile.WorkspaceReadonly || w.goldenRepairPending(ctx, task) {
 		return false
 	}
 	target, ok := hostreport.ReportTarget(task.Title, task.Description)

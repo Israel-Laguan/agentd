@@ -38,12 +38,11 @@ type session struct {
 	refused string
 	// calls are the tool calls, by their latest kind and status: ACP lets a
 	// later update replace either, so evidence uses both as last reported.
+	// title and rawInput fill a permission request that omits them.
 	calls map[acpsdk.ToolCallId]toolCall
-}
-
-type toolCall struct {
-	kind   acpsdk.ToolKind
-	status acpsdk.ToolCallStatus
+	// noted is closed and replaced each time a call is noted, waking a
+	// permission request that waits for its call's start.
+	noted chan struct{}
 }
 
 // evidenceKinds are the tool kinds whose completed call is evidence of work:
@@ -111,31 +110,6 @@ func (s *session) evidence() int {
 	return n
 }
 
-// noteToolCall records a tool call's latest kind and status. ACP lets either
-// change in a later update, so a call counts as evidence only when both its
-// latest values qualify.
-// recordedKind is the kind ACP last recorded for a tool call, or "" when the
-// call is unknown or its kind was never reported. A later request_permission
-// may omit it, so the driver falls back to this before refusing the call.
-func (s *session) recordedKind(id acpsdk.ToolCallId) acpsdk.ToolKind {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return s.calls[id].kind
-}
-
-func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, status *acpsdk.ToolCallStatus) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	call := s.calls[id]
-	if kind != nil && *kind != "" {
-		call.kind = *kind
-	}
-	if status != nil {
-		call.status = *status
-	}
-	s.calls[id] = call
-}
-
 // addUsage sums the turns' counts.
 func addUsage(total, turn *acpsdk.Usage) *acpsdk.Usage {
 	if total == nil || turn == nil {
@@ -162,10 +136,10 @@ func (c *client) SessionUpdate(_ context.Context, n acpsdk.SessionNotification) 
 		s.mu.Unlock()
 	}
 	if call := n.Update.ToolCall; call != nil {
-		s.noteToolCall(call.ToolCallId, &call.Kind, &call.Status)
+		s.noteToolCall(call.ToolCallId, &call.Kind, &call.Status, &call.Title, call.RawInput)
 	}
 	if call := n.Update.ToolCallUpdate; call != nil {
-		s.noteToolCall(call.ToolCallId, call.Kind, call.Status)
+		s.noteToolCall(call.ToolCallId, call.Kind, call.Status, call.Title, call.RawInput)
 	}
 	if s.req.OnUpdate != nil {
 		s.req.OnUpdate(n.Update)
@@ -187,14 +161,9 @@ func (c *client) RequestPermission(_ context.Context, p acpsdk.RequestPermission
 	// and keep the request denied when neither is known (decide refuses an
 	// empty kind). This lets an agent that first named the call report_outcome
 	// reach the driver instead of being refused as unknown.
-	if p.ToolCall.Kind != nil && *p.ToolCall.Kind != "" {
-		// An explicit kind replaces the recorded one, so a later request that omits it sees the latest.
-		s.noteToolCall(p.ToolCall.ToolCallId, p.ToolCall.Kind, nil)
-	} else {
-		if k := s.recordedKind(p.ToolCall.ToolCallId); k != "" {
-			p.ToolCall.Kind = &k
-		}
-	}
+	// The same holds for the title and the input the hooks check (a write's
+	// path and content): an omitted one is taken from the call's start.
+	s.mergeRecorded(&p.ToolCall)
 	perms := newPermissions(p.ToolCall)
 	perm := perms[0]
 	v := Verdict{Allow: true}

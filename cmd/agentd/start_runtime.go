@@ -49,10 +49,12 @@ func buildStartRuntime(ctx context.Context, cfg config.Config, store models.Kanb
 	intake := frontdesk.NewIntakeProcessor(store, stage.NewModelAgent(deps.gateway), deps.emitter, cfg.Gateway.TruncatorImpl(deps.gateway, deps.breaker), cfg.Gateway.Truncator.MaxInputChars).WithPhaseCap(maxTasks)
 	daemon, err := buildDaemon(ctx, store, worker, intake, deps, cfg, startOpts, ledger)
 	if err != nil {
+		_ = worker.Close() // the ACP runtime's listener and socket dir; nothing else owns them yet
 		return nil, nil, err
 	}
 	server, err := buildAPIServer(store, deps, cfg, ledger)
 	if err != nil {
+		_ = worker.Close()
 		return nil, nil, err
 	}
 	return daemon, server, nil
@@ -92,7 +94,7 @@ func buildWorker(store models.KanbanStore, deps runtimeDeps, cfg config.Config, 
 func buildWorkerOptions(store models.KanbanStore, deps runtimeDeps, cfg config.Config, userPrefsPath string, tokenHook func(int)) queue.WorkerOptions {
 	r := &memory.Retriever{Store: store, Cfg: cfg.Librarian}
 	ts, _ := store.(queue.TokenUsageStore)
-	return queue.WorkerOptions{GoldenCycleCap: cfg.Queue.GoldenCycleCap, GoldenStallCap: cfg.Queue.GoldenStallCap, ProjectsDir: cfg.ProjectsDir, MaxTasksPerPhase: cfg.Gateway.MaxTasksPerPhase, Canceller: deps.canceller, Tuner: queue.NewParameterTuner(cfg.Healing), Retriever: r, HeartbeatInterval: cfg.Cron.Heartbeat, SandboxWallTimeout: cfg.Sandbox.WallTimeout, SandboxEnvAllowlist: cfg.Sandbox.EnvAllowlist, SandboxExtraEnv: cfg.Sandbox.ExtraEnv, SandboxScrubPatterns: cfg.Sandbox.ScrubPatterns, MaxToolIterations: cfg.Queue.MaxToolIterations, TokenBudget: cfg.Queue.TokenBudget, AgenticTruncatorMax: cfg.Queue.AgenticTruncatorMax, AgenticCharacterBudget: config.EffectiveAgenticCharacterBudget(cfg.Queue.AgenticCharacterBudget, cfg.Gateway.Truncator.MaxInputChars), AgenticContext: cfg.Queue.AgenticContext, ContextTruncation: cfg.Gateway.Truncation.StrategyImpl(), InstructionsProjectFile: cfg.Queue.Instructions.ProjectFile, InstructionsUserPrefsPath: userPrefsPath, SkillsProjectDir: cfg.Queue.Skills.ProjectDir, SkillsGlobalDir: cfg.Queue.Skills.GlobalDir, SkillsThreshold: cfg.Queue.Skills.Threshold, SkillsTopK: cfg.Queue.Skills.TopK, LegacyHandoffTimeout: cfg.Queue.HITL.LegacyHandoffTimeout, ToolTimeouts: cfg.Queue.ToolTimeouts, ToolRetries: cfg.Queue.ToolRetries, ExternalTools: cfg.Agentic.ExternalTools, ToolCredentials: cfg.Agentic.ToolCredentials, DisableCredentialDetection: cfg.Agentic.DisableCredentialDetection, Audit: config.AuditConfig{Enabled: cfg.Agentic.Audit.Enabled, Path: config.ResolveAuditPath(cfg.HomeDir, cfg.Agentic.Audit.Path)}, ApprovalGates: cfg.Agentic.ApprovalGates, ContextWarningThreshold: cfg.Agentic.ContextWarningThreshold, ToolFailureStreak: cfg.Agentic.ToolFailureStreak, TokenUsageHook: tokenHook, TokenStore: ts, FileContext: cfg.Agentic.FileContext, FileContextCachePath: config.ResolveFileContextCachePath(cfg.HomeDir, cfg.Agentic.FileContext.CachePath), Planning: cfg.Agentic.Planning, Tiered: cfg.Tiered, TopicGuard: cfg.Agentic.TopicGuard, ToolManifest: cfg.Agentic.ToolManifest, Batching: cfg.Agentic.Batching, ProviderBreakers: deps.providerBreakers, HealingDisabled: !cfg.Healing.Enabled, MaxHealingTasks: cfg.Healing.MaxHealingTasks, Split: cfg.Queue.Split, Hooks: defaultToolHooks(cfg.ProjectsDir), Routes: cfg.Gateway.Routing}
+	return queue.WorkerOptions{GoldenCycleCap: cfg.Queue.GoldenCycleCap, GoldenStallCap: cfg.Queue.GoldenStallCap, ProjectsDir: cfg.ProjectsDir, MaxTasksPerPhase: cfg.Gateway.MaxTasksPerPhase, Canceller: deps.canceller, Tuner: queue.NewParameterTuner(cfg.Healing), Retriever: r, HeartbeatInterval: cfg.Cron.Heartbeat, SandboxWallTimeout: cfg.Sandbox.WallTimeout, SandboxEnvAllowlist: cfg.Sandbox.EnvAllowlist, SandboxExtraEnv: cfg.Sandbox.ExtraEnv, SandboxScrubPatterns: cfg.Sandbox.ScrubPatterns, MaxToolIterations: cfg.Queue.MaxToolIterations, TokenBudget: cfg.Queue.TokenBudget, AgenticTruncatorMax: cfg.Queue.AgenticTruncatorMax, AgenticCharacterBudget: config.EffectiveAgenticCharacterBudget(cfg.Queue.AgenticCharacterBudget, cfg.Gateway.Truncator.MaxInputChars), AgenticContext: cfg.Queue.AgenticContext, ContextTruncation: cfg.Gateway.Truncation.StrategyImpl(), InstructionsProjectFile: cfg.Queue.Instructions.ProjectFile, InstructionsUserPrefsPath: userPrefsPath, SkillsProjectDir: cfg.Queue.Skills.ProjectDir, SkillsGlobalDir: cfg.Queue.Skills.GlobalDir, SkillsThreshold: cfg.Queue.Skills.Threshold, SkillsTopK: cfg.Queue.Skills.TopK, LegacyHandoffTimeout: cfg.Queue.HITL.LegacyHandoffTimeout, ToolTimeouts: cfg.Queue.ToolTimeouts, ToolRetries: cfg.Queue.ToolRetries, ExternalTools: cfg.Agentic.ExternalTools, ToolCredentials: cfg.Agentic.ToolCredentials, DisableCredentialDetection: cfg.Agentic.DisableCredentialDetection, Audit: config.AuditConfig{Enabled: cfg.Agentic.Audit.Enabled, Path: config.ResolveAuditPath(cfg.HomeDir, cfg.Agentic.Audit.Path)}, ApprovalGates: cfg.Agentic.ApprovalGates, ContextWarningThreshold: cfg.Agentic.ContextWarningThreshold, ToolFailureStreak: cfg.Agentic.ToolFailureStreak, TokenUsageHook: tokenHook, TokenStore: ts, FileContext: cfg.Agentic.FileContext, FileContextCachePath: config.ResolveFileContextCachePath(cfg.HomeDir, cfg.Agentic.FileContext.CachePath), Planning: cfg.Agentic.Planning, Tiered: cfg.Tiered, TopicGuard: cfg.Agentic.TopicGuard, ToolManifest: cfg.Agentic.ToolManifest, Batching: cfg.Agentic.Batching, ProviderBreakers: deps.providerBreakers, HealingDisabled: !cfg.Healing.Enabled, MaxHealingTasks: cfg.Healing.MaxHealingTasks, Split: cfg.Queue.Split, Hooks: defaultToolHooks(cfg.ProjectsDir), Routes: cfg.Gateway.Routing, ProviderProbe: providerProbe(deps, cfg)}
 }
 
 // defaultToolHooks is the guard chain every worker starts from. The denylist
@@ -224,4 +226,13 @@ func newAIUsageService(store models.KanbanStore, deps runtimeDeps) *services.AIU
 		return services.NewAIUsageService(source, nil)
 	}
 	return services.NewAIUsageService(source, deps.aiCalls)
+}
+
+// providerProbe is the one cheap provider request an ACP completion runs on a
+// HALF_OPEN global breaker (T-076): the warmup call agentd makes at start.
+func providerProbe(deps runtimeDeps, cfg config.Config) func(context.Context) error {
+	if deps.gateway == nil {
+		return nil
+	}
+	return func(ctx context.Context) error { return config.WarmupLLM(ctx, deps.gateway, cfg.Gateway) }
 }

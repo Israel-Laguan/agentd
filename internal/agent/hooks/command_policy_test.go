@@ -91,3 +91,14 @@ func TestEvaluateCommandDotSegmentsAndPaths(t *testing.T) {
 		}
 	}
 }
+
+// T-076 (#188 review): an otherwise read-only command that writes a file or
+// runs a program through an option goes to approval.
+func TestEvaluateCommandWriteOrExecOptionsAsk(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{"git diff --output=notes.txt", "go test -exec x ./...", "git -c core.pager=x log"} {
+		if got, _ := EvaluateCommand(command); got != CommandAsk {
+			t.Errorf("EvaluateCommand(%q) = %d; want CommandAsk", command, got)
+		}
+	}
+}

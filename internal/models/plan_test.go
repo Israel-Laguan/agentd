@@ -246,3 +246,31 @@ func TestDraftTask_ID(t *testing.T) {
 		})
 	}
 }
+
+// A re-encoded draft keeps an explicit requires_workspace_change:false, which
+// omitempty would drop, and still omits a field the plan never set (T-076).
+func TestDraftTaskMarshalKeepsExplicitFalse(t *testing.T) {
+	for _, tc := range []struct {
+		in      string
+		wantKey bool
+	}{
+		{`{"title":"t","requires_workspace_change":false}`, true},
+		{`{"title":"t"}`, false},
+	} {
+		var d DraftTask
+		if err := json.Unmarshal([]byte(tc.in), &d); err != nil {
+			t.Fatal(err)
+		}
+		out, err := json.Marshal(d)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(out, &fields); err != nil {
+			t.Fatal(err)
+		}
+		if _, ok := fields["requires_workspace_change"]; ok != tc.wantKey {
+			t.Errorf("%s re-encoded as %s: key present = %v, want %v", tc.in, out, ok, tc.wantKey)
+		}
+	}
+}

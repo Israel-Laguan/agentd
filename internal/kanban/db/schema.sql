@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     golden_criteria TEXT NOT NULL DEFAULT '[]' CHECK (json_valid(golden_criteria) AND json_type(golden_criteria) = 'array'),
     criteria_met TEXT NOT NULL DEFAULT '[]',
     requires_workspace_change INTEGER NOT NULL DEFAULT 0 CHECK (requires_workspace_change IN (0, 1)),
+    requires_workspace_change_classified INTEGER NOT NULL DEFAULT 0 CHECK (requires_workspace_change_classified IN (0, 1)),
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     CHECK (retry_count >= 0),

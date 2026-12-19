@@ -4,6 +4,7 @@ package worker
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"go/ast"
 	"go/parser"
@@ -73,13 +74,38 @@ const linesCheck = `
 		}
 	}`
 
+// flagsCheck runs the CLI's main with -l and -c, so a run that adds the
+// counters but leaves main unchanged fails. The input's word count differs
+// from both answers.
+const flagsCheck = `
+	run := func(stdin string, args ...string) []string {
+		flag.CommandLine = flag.NewFlagSet(args[0], flag.ContinueOnError)
+		os.Args = args
+		in, feed, _ := os.Pipe()
+		go func() { _, _ = io.WriteString(feed, stdin); _ = feed.Close() }()
+		read, out, _ := os.Pipe()
+		oldIn, oldOut := os.Stdin, os.Stdout
+		os.Stdin, os.Stdout = in, out
+		main()
+		_ = out.Close()
+		os.Stdin, os.Stdout = oldIn, oldOut
+		got, _ := io.ReadAll(read)
+		return strings.Fields(string(got))
+	}
+	if got := run("one two three\nfour\n", "wc", "-l"); !slices.Contains(got, "2") {
+		t.Errorf("wc -l printed %q, want the line count 2", got)
+	}
+	if got := run("hello world", "wc", "-c"); !slices.Contains(got, "11") {
+		t.Errorf("wc -c printed %q, want the character count 11", got)
+	}`
+
 var allLiveTasks = []liveTask{
 	{name: "small", title: "Add CountLines",
 		description: "Add a function CountLines(text string) int to main.go that returns the number of lines in text, and a test for it in main_test.go. Keep go test passing.",
 		check:       linesCheck},
 	{name: "multi", title: "Split the counters and add flags",
 		description: "Move CountWords into a new file count.go and add CountLines(text string) int and CountChars(text string) int there, with tests in count_test.go. Add -l (print the line count) and -c (print the character count) flags to the CLI in main.go. Keep go test passing.",
-		check:       linesCheck + "\n\tif CountChars(\"hello\") != 5 || CountWords(\"a b\") != 2 {\n\t\tt.Error(\"CountChars or CountWords is wrong\")\n\t}"},
+		check:       linesCheck + "\n\tif CountChars(\"hello\") != 5 || CountWords(\"a b\") != 2 {\n\t\tt.Error(\"CountChars or CountWords is wrong\")\n\t}" + flagsCheck},
 	{name: "ambiguous", title: "Change the output format", ambiguous: true,
 		description: "Change the CLI output to the format the client asked for last week."},
 }
@@ -177,6 +203,10 @@ func checkWorkspace(t *testing.T, dir string, task liveTask) liveResult {
 	})
 
 	for _, name := range slices.Sorted(maps.Keys(liveSeed)) {
+		// A deleted seed file is a change too, so an ambiguous run cannot pass by deleting one.
+		if _, err := os.Stat(filepath.Join(dir, name)); errors.Is(err, fs.ErrNotExist) {
+			r.changed = append(r.changed, name)
+		}
 		for _, fn := range funcs(name, []byte(liveSeed[name])) {
 			if !defined[fn] {
 				r.lost = append(r.lost, fn)
@@ -188,11 +218,16 @@ func checkWorkspace(t *testing.T, dir string, task liveTask) liveResult {
 		if err := exec.Command("cp", "-a", dir+"/.", copyDir).Run(); err != nil {
 			t.Fatalf("cp -a %s: %v", dir, err)
 		}
-		writeLive(t, filepath.Join(copyDir, "zz_agentd_check_test.go"), "package main\n\nimport \"testing\"\n\nfunc TestAgentdCheck(t *testing.T) {"+task.check+"\n}\n")
+		writeLive(t, filepath.Join(copyDir, "zz_agentd_check_test.go"), checkFileHead+"func TestAgentdCheck(t *testing.T) {"+task.check+"\n}\n")
 		r.behavior, r.wrong = goTest(t, copyDir, "-run", "TestAgentdCheck", ".")
 	}
 	return r
 }
+
+// checkFileHead imports what every check may use; the blank uses keep a check
+// that needs none of them compiling.
+const checkFileHead = "package main\n\nimport (\n\t\"flag\"\n\t\"io\"\n\t\"os\"\n\t\"slices\"\n\t\"strings\"\n\t\"testing\"\n)\n\n" +
+	"var _, _, _, _, _ = flag.Parse, io.EOF, os.Args, slices.Contains[[]string], strings.Fields\n\n"
 
 // funcs are the top-level functions a Go file defines.
 func funcs(name string, src []byte) []string {

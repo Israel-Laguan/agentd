@@ -31,7 +31,7 @@ Each call:
 | Permissions | `OPENCODE_CONFIG_CONTENT` sets `bash` and `edit` to `ask` | cline asks on its own |
 | Model | in `OPENCODE_CONFIG_CONTENT` | `CLINE_MODEL`: the session ignores the file's model and runs cline's paid default |
 | Model check | `session/new` must report `model` as `configOptions.model`, or the call fails with `ErrModelMismatch` before any prompt. An unknown id is swapped silently (`opencode/deepseek-v4-flash-free` became `opencode/big-pickle`) | the same |
-| Usage | its own counts | none: zero tokens, model `cline (no usage reported)` in `ai_calls` |
+| Usage | its own counts | none: zero tokens, model `cline (no usage reported)` in `ai_calls`, so `queue.token_budget` and `queue.rolling_token_limit` do not count its calls |
 | Hub daemon | none | starts in the jail and dies with its PID namespace |
 
 Limits:

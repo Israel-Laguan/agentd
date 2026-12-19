@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"agentd/internal/models"
@@ -58,7 +59,9 @@ func (w *Worker) commitSucceeded(ctx context.Context, task models.Task, result s
 	// An ACP task makes no provider request of its own, so its completion is not
 	// evidence the provider recovered. runACPExecution marks that context; a
 	// completion on another path still records the provider outcome here.
-	if skip, _ := ctx.Value(skipGlobalBreakerSuccessKey{}).(bool); w.breaker != nil && !skip {
+	if skip, _ := ctx.Value(skipGlobalBreakerSuccessKey{}).(bool); skip {
+		w.probeProviderIfHalfOpen(ctx)
+	} else if w.breaker != nil {
 		w.breaker.RecordSuccess()
 	}
 	payload := fmt.Sprintf("exit=%d duration=%s\n%s", result.ExitCode, result.Duration, result.Stdout)
@@ -196,5 +199,25 @@ func (w *Worker) failTerminal(ctx context.Context, task models.Task, err error, 
 	}
 	if _, stateErr := w.store.UpdateTaskState(ctx, current.ID, current.UpdatedAt, state); stateErr != nil {
 		w.Emit(ctx, task, "ERROR", stateErr.Error())
+	}
+}
+
+// probeProviderIfHalfOpen moves a HALF_OPEN global breaker on the provider
+// probe's verdict. An ACP task makes no provider request, so without it a
+// queue whose tasks all run on ACP agents would stay HALF_OPEN, one task at a
+// time, until an operator reset. An error the breaker does not count leaves it
+// HALF_OPEN.
+func (w *Worker) probeProviderIfHalfOpen(ctx context.Context) {
+	if w.breaker == nil || w.providerProbe == nil || w.breaker.State() != safety.BreakerHalfOpen {
+		return
+	}
+	err := w.providerProbe(ctx)
+	switch {
+	case err == nil:
+		w.breaker.RecordSuccess()
+	case safety.ClassifiesAsBreakerFailure(err):
+		w.breaker.RecordError(err)
+	default:
+		slog.WarnContext(ctx, "provider probe failed; breaker stays HALF_OPEN", "error", err)
 	}
 }

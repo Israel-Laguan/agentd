@@ -135,7 +135,7 @@ queue:
   poll_max_interval: "10s"
   token_budget: 0
   rolling_token_window: "5h"
-  rolling_token_limit: 0
+  rolling_token_limit: 0 # tokens per window; 0 = off. A preset that reports no usage (cline) is not counted
   instructions:
     project_file: ".agentd/AGENTS.md"
     user_preferences_file: "prefs.yaml"

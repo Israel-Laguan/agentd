@@ -203,28 +203,24 @@ func (a *agent) say(ctx context.Context, session acp.SessionId, text string) err
 func (a *agent) ask(ctx context.Context, session acp.SessionId, p Permission) (acp.StopReason, error) {
 	id := acp.ToolCallId(fmt.Sprintf("call-%d", a.calls.Add(1)))
 	if p.CallID != "" {
-		// Name the call in its start, then ask permission for it with the title
-		// only: the driver must merge the recorded kind (ToolCallUpdate.Kind is
-		// optional, so the request carries none).
+		// Name the call, with its input, in its start, then ask permission for
+		// it with the title only: the driver must merge the recorded kind and
+		// input (both optional on ToolCallUpdate). The request follows at once,
+		// as a real agent's can: the SDK may handle it before the start.
 		id = acp.ToolCallId(p.CallID)
-		start := acp.StartToolCall(id, p.Title, acp.WithStartKind(p.Kind), acp.WithStartStatus(acp.ToolCallStatusPending))
+		start := acp.StartToolCall(id, p.Title, acp.WithStartKind(p.Kind), acp.WithStartStatus(acp.ToolCallStatusPending), acp.WithStartRawInput(p.RawInput))
 		if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: session, Update: start}); err != nil {
 			return "", err
 		}
-		// shortcut: the SDK handles a notification and the next request concurrently, so wait for the start to be recorded; a real agent can race the same way.
-		select {
-		case <-time.After(50 * time.Millisecond):
-		case <-ctx.Done():
-			a.cancels.Add(1)
-			return acp.StopReasonCancelled, nil
-		}
 	}
-	// A permission request carries the kind only when the agent names it; the
-	// driver merges the recorded kind otherwise (ToolCallUpdate.Kind is
-	// optional).
-	toolCall := acp.ToolCallUpdate{ToolCallId: id, Title: acp.Ptr(p.Title), RawInput: p.RawInput}
-	if p.Kind != "" && p.CallID == "" {
-		toolCall.Kind = acp.Ptr(p.Kind)
+	// A permission request carries the kind and input only when the agent did
+	// not name the call first.
+	toolCall := acp.ToolCallUpdate{ToolCallId: id, Title: acp.Ptr(p.Title)}
+	if p.CallID == "" {
+		toolCall.RawInput = p.RawInput
+		if p.Kind != "" {
+			toolCall.Kind = acp.Ptr(p.Kind)
+		}
 	}
 	resp, err := a.conn.RequestPermission(ctx, acp.RequestPermissionRequest{
 		SessionId: session,

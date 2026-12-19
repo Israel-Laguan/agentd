@@ -36,11 +36,15 @@ var Presets = map[string]Preset{
 const opencodeProvider = "opencode"
 
 // opencodeModelCheck requires the model shape an opencode agent names: the
-// provider its login and egress allowlist are named by, then the model id; a
-// bare model would only fail when the run starts.
+// provider its login and egress allowlist are named by, then the model id.
+// It refuses at load what opencodeHome would refuse at every run.
 func opencodeModelCheck(model string) error {
-	if _, _, ok := strings.Cut(model, "/"); !ok {
+	provider, id, ok := strings.Cut(model, "/")
+	if !ok || id == "" {
 		return fmt.Errorf("acp: opencode model %q must be provider/model", model)
+	}
+	if provider != opencodeProvider {
+		return fmt.Errorf("acp: opencode runs %q only; model %q names provider %q", opencodeProvider, model, provider)
 	}
 	return nil
 }

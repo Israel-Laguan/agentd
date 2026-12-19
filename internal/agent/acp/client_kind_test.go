@@ -15,14 +15,14 @@ func TestExplicitPermissionKindReplacesTheRecordedOne(t *testing.T) {
 	s := c.open(context.Background(), "s", Request{NoWorkspace: true})
 	id := acpsdk.ToolCallId("c1")
 	read, edit, done := acpsdk.ToolKindRead, acpsdk.ToolKindEdit, acpsdk.ToolCallStatusCompleted
-	s.noteToolCall(id, &read, nil)
+	s.noteToolCall(id, &read, nil, nil, nil)
 	if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: acpsdk.ToolCallUpdate{ToolCallId: id, Kind: &edit}}); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.recordedKind(id); got != edit {
-		t.Fatalf("recorded kind = %q; want %q", got, edit)
+	if got, _ := s.recordedCall(id, false); got.kind != edit {
+		t.Fatalf("recorded kind = %q; want %q", got.kind, edit)
 	}
-	s.noteToolCall(id, nil, &done)
+	s.noteToolCall(id, nil, &done, nil, nil)
 	if n := s.evidence(); n != 1 {
 		t.Fatalf("evidence = %d; want the completed edit counted", n)
 	}

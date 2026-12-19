@@ -179,6 +179,17 @@ var routingLoadErrorCases = []struct {
 		want: `must be provider/model`,
 	},
 	{
+		// The egress allowlist holds opencode's own host only (T-076, PR 185 review).
+		name: "acp agent names an opencode model from another provider",
+		body: "agents:\n  coder: { kind: acp, preset: opencode, model: openrouter/qwen-free }\nstages:\n  exec.turn:\n    default: coder\n",
+		want: `runs "opencode" only`,
+	},
+	{
+		name: "acp agent names an opencode model with no id",
+		body: "agents:\n  coder: { kind: acp, preset: opencode, model: opencode/ }\nstages:\n  exec.turn:\n    default: coder\n",
+		want: `must be provider/model`,
+	},
+	{
 		name: "acp agent names a bare executable",
 		body: "agents:\n  coder: { kind: acp, preset: fake, model: free, executable: cline }\nstages:\n  exec.turn:\n    default: coder\n",
 		want: "bare name, not a path",

@@ -280,15 +280,15 @@ func TestEvidenceUsesTheLatestToolKind(t *testing.T) {
 	other := acpsdk.ToolKindOther
 	edit := acpsdk.ToolKindEdit
 	completed := acpsdk.ToolCallStatusCompleted
-	s.noteToolCall("call-1", &other, &completed)
+	s.noteToolCall("call-1", &other, &completed, nil, nil)
 	if got := s.evidence(); got != 0 {
 		t.Fatalf("evidence = %d before the kind change; want 0", got)
 	}
-	s.noteToolCall("call-1", &edit, nil)
+	s.noteToolCall("call-1", &edit, nil, nil, nil)
 	if got := s.evidence(); got != 1 {
 		t.Fatalf("evidence = %d after the kind changed to edit; want 1", got)
 	}
-	s.noteToolCall("call-1", nil, &completed)
+	s.noteToolCall("call-1", nil, &completed, nil, nil)
 	if got := s.evidence(); got != 1 {
 		t.Fatalf("evidence = %d after a kind-less completed update; want 1", got)
 	}

@@ -54,6 +54,10 @@ func TestDispatchReleasesProbeSlotWhenQueueIsEmptyAtTimeout(t *testing.T) {
 	if breaker.State() == BreakerClosed {
 		t.Fatalf("breaker state after an ACP probe = %s, want it to stay HALF_OPEN", breaker.State())
 	}
+	// Checked before RecordSuccess, which closes the breaker and would hide a held slot.
+	if err := waitFor(func() bool { return !breaker.ProbeHeld() }, "probe slot released"); err != nil {
+		t.Fatal(err)
+	}
 	breaker.RecordSuccess()
 	if breaker.State() != BreakerClosed {
 		t.Fatalf("breaker state after a provider success = %s, want CLOSED", breaker.State())

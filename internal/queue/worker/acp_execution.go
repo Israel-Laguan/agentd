@@ -170,7 +170,7 @@ func (w *Worker) acpExecutionRequest(ctx context.Context, task models.Task, proj
 		Contract: stage.NewContract[acpExecution](),
 		Access:   access,
 		AgentID:  task.AgentID,
-		Attrs:    gateway.AttrsForTask(task.RequiresWorkspaceChange),
+		Attrs:    taskRouteAttrs(task),
 	}, nil
 }
 

@@ -7,7 +7,9 @@ Feature: The Circuit Breaker (LLM Outage Shield)
   # its own for it, so an unreachable provider can no longer be produced from the
   # exec path; the global breaker is fed by the L1 calls agentd still makes and
   # is pinned by outage_trip_handoff_test.go. The probe below is an ACP task, so
-  # its completion must not be read as provider recovery.
+  # its completion must not be read as provider recovery. The daemon also gives
+  # the worker a provider probe whose verdict moves the breaker (T-076); this
+  # scenario's worker has none, so the breaker stays HALF_OPEN.
 
   Scenario: A half-open probe without a provider request does not close the breaker
     Given the Circuit Breaker is in the OPEN state

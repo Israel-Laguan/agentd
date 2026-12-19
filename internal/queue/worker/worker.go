@@ -27,7 +27,6 @@ import (
 const DefaultMaxRetries = 3
 
 type Worker struct {
-	attempts attemptRecords
 	// timelines holds one recorder per task attempt, so every writer of an
 	// attempt's timeline shares its seq.
 	// endTimeline frees an entry when the dispatch that made it ends (T-087).
@@ -46,6 +45,7 @@ type Worker struct {
 	sandbox                 sandbox.Executor
 	breaker                 *safety.CircuitBreaker
 	providerBreakers        *safety.ProviderBreakers
+	providerProbe           func(context.Context) error
 	sink                    models.EventSink
 	projectsDir             string
 	canceller               *CancelRegistry
@@ -199,6 +199,7 @@ func newWorkerCore(
 		tieredCfg:               opts.Tiered,
 		routes:                  opts.Routes,
 		acp:                     opts.ACP,
+		providerProbe:           opts.ProviderProbe,
 		healingEnabled:          !opts.HealingDisabled,
 		maxHealingTasks:         opts.MaxHealingTasks,
 		splitMaxDepth:           opts.Split.MaxDepth,

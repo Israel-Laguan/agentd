@@ -12,7 +12,6 @@ import (
 
 	"agentd/internal/agent/acp"
 	agenthooks "agentd/internal/agent/hooks"
-	"agentd/internal/gateway"
 	"agentd/internal/gateway/correction"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
@@ -88,7 +87,7 @@ func (r routedStageAgent) Call(ctx context.Context, req stage.StageRequest) (sta
 		req.AgentID = r.task.AgentID
 	}
 	if req.Attrs.RequiresWorkspaceChange == nil {
-		req.Attrs = gateway.AttrsForTask(r.task.RequiresWorkspaceChange)
+		req.Attrs = taskRouteAttrs(r.task)
 	}
 	d, a, ok := r.w.acpRoute(req.Purpose, req.AgentID, req.Attrs)
 	if !ok {
@@ -97,6 +96,13 @@ func (r routedStageAgent) Call(ctx context.Context, req stage.StageRequest) (sta
 	profile, err := r.w.store.GetAgentProfile(ctx, r.task.AgentID)
 	if err != nil {
 		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: load the task's profile: %w", d.Agent, err)
+	}
+	// A planning stage asks no access because a model call has none to give; on
+	// an acp agent it reads the workspace (a code task is routed to one so it can
+	// look), and writes stay refused. AccessNone would bind the workspace
+	// read-only anyway and refuse only the reads a preset asks for.
+	if req.Access == stage.AccessNone {
+		req.Access = stage.AccessReadOnly
 	}
 	return r.w.callACP(ctx, r.task, r.project, *profile, d, a, req, nil, false)
 }
@@ -125,9 +131,16 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 	if !ok {
 		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: unknown preset %q", d.Agent, a.Preset)
 	}
+	model := a.Preset
+	if preset.NoUsage {
+		model += noUsageMarker
+	}
+	started := time.Now()
 	driver, stop, err := w.acpDriver(preset, a, project.WorkspacePath, req.Access != stage.AccessWrite)
 	if err != nil {
-		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: %w", d.Agent, err)
+		err = fmt.Errorf("worker: acp agent %q: %w", d.Agent, err)
+		w.recordACP(task, d, model, started, stage.StageResult{}, err) // a start that failed is still a call
+		return stage.StageResult{}, err
 	}
 	defer stop()
 	if !sessionStarted {
@@ -144,14 +157,10 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 		Permit:   timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
 		Timeline: timeline,
 	}
-	started := time.Now()
+	started = time.Now()
 	res, err := agent.Call(ctx, req)
 	if !correction.ChargeAttemptBudget(ctx, res.TokenUsage) {
 		budgetGuard.AfterCall(res.TokenUsage)
-	}
-	model := a.Preset
-	if preset.NoUsage {
-		model += noUsageMarker
 	}
 	w.recordACP(task, d, model, started, res, err)
 	return res, err
@@ -205,4 +214,14 @@ func (w *Worker) recordACP(task models.Task, d route.Decision, model string, sta
 		Attempt: spec.AttemptFirst, Outcome: outcome, OutputChars: len(res.Output),
 		Tokens: res.TokenUsage, Latency: time.Since(started),
 	})
+}
+
+// taskRouteAttrs is a task's routing facts. A task the plan never classified
+// leaves requires_workspace_change unset, so no rule conditioned on it
+// matches; a row from before the classified column keeps its true value.
+func taskRouteAttrs(task models.Task) spec.TaskAttrs {
+	if !task.RequiresWorkspaceChangeClassified && !task.RequiresWorkspaceChange {
+		return spec.TaskAttrs{}
+	}
+	return spec.AttrsForTask(task.RequiresWorkspaceChange)
 }

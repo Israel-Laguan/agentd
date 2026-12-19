@@ -93,17 +93,18 @@ func TestPlanningPromptAsksForRequiresWorkspaceChange(t *testing.T) {
 func TestPlanCarriesRequiresWorkspaceChange(t *testing.T) {
 	t.Parallel()
 	gw := &fakeGateway{replies: []string{
-		`{"project_name":"p","tasks":[{"title":"Write the file","description":"create main.go","assignee":"SYSTEM","requires_workspace_change":true},{"title":"Summarize","description":"s","assignee":"SYSTEM"}]}`,
+		`{"project_name":"p","tasks":[{"title":"Write the file","description":"create main.go","assignee":"SYSTEM","requires_workspace_change":true},{"title":"Summarize","description":"s","assignee":"SYSTEM"},{"title":"Explain","description":"e","assignee":"SYSTEM","requires_workspace_change":false}]}`,
 	}}
 	plan, err := Plan(context.Background(), stage.NewModelAgent(gw), spec.PurposeIntakeDraftPlan, 0, "add a file")
 	if err != nil {
 		t.Fatalf("Plan() error = %v", err)
 	}
-	if !plan.Tasks[0].RequiresWorkspaceChange || plan.Tasks[1].RequiresWorkspaceChange {
+	if !plan.Tasks[0].RequiresWorkspaceChange || plan.Tasks[1].RequiresWorkspaceChange || plan.Tasks[2].RequiresWorkspaceChange {
 		t.Fatalf("tasks = %+v, want only the first marked", plan.Tasks)
 	}
-	if !plan.Tasks[0].RequiresWorkspaceChangeSet || plan.Tasks[1].RequiresWorkspaceChangeSet {
-		t.Fatalf("classification = %+v, want only the first marked as classified", plan.Tasks)
+	// An explicit false is classified (text-only); an omitted field is not.
+	if !plan.Tasks[0].RequiresWorkspaceChangeSet || plan.Tasks[1].RequiresWorkspaceChangeSet || !plan.Tasks[2].RequiresWorkspaceChangeSet {
+		t.Fatalf("classification = %+v, want the first and third classified", plan.Tasks)
 	}
 }
 

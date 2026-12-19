@@ -90,73 +90,90 @@ func newPermission(call acpsdk.ToolCallUpdate) Permission {
 // newPermissions is call as the hooks check it: one Permission per file a
 // read or write names (cline's read_files takes several), any other call as
 // one. A search with no path reads the workspace; any other call with no
-// path is one Permission without it, which the schema check refuses.
+// path is one Permission without it.
 func newPermissions(call acpsdk.ToolCallUpdate) []Permission {
 	p := newPermission(call)
 	if p.Tool != "read" && p.Tool != "write" {
 		return []Permission{p}
 	}
-	paths := pathsOf(call.RawInput)
+	files := filesOf(call.RawInput)
 	switch {
-	case len(paths) > 0:
+	case len(files) > 0:
 	case p.Kind == string(acpsdk.ToolKindSearch):
-		paths = []string{"."} // a search that names no path searches the workspace
+		files = []fileRef{{path: "."}} // a search that names no path searches the workspace
 	default:
-		paths = []string{""}
+		files = []fileRef{{}}
 	}
 	in, _ := call.RawInput.(map[string]any)
-	perms := make([]Permission, len(paths))
-	for i, path := range paths {
+	perms := make([]Permission, len(files))
+	for i, f := range files {
 		perms[i] = p
-		perms[i].Args = fileArgs(p.Tool, path, in)
+		perms[i].Args = fileArgs(p.Tool, f.path, f.entry, in)
 	}
 	return perms
 }
 
 // fileArgs is one file of a read or write in agentd's shape, {path} or
 // {path, content}. Agents name them their own way: opencode's edit sends
-// filePath, oldString and newString.
-func fileArgs(tool, path string, in map[string]any) string {
+// filePath, oldString and newString. A write's content is the file's own
+// entry's, then the call's, so every file of a batched write is checked
+// with what it would get.
+func fileArgs(tool, path string, entry, in map[string]any) string {
 	args := map[string]string{}
 	if path != "" {
 		args["path"] = path
 	}
 	if tool == "write" {
-		// A write without content is malformed and must reach the schema check,
-		// which refuses it; an alias that was absent is not written as "".
-		if content, ok := in["content"].(string); ok {
-			args["content"] = content
-		} else if content, ok := in["newString"].(string); ok {
-			args["content"] = content
-		} else if content, ok := in["new_string"].(string); ok {
-			args["content"] = content
+		// A write without content gets none; an alias that was absent is not
+		// written as "".
+		for _, m := range []map[string]any{entry, in} {
+			if content, ok := firstContent(m); ok {
+				args["content"] = content
+				break
+			}
 		}
 	}
 	out, _ := json.Marshal(args)
 	return string(out)
 }
 
-// pathsOf reads the files a call names: a path string, a list of them or of
+func firstContent(m map[string]any) (string, bool) {
+	for _, key := range []string{"content", "newString", "new_string"} {
+		if s, ok := m[key].(string); ok {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+// fileRef is one file a call names, with the entry that named it (nil for a
+// bare path string).
+type fileRef struct {
+	path  string
+	entry map[string]any
+}
+
+// filesOf reads the files a call names: a path string, a list of them or of
 // {path} entries, cline's {files}, {file_paths} or {paths}, or one entry
 // whose path is path, filePath or file_path.
-func pathsOf(raw any) []string {
+func filesOf(raw any) []fileRef {
 	switch v := raw.(type) {
 	case string:
-		return []string{v}
+		return []fileRef{{path: v}}
 	case []any:
-		var paths []string
+		var files []fileRef
 		for _, item := range v {
-			paths = append(paths, pathsOf(item)...)
+			files = append(files, filesOf(item)...)
 		}
-		return paths
+		return files
 	case map[string]any:
 		for _, key := range []string{"files", "file_paths", "paths"} {
 			if list, ok := v[key]; ok {
-				return pathsOf(list)
+				return filesOf(list)
 			}
 		}
 		if path := firstString(v, "path", "filePath", "file_path"); path != "" {
-			return []string{path}
+			return []fileRef{{path: path, entry: v}}
 		}
 	}
 	return nil

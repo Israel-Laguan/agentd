@@ -165,6 +165,9 @@ func (s *queueScenario) workerRunningSandbox(context.Context) error {
 	s.useACP = true
 	s.acpGateway = &fakeGateway{}
 	s.acpStarted, s.acpStop = make(chan struct{}), make(chan struct{})
+	if s.closeACP != nil {
+		s.closeACP() // reset's runtime; replacing it unclosed leaks its server
+	}
 	s.acp, s.closeACP = newObservedACPRuntime(s.acpStarted, s.acpStop)
 	s.rebuild(1)
 	s.startDaemon()
