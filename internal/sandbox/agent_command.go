@@ -38,7 +38,7 @@ func (e *BashExecutor) AgentCommand(ctx context.Context, workspacePath string, a
 	}
 	limits := e.agentLimits()
 	shell := fmt.Sprintf(agentLimitScript, toKilobytes(limits.AddressSpaceBytes), limits.CPUSeconds) + strings.Join(quoted, " ")
-	cmd, _, err := e.startCommand(ctx, workspace, Payload{WorkspacePath: workspacePath, ReadOnlyWorkspace: readOnly}, shell)
+	cmd, _, err := e.startCommand(ctx, workspace, Payload{WorkspacePath: workspacePath, ReadOnlyWorkspace: readOnly}, shell, nil)
 	if err != nil {
 		return nil, err
 	}

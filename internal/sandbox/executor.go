@@ -98,14 +98,18 @@ func truncateCommand(command string) string {
 // carry everything — so cmd.Env stays nil there. The returned backend names
 // which of the two ran the command. An explicit bubblewrap with no usable jail
 // returns an error and no process: the command is refused, not run unjailed.
-func (e *BashExecutor) startCommand(execCtx context.Context, workspace string, payload Payload, shell string) (*exec.Cmd, string, error) {
-	name, args := "bash", []string{"-c", shell}
-	env := nonInheritedEnv(payload.EnvVars)
-	backend := BackendFilterOnly
+// limits, when set, wrap shell once the backend is known (withResourceLimits).
+func (e *BashExecutor) startCommand(execCtx context.Context, workspace string, payload Payload, shell string, limits *ResourceLimits) (*exec.Cmd, string, error) {
 	path, jailed, err := e.useJail(workspace, payload)
 	if err != nil {
 		return nil, "", err
 	}
+	if limits != nil {
+		shell = withResourceLimits(shell, *limits, jailed)
+	}
+	name, args := "bash", []string{"-c", shell}
+	env := nonInheritedEnv(payload.EnvVars)
+	backend := BackendFilterOnly
 	if jailed {
 		argv := jailArgv(path, workspace, payload.ReadOnlyWorkspace, env, e.ToolchainPaths, e.Egress, shell)
 		name, args = argv[0], argv[1:]
@@ -123,8 +127,8 @@ func (e *BashExecutor) run(ctx context.Context, workspace string, payload Payloa
 	started := time.Now()
 	execCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	shell := withResourceLimits(payload.Command, e.resourceLimits())
-	cmd, backend, err := e.startCommand(execCtx, workspace, payload, shell)
+	limits := e.resourceLimits()
+	cmd, backend, err := e.startCommand(execCtx, workspace, payload, payload.Command, &limits)
 	if err != nil {
 		return Result{ExitCode: -1}, err
 	}
@@ -271,23 +275,6 @@ func (e *BashExecutor) killGrace() time.Duration {
 		return defaultKillGrace
 	}
 	return e.KillGrace
-}
-
-func (e *BashExecutor) resourceLimits() ResourceLimits {
-	limits := e.Limits
-	if limits.AddressSpaceBytes == 0 {
-		limits.AddressSpaceBytes = 2 * 1024 * 1024 * 1024
-	}
-	if limits.CPUSeconds == 0 {
-		limits.CPUSeconds = 600
-	}
-	if limits.OpenFiles == 0 {
-		limits.OpenFiles = 1024
-	}
-	if limits.Processes == 0 {
-		limits.Processes = 256
-	}
-	return limits
 }
 
 func nonInheritedEnv(env []string) []string {
