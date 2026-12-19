@@ -143,6 +143,20 @@ func TestOwnMCPToolsAreAllowedAndOthersRefused(t *testing.T) {
 	}
 }
 
+// A request for a call the agent named first may omit its input too; the
+// hooks check the input the start recorded (T-076, PR 194 review).
+func TestPermissionRequestMergesRecordedRawInput(t *testing.T) {
+	t.Parallel()
+	hooks := &recorder{verdict: Verdict{Allow: true}}
+	_, err := call(t, fakeDriver(t, Config{}), Request{Permit: hooks.permit},
+		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindEdit, CallID: "call-1", Title: "write",
+			RawInput: map[string]any{"path": "a.env", "content": "AKIAEXAMPLE"}}})
+	seen := hooks.calls()
+	if err != nil || len(seen) != 1 || seen[0].Args != `{"content":"AKIAEXAMPLE","path":"a.env"}` {
+		t.Fatalf("err = %v, hooks saw %+v; want the recorded path and content", err, seen)
+	}
+}
+
 // An agent can name a call with kind other in its start, then request
 // permission for it with the title but no kind (ToolCallUpdate.Kind is
 // optional). The driver merges the recorded kind before ownTool, so the call
