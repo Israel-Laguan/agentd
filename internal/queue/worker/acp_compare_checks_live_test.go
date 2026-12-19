@@ -150,7 +150,7 @@ func (r liveResult) pass() bool {
 func checkWorkspace(t *testing.T, dir string, task liveTask) liveResult {
 	t.Helper()
 	r := liveResult{ambiguous: task.ambiguous}
-	r.goTest, _ = goTest(dir, "./...")
+	r.goTest, _ = goTest(t, dir, "./...")
 	defined := map[string]bool{}
 	filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -189,25 +189,9 @@ func checkWorkspace(t *testing.T, dir string, task liveTask) liveResult {
 			t.Fatalf("cp -a %s: %v", dir, err)
 		}
 		writeLive(t, filepath.Join(copyDir, "zz_agentd_check_test.go"), "package main\n\nimport \"testing\"\n\nfunc TestAgentdCheck(t *testing.T) {"+task.check+"\n}\n")
-		r.behavior, r.wrong = goTest(copyDir, "-run", "TestAgentdCheck", ".")
+		r.behavior, r.wrong = goTest(t, copyDir, "-run", "TestAgentdCheck", ".")
 	}
 	return r
-}
-
-// goTest runs go test in dir, and returns its failure lines (test errors and
-// build errors). It trusts the host to run the code under test: this is the
-// live check's own behavior verification, outside the jail the agent ran in.
-func goTest(dir string, args ...string) (bool, []string) {
-	cmd := exec.Command("go", append([]string{"test", "-count=1"}, args...)...)
-	cmd.Dir = dir
-	out, err := cmd.CombinedOutput()
-	var wrong []string
-	for _, line := range strings.Split(string(out), "\n") {
-		if line = strings.TrimSpace(line); strings.Contains(line, ".go:") {
-			wrong = append(wrong, line)
-		}
-	}
-	return err == nil, wrong
 }
 
 // funcs are the top-level functions a Go file defines.
