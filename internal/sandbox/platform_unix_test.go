@@ -4,6 +4,7 @@ package sandbox
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -48,6 +49,17 @@ func TestWithResourceLimitsAppliesToTheCommand(t *testing.T) {
 
 // Off the jail the process limit is left alone: it would count the host
 // user's every thread and fail the command's forks.
+// A limit the shell cannot set is skipped even under errexit (SHELLOPTS can
+// arrive through sandbox.extra_env): the command still runs.
+func TestWithResourceLimitsSkipsAnUnsettableLimitUnderErrexit(t *testing.T) {
+	limits := ResourceLimits{AddressSpaceBytes: 1 << 30, CPUSeconds: 10, OpenFiles: 128, Processes: 64}
+	cmd := exec.Command("bash", "-c", "ulimit -t 1 && exec bash -c \"$0\"", withResourceLimits("echo ran", limits, true))
+	cmd.Env = append(os.Environ(), "SHELLOPTS=errexit")
+	if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "ran") {
+		t.Fatalf("out = %q, err = %v; want the command to run", out, err)
+	}
+}
+
 func TestWithResourceLimitsSetsProcessesOnlyInTheJail(t *testing.T) {
 	limits := ResourceLimits{Processes: 64}
 	if strings.Contains(withResourceLimits("true", limits, false), "ulimit -u") {

@@ -27,10 +27,10 @@ func terminateProcessGroup(pid int, grace time.Duration) error {
 // the jail's user namespace is the command's own, but on the host (filter-only)
 // is the whole desktop, so 256 there makes every fork fail.
 func withResourceLimits(command string, limits ResourceLimits, jailed bool) string {
-	script := fmt.Sprintf("ulimit -Sv %d 2>/dev/null; ulimit -t %d 2>/dev/null; ulimit -n %d 2>/dev/null; ",
+	script := fmt.Sprintf("ulimit -Sv %d 2>/dev/null || true; ulimit -t %d 2>/dev/null || true; ulimit -n %d 2>/dev/null || true; ",
 		toKilobytes(limits.AddressSpaceBytes), limits.CPUSeconds, limits.OpenFiles)
 	if jailed {
-		script += fmt.Sprintf("ulimit -u %d 2>/dev/null; ", limits.Processes)
+		script += fmt.Sprintf("ulimit -u %d 2>/dev/null || true; ", limits.Processes)
 	}
 	return script + command
 }

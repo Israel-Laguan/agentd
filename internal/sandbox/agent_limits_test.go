@@ -78,7 +78,9 @@ func TestAgentCommandRunsNodeUnderTheDefaultLimits(t *testing.T) {
 // A limit the shell cannot set stops the agent before it starts.
 func TestAgentLimitScriptFailsClosed(t *testing.T) {
 	script := fmt.Sprintf(agentLimitScript, 4<<20, 600) + "echo started"
-	out, err := exec.Command("bash", "-c", "ulimit -Hv 1048576 && "+script).CombinedOutput()
+	// Both inherited limits at 1 GiB, below the 4 GiB the script asks for; a
+	// failed setup exits 99, never the 125 under test.
+	out, err := exec.Command("bash", "-c", "ulimit -v 1048576 || exit 99; "+script).CombinedOutput()
 	var exitErr *exec.ExitError
 	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 125 || strings.Contains(string(out), "started") {
 		t.Fatalf("out = %q, err = %v; want exit 125 and no start", out, err)
