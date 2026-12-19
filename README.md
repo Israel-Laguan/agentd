@@ -36,7 +36,7 @@ make build
 
 **Governance demo (approve → board → HUMAN):** see [`docs/demo.md`](docs/demo.md) — about 10 minutes with a connector you control.
 
-**Harness reliability (restart mid-task, provider fallback, disk watchdog, memory recall):** proven by the e2e journey suite — see [`_harness/docs/harness-reliability.md`](_harness/docs/harness-reliability.md) and [`docs/testing/journeys.md`](docs/testing/journeys.md); run it with `make test-e2e`.
+**Harness reliability (restart mid-task, provider fallback, disk watchdog, memory recall):** see the [unmaintained harness repository](https://github.com/Israel-Laguan/agenth) and [`docs/testing/journeys.md`](docs/testing/journeys.md); run the remaining journeys with `make test-e2e`.
 
 ### Configure an execution agent
 

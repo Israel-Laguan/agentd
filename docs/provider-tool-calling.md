@@ -164,7 +164,7 @@ carry an agentic profile. The API rejects such a profile on create and patch, an
 > Anthropic-family models, route through LiteLLM / Portkey / OpenRouter with `adapter: openai`
 > (the **managed path** — see [LLM connector strategy](llm-connector-strategy.md)).
 
-See [`_harness/docs/agentic-harness.md`](../_harness/docs/agentic-harness.md) for the full agentic inner loop
+See the [harness repository](https://github.com/Israel-Laguan/agenth/blob/main/docs/agentic-harness.md) for the full agentic inner loop
 specification, sandbox model, and the behavior table that maps `AgenticMode` × provider to
 what the API and the worker do with it.
 

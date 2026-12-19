@@ -58,7 +58,7 @@ test-fakeacp:
 # E2E tests against live devenv stack. Starts devenv if not already running
 # (or reuses it). dev-up brings up every active profile, not just `default`,
 # because J09-A/J10/J23/J24 run against the faults, disk, scheduler and acp
-# profiles (J07, J09-B, J12 and J16 are parked under `_harness/`).
+# profiles (J07, J09-B, J12 and J16 were removed with the harness repository).
 # Runs with -tags=e2e and does not run with `make test`.
 #
 # The full suite is slow: J08 alone waits out a ~2m recovery window, and J10

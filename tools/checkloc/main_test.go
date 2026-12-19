@@ -73,7 +73,7 @@ func TestExcluded(t *testing.T) {
 		t.Fatal("expected vendor path to be excluded")
 	}
 	// Generated lockfiles are not hand-written source and are exempt.
-	for _, path := range []string{"package-lock.json", "web/package-lock.json", "go.sum", "_harness/foo.go", "_harness/internal/x/y.go"} {
+	for _, path := range []string{"package-lock.json", "web/package-lock.json", "go.sum"} {
 		if !excluded(path, defaultExcludes) {
 			t.Fatalf("expected %q to be excluded", path)
 		}

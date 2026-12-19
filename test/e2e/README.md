@@ -32,7 +32,7 @@ The journey suite is defined in [docs/testing/journeys.md](../../docs/testing/jo
   returns a deterministic `status_report`, not a `DraftPlan`
 - **J04**: Full happy path — chat → plan → materialize → seed workspace →
   workspace/ready → poll tasks to COMPLETED
-- **J07**: Self-healing handoff — **moved to `_harness/test/e2e/` (T-071)**;
+- **J07**: Self-healing handoff — **removed with the harness repository (T-072)**;
   previously used the removed `healing` profile and is excluded from
   `make test-e2e`
 
@@ -45,7 +45,7 @@ The journey suite is defined in [docs/testing/journeys.md](../../docs/testing/jo
   (`faults` profile) asserts a request succeeds despite a dead first-choice
   provider and the breaker stays CLOSED (ProviderUsed has no HTTP surface, so
   the cascade is asserted behaviourally). `TestJ09_BreakerOpens` (previously
-  on the removed `breaker` profile) **moved to `_harness/test/e2e/` (T-071)**
+  on the removed `breaker` profile) **removed with the harness repository (T-072)**
   and is excluded from `make test-e2e`
 - **J10**: Disk space watchdog (disk profile) — asserts exactly one HUMAN
   "Disk space critical" task in `_system` with exactly one
