@@ -158,3 +158,28 @@ func TestHostReportWithoutRouteFailsWhenNoHostFactsCollected(t *testing.T) {
 		t.Fatalf("task state = %s, want FAILED_REQUIRES_HUMAN without an exec.turn route", after.State)
 	}
 }
+
+// A read-only profile must not get a file written for it: the host renderer is
+// skipped, with or without review, and the task goes the way any other
+// workspace-changing task on a read-only profile goes (T-076, PR 194 review).
+func TestReadOnlyProfileReportIsNotRenderedByHost(t *testing.T) {
+	for _, review := range []bool{false, true} {
+		ctx := context.Background()
+		store := testutil.NewFakeStore()
+		files := map[string]string{
+			"os_info.txt":   hostReportFixture,
+			"cpu_info.txt":  "Architecture:                            x86_64\nModel name:                              Intel(R) Core(TM) Ultra 5 226V\nCPU(s):                                  8\n",
+			"mem_info.txt":  "               total        used        free\nMem:            15Gi       7.9Gi       1.2Gi\n",
+			"disk_info.txt": "NAME        MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS\nnvme0n1     259:0    0 476.9G  0 disk\n",
+		}
+		task, project := seedHostReportTask(t, store, "Create system report.md summarizing the OS and hardware from the collected files", files)
+		profile := agenticHostProfile
+		profile.WorkspaceReadonly, profile.RequireReview = true, review
+		w := NewWorker(store, &routingTestGateway{}, panicSandbox{t}, nil, &mockEventSink{}, WorkerOptions{})
+		w.dispatchProcess(ctx, task, project, profile)
+
+		if _, err := os.Stat(filepath.Join(project.WorkspacePath, "report.md")); !os.IsNotExist(err) {
+			t.Fatalf("review=%v: report.md written under a read-only profile (stat err = %v)", review, err)
+		}
+	}
+}
