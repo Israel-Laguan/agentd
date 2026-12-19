@@ -21,7 +21,7 @@ type readyAudit struct {
 
 func (s *readyAudit) UpdateTaskState(ctx context.Context, id string, expected time.Time, next models.TaskState) (*models.Task, error) {
 	if id == s.parentID && next == models.TaskStateReady {
-		comments, _ := s.FakeKanbanStore.ListComments(ctx, id)
+		comments, _ := s.ListComments(ctx, id)
 		s.consumedAtReady = append(s.consumedAtReady, isReviewConsumed(comments, s.reviewID))
 	}
 	return s.FakeKanbanStore.UpdateTaskState(ctx, id, expected, next)

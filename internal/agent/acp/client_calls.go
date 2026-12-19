@@ -72,3 +72,31 @@ func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, stat
 		s.noted = nil
 	}
 }
+
+// mergeRecorded fills what a permission request omitted from the call's
+// start: the kind, the title and the input the hooks check. Only a request
+// without a kind waits for the start; with one, the call can be checked as
+// sent. An explicit kind replaces the recorded one, so a later request that
+// omits it sees the latest.
+func (s *session) mergeRecorded(tc *acpsdk.ToolCallUpdate) {
+	explicitKind := tc.Kind != nil && *tc.Kind != ""
+	if explicitKind {
+		defer s.noteToolCall(tc.ToolCallId, tc.Kind, nil, nil, nil)
+	}
+	if explicitKind && tc.RawInput != nil {
+		return
+	}
+	call, ok := s.recordedCall(tc.ToolCallId, !explicitKind)
+	if !ok {
+		return
+	}
+	if !explicitKind && call.kind != "" {
+		tc.Kind = &call.kind
+	}
+	if tc.RawInput == nil {
+		tc.RawInput = call.rawInput
+	}
+	if (tc.Title == nil || *tc.Title == "") && call.title != "" {
+		tc.Title = &call.title
+	}
+}

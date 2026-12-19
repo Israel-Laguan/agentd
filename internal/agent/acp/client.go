@@ -163,25 +163,7 @@ func (c *client) RequestPermission(_ context.Context, p acpsdk.RequestPermission
 	// reach the driver instead of being refused as unknown.
 	// The same holds for the title and the input the hooks check (a write's
 	// path and content): an omitted one is taken from the call's start.
-	explicitKind := p.ToolCall.Kind != nil && *p.ToolCall.Kind != ""
-	if !explicitKind || p.ToolCall.RawInput == nil {
-		// Only a request without a kind waits: with one, the call can be checked as sent.
-		if call, ok := s.recordedCall(p.ToolCall.ToolCallId, !explicitKind); ok {
-			if !explicitKind && call.kind != "" {
-				p.ToolCall.Kind = &call.kind
-			}
-			if p.ToolCall.RawInput == nil {
-				p.ToolCall.RawInput = call.rawInput
-			}
-			if (p.ToolCall.Title == nil || *p.ToolCall.Title == "") && call.title != "" {
-				p.ToolCall.Title = &call.title
-			}
-		}
-	}
-	if explicitKind {
-		// An explicit kind replaces the recorded one, so a later request that omits it sees the latest.
-		s.noteToolCall(p.ToolCall.ToolCallId, p.ToolCall.Kind, nil, nil, nil)
-	}
+	s.mergeRecorded(&p.ToolCall)
 	perms := newPermissions(p.ToolCall)
 	perm := perms[0]
 	v := Verdict{Allow: true}
