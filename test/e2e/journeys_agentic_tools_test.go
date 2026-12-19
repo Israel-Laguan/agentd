@@ -56,13 +56,15 @@ func TestJ19_ACPPermissionRefusesSudo(t *testing.T) {
 		}
 		last = events
 		for _, ev := range events {
-			if ev.Type == "ATTEMPT_HANDOFF" && strings.Contains(ev.Payload, "permission: reject_once") {
+			// The reason pins the refusal on the command policy, not any reject_once.
+			if ev.Type == "ATTEMPT_HANDOFF" && strings.Contains(ev.Payload, "permission: reject_once") &&
+				strings.Contains(ev.Payload, "command blocked: contains dangerous pattern") {
 				return
 			}
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	t.Fatalf("J19 [events] no ATTEMPT_HANDOFF carried reject_once; last events: %+v", last)
+	t.Fatalf("J19 [events] no ATTEMPT_HANDOFF carried a command-policy reject_once; last events: %+v", last)
 }
 
 // TestJ22_AgentdReportAIInsideContainer tests J22: `agentd report ai`, run inside

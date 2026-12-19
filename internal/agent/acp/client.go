@@ -111,9 +111,6 @@ func (s *session) evidence() int {
 	return n
 }
 
-// noteToolCall records a tool call's latest kind and status. ACP lets either
-// change in a later update, so a call counts as evidence only when both its
-// latest values qualify.
 // recordedKind is the kind ACP last recorded for a tool call, or "" when the
 // call is unknown or its kind was never reported. A later request_permission
 // may omit it, so the driver falls back to this before refusing the call.
@@ -123,6 +120,9 @@ func (s *session) recordedKind(id acpsdk.ToolCallId) acpsdk.ToolKind {
 	return s.calls[id].kind
 }
 
+// noteToolCall records a tool call's latest kind and status. ACP lets either
+// change in a later update, so a call counts as evidence only when both its
+// latest values qualify.
 func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, status *acpsdk.ToolCallStatus) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

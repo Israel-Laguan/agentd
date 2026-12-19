@@ -148,7 +148,8 @@ func (s *queueScenario) breakerShouldBeClosed(context.Context) error {
 // An ACP task completes without a provider request, so it must not be read as
 // recovery: the breaker stays HALF_OPEN and keeps admitting one probe at a time.
 func (s *queueScenario) breakerShouldNotClose(context.Context) error {
-	if state := s.breaker.State(); state == BreakerClosed {
+	// HALF_OPEN exactly: a breaker that re-opened would wrongly pass a != CLOSED check.
+	if state := s.breaker.State(); state != BreakerHalfOpen {
 		return fmt.Errorf("breaker state = %s, want it to stay HALF_OPEN without a provider request", state)
 	}
 	return nil
