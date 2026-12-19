@@ -45,6 +45,7 @@ type Worker struct {
 	sandbox                 sandbox.Executor
 	breaker                 *safety.CircuitBreaker
 	providerBreakers        *safety.ProviderBreakers
+	providerProbe           func(context.Context) error
 	sink                    models.EventSink
 	projectsDir             string
 	canceller               *CancelRegistry
@@ -198,6 +199,7 @@ func newWorkerCore(
 		tieredCfg:               opts.Tiered,
 		routes:                  opts.Routes,
 		acp:                     opts.ACP,
+		providerProbe:           opts.ProviderProbe,
 		healingEnabled:          !opts.HealingDisabled,
 		maxHealingTasks:         opts.MaxHealingTasks,
 		splitMaxDepth:           opts.Split.MaxDepth,

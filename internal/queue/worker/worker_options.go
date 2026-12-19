@@ -3,6 +3,7 @@ package worker
 // Worker options and shared capability interfaces.
 
 import (
+	"context"
 	"time"
 
 	capabilities "agentd/internal/capability"
@@ -88,6 +89,10 @@ type WorkerOptions struct {
 	Routes route.Table
 	// ACP runs the stages routed to acp agents; nil when no agent is kind acp.
 	ACP *ACPRuntime
+	// ProviderProbe makes one cheap provider request. An ACP completion on a
+	// HALF_OPEN breaker runs it, since the completion itself proves nothing
+	// about the provider; nil leaves the breaker as it is.
+	ProviderProbe func(context.Context) error
 }
 
 func normalizeOpts(opts WorkerOptions) WorkerOptions {
