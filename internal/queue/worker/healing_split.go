@@ -7,7 +7,6 @@ import (
 	"fmt"
 
 	"agentd/internal/gateway"
-	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
 	"agentd/internal/stage"
@@ -59,7 +58,7 @@ func (w *Worker) splitTask(ctx context.Context, task models.Task, project models
 		Provider:    profile.Provider,
 		Model:       profile.Model,
 		MaxTokens:   profile.MaxTokens,
-		Attrs:       spec.AttrsForTask(task.RequiresWorkspaceChange),
+		Attrs:       taskRouteAttrs(task),
 	})
 	w.RecordTaskTokenUsage(ctx, task, res.TokenUsage, res.UsageDetails)
 	if err != nil {

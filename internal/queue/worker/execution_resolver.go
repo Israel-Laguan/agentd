@@ -117,7 +117,7 @@ func (w *Worker) resolveExecutionAgent(ctx context.Context, task models.Task, pr
 }
 
 func (w *Worker) resolveExecutionRoute(task models.Task) executionResolution {
-	if d, a, ok := w.acpRoute(gateway.PurposeExecTurn, task.AgentID, gateway.AttrsForTask(task.RequiresWorkspaceChange)); ok {
+	if d, a, ok := w.acpRoute(gateway.PurposeExecTurn, task.AgentID, taskRouteAttrs(task)); ok {
 		return executionResolution{kind: executionAgentACP, route: d, agent: a}
 	}
 	return executionResolution{kind: executionAgentMissingRoute}

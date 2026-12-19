@@ -12,7 +12,6 @@ import (
 
 	"agentd/internal/agent/acp"
 	agenthooks "agentd/internal/agent/hooks"
-	"agentd/internal/gateway"
 	"agentd/internal/gateway/correction"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
@@ -88,7 +87,7 @@ func (r routedStageAgent) Call(ctx context.Context, req stage.StageRequest) (sta
 		req.AgentID = r.task.AgentID
 	}
 	if req.Attrs.RequiresWorkspaceChange == nil {
-		req.Attrs = gateway.AttrsForTask(r.task.RequiresWorkspaceChange)
+		req.Attrs = taskRouteAttrs(r.task)
 	}
 	d, a, ok := r.w.acpRoute(req.Purpose, req.AgentID, req.Attrs)
 	if !ok {
@@ -205,4 +204,14 @@ func (w *Worker) recordACP(task models.Task, d route.Decision, model string, sta
 		Attempt: spec.AttemptFirst, Outcome: outcome, OutputChars: len(res.Output),
 		Tokens: res.TokenUsage, Latency: time.Since(started),
 	})
+}
+
+// taskRouteAttrs is a task's routing facts. A task the plan never classified
+// leaves requires_workspace_change unset, so no rule conditioned on it
+// matches; a row from before the classified column keeps its true value.
+func taskRouteAttrs(task models.Task) spec.TaskAttrs {
+	if !task.RequiresWorkspaceChangeClassified && !task.RequiresWorkspaceChange {
+		return spec.TaskAttrs{}
+	}
+	return spec.AttrsForTask(task.RequiresWorkspaceChange)
 }

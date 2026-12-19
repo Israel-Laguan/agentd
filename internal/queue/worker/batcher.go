@@ -154,7 +154,7 @@ func (w *Worker) isTaskBatchable(ctx context.Context, task models.Task) bool {
 	// batch runs its tasks serially under one task_deadline, so one slow task
 	// would spend the deadline and cancel the tasks behind it. Keep each ACP task
 	// in its own batch, which dispatch runs with its own deadline.
-	if _, _, ok := w.acpRoute(gateway.PurposeExecTurn, task.AgentID, gateway.AttrsForTask(task.RequiresWorkspaceChange)); ok {
+	if _, _, ok := w.acpRoute(gateway.PurposeExecTurn, task.AgentID, taskRouteAttrs(task)); ok {
 		return false
 	}
 	project, profile, err := w.loadContext(ctx, task)

@@ -88,7 +88,7 @@ func (r *TaskRunner) commandSuggestion(
 		JSONMode:    true,
 		AgentID:     task.AgentID,
 		TaskID:      task.ID,
-		Attrs:       gateway.AttrsForTask(task.RequiresWorkspaceChange),
+		Attrs:       taskRouteAttrs(*task),
 	}
 	return gateway.GenerateJSON[suggestedCommand](ctx, r.gateway, req)
 }

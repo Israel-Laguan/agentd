@@ -9,7 +9,6 @@ import (
 	"unicode/utf8"
 
 	"agentd/internal/gateway"
-	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/stage"
 )
@@ -98,7 +97,7 @@ func (e *Elicitor) Analyze(ctx context.Context, task models.Task, project models
 		Contract:    stage.NewContract[ElicitationAnalysis](),
 		Temperature: 0.1,
 		AgentID:     task.AgentID,
-		Attrs:       spec.AttrsForTask(task.RequiresWorkspaceChange),
+		Attrs:       taskRouteAttrs(task),
 	})
 	if err != nil {
 		return nil, err
