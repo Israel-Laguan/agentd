@@ -124,9 +124,16 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 	if !ok {
 		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: unknown preset %q", d.Agent, a.Preset)
 	}
+	model := a.Preset
+	if preset.NoUsage {
+		model += noUsageMarker
+	}
+	started := time.Now()
 	driver, stop, err := w.acpDriver(preset, a, project.WorkspacePath, req.Access != stage.AccessWrite)
 	if err != nil {
-		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: %w", d.Agent, err)
+		err = fmt.Errorf("worker: acp agent %q: %w", d.Agent, err)
+		w.recordACP(task, d, model, started, stage.StageResult{}, err) // a start that failed is still a call
+		return stage.StageResult{}, err
 	}
 	defer stop()
 	if !sessionStarted {
@@ -143,14 +150,10 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 		Permit:   timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
 		Timeline: timeline,
 	}
-	started := time.Now()
+	started = time.Now()
 	res, err := agent.Call(ctx, req)
 	if !correction.ChargeAttemptBudget(ctx, res.TokenUsage) {
 		budgetGuard.AfterCall(res.TokenUsage)
-	}
-	model := a.Preset
-	if preset.NoUsage {
-		model += noUsageMarker
 	}
 	w.recordACP(task, d, model, started, res, err)
 	return res, err

@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -454,5 +455,19 @@ func TestACPExecutionCommandPolicyRunsBeforeTheGate(t *testing.T) {
 		if want == "suspended" && !v.Suspend {
 			t.Errorf("%q: permitter verdict = %+v; want a suspend for a gated command", command, v)
 		}
+	}
+}
+
+// A call that never started its agent is still a call: the failed start is
+// recorded in ai_calls, as a provider error is (T-076, PR 185 review).
+func TestACPCallRecordsAFailedStart(t *testing.T) {
+	t.Parallel()
+	script := fakeagent.Script(report(map[string]any{"summary": "done"}))
+	w, _, task, project, profile, sink, _ := acpFixture(t, script, false)
+	w.acp.Start = func([]string, string) (ACPRun, error) { return ACPRun{}, errors.New("jail unavailable") }
+	w.dispatchProcess(context.Background(), task, project, profile)
+	recs := sink.all()
+	if len(recs) != 1 || recs[0].Outcome != spec.OutcomeFailed || recs[0].Provider != route.KindACP {
+		t.Fatalf("records = %+v, want one failed acp record for the start that failed", recs)
 	}
 }
