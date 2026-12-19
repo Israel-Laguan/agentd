@@ -49,17 +49,27 @@ type timelineRecorder struct {
 	projectID string
 	attempt   int
 	agent     string
-	owner     *byte // the dispatch that made it; see timelineOwnerKey
+	owner     *timelineDispatch // the dispatch that made it
+	store     models.KanbanStore
 	mu        sync.Mutex
 	seq       int
 	capped    bool
+	resumed   bool // the attempt's stored rows were read, so seq continues them
 	pending   struct{ kind, text string }
 }
 
-// timelineOwnerKey marks a ctx as one dispatch's (a *byte), so endTimeline
-// frees only the recorder that dispatch made: a golden-check retry keeps the
-// retry count, and the old dispatch's late cleanup must not free the next one's.
+// timelineOwnerKey marks a ctx as one dispatch's (*timelineDispatch), so
+// endTimeline frees only the recorders that dispatch made: a golden-check retry
+// keeps the retry count, and the old dispatch's late cleanup must not free the
+// next one's.
 type timelineOwnerKey struct{}
+
+// timelineDispatch is the keys of the recorders one dispatch made, including
+// one under a retry count its own failure raised.
+type timelineDispatch struct {
+	mu   sync.Mutex
+	keys []string
+}
 
 // timelineFor returns the recorder of task's current attempt, creating it on first use and
 // resuming its seq from the stored rows, so a restart does not restart the numbering.
@@ -69,11 +79,16 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
 	v, ok := w.timelines.Load(key)
 	if !ok {
-		owner, _ := ctx.Value(timelineOwnerKey{}).(*byte)
-		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd"), owner: owner}
-		r.resume(ctx, w.store)
+		owner, _ := ctx.Value(timelineOwnerKey{}).(*timelineDispatch)
+		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, store: w.store, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd"), owner: owner}
+		r.resume(ctx)
 		if v, ok = w.timelines.LoadOrStore(key, r); !ok {
 			w.timelines.Delete(fmt.Sprintf("%s#%d", task.ID, task.RetryCount-1))
+			if owner != nil {
+				owner.mu.Lock()
+				owner.keys = append(owner.keys, key)
+				owner.mu.Unlock()
+			}
 		}
 	}
 	r := v.(*timelineRecorder)
@@ -85,25 +100,32 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 	return r
 }
 
-// endTimeline flushes and frees the attempt's recorder (T-087) when ctx's
-// dispatch made it. A later write for the same attempt makes a new one that
-// resumes from the stored rows.
+// endTimeline flushes and frees the recorders ctx's dispatch made (T-087);
+// with no dispatch, task's attempt's recorder if no dispatch made it. A later
+// write for the same attempt makes a new one that resumes from the stored rows.
 func (w *Worker) endTimeline(ctx context.Context, task models.Task) {
-	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
-	owner, _ := ctx.Value(timelineOwnerKey{}).(*byte)
-	v, ok := w.timelines.Load(key)
-	if !ok || v.(*timelineRecorder).owner != owner {
-		return
+	owner, _ := ctx.Value(timelineOwnerKey{}).(*timelineDispatch)
+	keys := []string{fmt.Sprintf("%s#%d", task.ID, task.RetryCount)}
+	if owner != nil {
+		owner.mu.Lock()
+		keys, owner.keys = owner.keys, nil
+		owner.mu.Unlock()
 	}
-	if w.timelines.CompareAndDelete(key, v) {
-		v.(*timelineRecorder).Flush()
+	for _, key := range keys {
+		v, ok := w.timelines.Load(key)
+		if ok && v.(*timelineRecorder).owner == owner && w.timelines.CompareAndDelete(key, v) {
+			v.(*timelineRecorder).Flush()
+		}
 	}
 }
 
-// resume continues the numbering after the attempt's stored rows.
-func (r *timelineRecorder) resume(ctx context.Context, store models.KanbanStore) {
-	lister, ok := store.(models.TimelineLister)
+// resume continues the numbering after the attempt's stored rows. Until it
+// has read them the recorder writes nothing, so it never repeats a seq; each
+// write tries again. A store that keeps no rows has none to continue.
+func (r *timelineRecorder) resume(ctx context.Context) {
+	lister, ok := r.store.(models.TimelineLister)
 	if !ok {
+		r.resumed = true
 		return
 	}
 	rows, err := lister.ListTimelineByTask(ctx, r.taskID)
@@ -122,6 +144,7 @@ func (r *timelineRecorder) resume(ctx context.Context, store models.KanbanStore)
 		}
 	}
 	r.capped = r.seq > maxTimelineRows
+	r.resumed = true
 }
 
 // Add records one row: an agentd decision (routing, a permission verdict, a golden
@@ -215,7 +238,10 @@ func (r *timelineRecorder) flush() {
 }
 
 func (r *timelineRecorder) write(kind, correlation, summary string) {
-	if r.capped {
+	if !r.resumed {
+		r.resume(context.Background())
+	}
+	if r.capped || !r.resumed {
 		return
 	}
 	if r.seq >= maxTimelineRows {

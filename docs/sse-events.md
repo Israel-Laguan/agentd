@@ -83,7 +83,7 @@ payload (`internal/queue/worker/timeline.go`):
 | `kind` | string | `message`, `thought`, `tool_call`, `tool_update`, `plan`, `permission`, or `truncated`; agentd's own decisions add `routing` (ACP stages only), `golden`, `retry`, `handoff` |
 | `attempt` | int | The task's retry count when the row was written |
 | `agent` | string | The routed agent (`agentd` before one is routed) |
-| `seq` | int | 1, 2, 3, ... per attempt; strictly increasing, and it continues after a daemon restart |
+| `seq` | int | 1, 2, 3, ... per attempt; strictly increasing, and it continues after a daemon restart. While agentd cannot read the attempt's stored rows it writes none, rather than repeat a `seq` |
 | `summary` | string | Scrubbed and capped at 500 chars; a thought is stored as an excerpt, never in full |
 | `correlation_id` | string | Optional. The ACP tool call id: pairs `tool_call`, `tool_update` and `permission` rows |
 

@@ -30,7 +30,7 @@ type executionResolution struct {
 }
 
 func (w *Worker) dispatchProcess(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) {
-	ctx = context.WithValue(ctx, timelineOwnerKey{}, new(byte))
+	ctx = context.WithValue(ctx, timelineOwnerKey{}, &timelineDispatch{})
 	defer w.endTimeline(ctx, task) // after recoverPanic, so a panic's rows are flushed too
 	defer w.recoverPanic(ctx, task)
 	if profile.RequireReview {

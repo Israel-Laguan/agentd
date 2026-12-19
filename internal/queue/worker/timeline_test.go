@@ -290,3 +290,46 @@ func TestTimelineResumesSeqFromStoredRows(t *testing.T) {
 type storeSink struct{ models.KanbanStore }
 
 func (s storeSink) Emit(ctx context.Context, ev models.Event) error { return s.AppendEvent(ctx, ev) }
+
+// A recorder that cannot read the attempt's stored rows writes none until it
+// can, so it never repeats a seq the attempt already used.
+func TestTimelineWithoutItsHistoryNeverRepeatsASeq(t *testing.T) {
+	t.Parallel()
+	store := testutil.NewFakeStore()
+	task := testTask("t1", 1)
+	first := NewWorker(store, nil, nil, nil, storeSink{store}, WorkerOptions{})
+	first.timelineFor(context.Background(), task, "").Add("routing", "", "a")
+	first.timelineFor(context.Background(), task, "").Add("routing", "", "b")
+	broken := &flakyTimelines{KanbanStore: store, fail: true}
+	restarted := NewWorker(broken, nil, nil, nil, storeSink{store}, WorkerOptions{})
+	r := restarted.timelineFor(context.Background(), task, "")
+	r.Add("retry", "", "lost")
+	broken.fail = false
+	r.Add("retry", "", "c")
+	rows, _ := store.ListTimelineByTask(context.Background(), "t1")
+	seqs := map[int]bool{}
+	for _, row := range rows {
+		var e TimelineEvent
+		_ = json.Unmarshal([]byte(row.Payload), &e)
+		if seqs[e.Seq] {
+			t.Fatalf("seq %d written twice: %d rows", e.Seq, len(rows))
+		}
+		seqs[e.Seq] = true
+	}
+	if len(rows) != 3 || !seqs[3] {
+		t.Fatalf("rows = %d, seqs = %v; want a, b, then c as seq 3", len(rows), seqs)
+	}
+}
+
+// flakyTimelines fails ListTimelineByTask while fail is set.
+type flakyTimelines struct {
+	models.KanbanStore
+	fail bool
+}
+
+func (s *flakyTimelines) ListTimelineByTask(ctx context.Context, taskID string) ([]models.Event, error) {
+	if s.fail {
+		return nil, errors.New("history unavailable")
+	}
+	return s.KanbanStore.(models.TimelineLister).ListTimelineByTask(ctx, taskID)
+}
