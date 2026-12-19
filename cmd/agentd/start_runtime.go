@@ -49,10 +49,12 @@ func buildStartRuntime(ctx context.Context, cfg config.Config, store models.Kanb
 	intake := frontdesk.NewIntakeProcessor(store, stage.NewModelAgent(deps.gateway), deps.emitter, cfg.Gateway.TruncatorImpl(deps.gateway, deps.breaker), cfg.Gateway.Truncator.MaxInputChars).WithPhaseCap(maxTasks)
 	daemon, err := buildDaemon(ctx, store, worker, intake, deps, cfg, startOpts, ledger)
 	if err != nil {
+		_ = worker.Close() // the ACP runtime's listener and socket dir; nothing else owns them yet
 		return nil, nil, err
 	}
 	server, err := buildAPIServer(store, deps, cfg, ledger)
 	if err != nil {
+		_ = worker.Close()
 		return nil, nil, err
 	}
 	return daemon, server, nil
