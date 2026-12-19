@@ -39,7 +39,7 @@ type TimelineEvent struct {
 }
 
 // timelineRecorder writes one attempt's timeline. It numbers its own rows, so
-// seq is strictly increasing per task however many workers run. A run of
+// seq is strictly increasing per attempt however many workers run. A run of
 // consecutive thought or message chunks is one row holding the head of the run
 // (at most maxTimelineSummary characters), written when another kind arrives.
 type timelineRecorder struct {
