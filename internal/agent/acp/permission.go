@@ -210,34 +210,40 @@ func commandOf(raw any) string {
 // would run under a name no hook gates. Package installs are refused outright,
 // since an approve-all client ran `npx -y <unknown package>` (docs/acp-agents.md).
 // A read-only session refuses every write, and a no-workspace session refuses
-// every call. With no Permitter every call is refused.
-func decide(ctx context.Context, permit Permitter, p Permission, readOnly, noWorkspace bool) Verdict {
+// every call. With no Permitter every call is refused. own reports a verdict
+// the driver gave itself, which the Permitter never saw.
+func decide(ctx context.Context, permit Permitter, p Permission, readOnly, noWorkspace bool) (v Verdict, own bool) {
 	switch {
 	case noWorkspace:
-		return Verdict{Reason: "the stage has no workspace access"}
+		return Verdict{Reason: "the stage has no workspace access"}, true
 	case p.Tool == "":
-		return Verdict{Reason: fmt.Sprintf("tool kind %q is not one agentd can check", p.Kind)}
+		return Verdict{Reason: fmt.Sprintf("tool kind %q is not one agentd can check", p.Kind)}, true
 	case readOnly && p.Tool == "write":
-		return Verdict{Reason: "the session is read-only"}
+		return Verdict{Reason: "the session is read-only"}, true
 	case p.Tool == "bash" && p.Command == "":
-		return Verdict{Reason: "the command is unknown"}
+		return Verdict{Reason: "the command is unknown"}, true
 	case p.Tool == "bash" && packageInstall.MatchString(p.Command):
-		return Verdict{Reason: "package installs are not allowed"}
+		return Verdict{Reason: "package installs are not allowed"}, true
 	case permit == nil:
-		return Verdict{Reason: "no permission check is configured"}
+		return Verdict{Reason: "no permission check is configured"}, true
 	}
 	v, err := permit(ctx, p)
 	if err != nil {
-		return Verdict{Reason: "permission check failed: " + err.Error()}
+		return Verdict{Reason: "permission check failed: " + err.Error()}, true
 	}
-	return v
+	return v, false
 }
 
 // decideAll answers every part of one request; the first refusal answers it.
-func decideAll(ctx context.Context, permit Permitter, perms []Permission, readOnly, noWorkspace bool) Verdict {
+// A refusal of the driver's own goes to onRefusal, once (T-087).
+func decideAll(ctx context.Context, permit Permitter, perms []Permission, readOnly, noWorkspace bool, onRefusal func(Permission, Verdict)) Verdict {
 	var v Verdict
 	for _, p := range perms {
-		if v = decide(ctx, permit, p, readOnly, noWorkspace); !v.Allow || v.Suspend {
+		var own bool
+		if v, own = decide(ctx, permit, p, readOnly, noWorkspace); !v.Allow || v.Suspend {
+			if own && onRefusal != nil {
+				onRefusal(p, v)
+			}
 			return v
 		}
 	}

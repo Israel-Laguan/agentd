@@ -109,7 +109,8 @@ const clineRules = "# agentd\n\nNever guess a detail the task does not give you.
 // model is CLINE_MODEL, since the session ignores the file's (it ran cline's
 // paid default). Cline's hub daemon starts inside the jail and dies with its PID
 // namespace.
-// shortcut: cline may refresh its token into the run's copy, which is then dropped; write it back if a rotated token ever breaks the user's login.
+// A token cline refreshes into the run's copy is dropped with the run, never
+// written back to the user's file (B-105, docs/acp-presets.md#cline-token-refresh).
 func clineHome(l Launch) ([]string, error) {
 	if l.MCPURL == "" {
 		return nil, fmt.Errorf("acp: cline needs agentd's MCP url for its settings file")

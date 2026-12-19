@@ -68,6 +68,10 @@ type Request struct {
 	MCPServers []acpsdk.McpServer
 	// Permit answers the agent's permission requests; nil refuses them all.
 	Permit Permitter
+	// OnRefusal, when set, sees each refusal the driver makes itself, before
+	// or instead of Permit (read-only, package install, unknown call), so an
+	// audit can record what Permit never saw.
+	OnRefusal func(Permission, Verdict)
 	// OnUpdate, when set, sees every session/update of the turn in order.
 	OnUpdate func(acpsdk.SessionUpdate)
 	// ReadOnly refuses every write the agent asks permission for, before the

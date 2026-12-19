@@ -30,7 +30,7 @@ type Worker struct {
 	attempts attemptRecords
 	// timelines holds one recorder per task attempt, so every writer of an
 	// attempt's timeline shares its seq.
-	// shortcut: entries are never freed (about 100 bytes per attempt); drop them when an attempt ends if a long-lived daemon shows it.
+	// endTimeline frees an entry when the dispatch that made it ends (T-087).
 	timelines sync.Map
 	store     models.KanbanStore
 	gateway   gateway.AIGateway

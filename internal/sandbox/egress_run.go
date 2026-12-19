@@ -5,6 +5,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"agentd/internal/sandbox/egress"
 )
@@ -15,8 +16,9 @@ import (
 type EgressRun struct {
 	Executor *BashExecutor
 	Home     string
-	// Close stops the proxy and removes the home with the login copied into
-	// it. Call it once the agent process has exited.
+	// Close stops the proxy, ends its tunnels and waits for them (B-104),
+	// then removes the home with the login copied into it. Call it once the
+	// agent process has exited; later calls do nothing.
 	Close func()
 }
 
@@ -40,10 +42,11 @@ func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, exec
 	go func() { _ = proxy.Serve(ln) }()
 	run := *e
 	run.Egress = &Egress{Forwarder: forwarder, ProxySocket: socket, MCPSocket: mcpSocket, Home: home, Executable: executable}
-	return EgressRun{Executor: &run, Home: home, Close: func() {
+	return EgressRun{Executor: &run, Home: home, Close: sync.OnceFunc(func() {
+		_ = proxy.Close()
 		_ = ln.Close()
 		_ = os.RemoveAll(dir)
-	}}, nil
+	})}, nil
 }
 
 func listenRun(home, socket string) (net.Listener, error) {

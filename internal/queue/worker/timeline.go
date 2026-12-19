@@ -49,24 +49,46 @@ type timelineRecorder struct {
 	projectID string
 	attempt   int
 	agent     string
+	owner     *timelineDispatch // the dispatch that made it
+	store     models.KanbanStore
 	mu        sync.Mutex
 	seq       int
 	capped    bool
+	resumed   bool // the attempt's stored rows were read, so seq continues them
 	pending   struct{ kind, text string }
+}
+
+// timelineOwnerKey marks a ctx as one dispatch's (*timelineDispatch), so
+// endTimeline frees only the recorders that dispatch made: a golden-check retry
+// keeps the retry count, and the old dispatch's late cleanup must not free the
+// next one's.
+type timelineOwnerKey struct{}
+
+// timelineDispatch is the keys of the recorders one dispatch made, including
+// one under a retry count its own failure raised.
+type timelineDispatch struct {
+	mu   sync.Mutex
+	keys []string
 }
 
 // timelineFor returns the recorder of task's current attempt, creating it on first use and
 // resuming its seq from the stored rows, so a restart does not restart the numbering.
-// A non-empty agent names the routed agent for later rows.
-// shortcut: one recorder per task stays after its last attempt (a few hundred bytes); evict when attempts end if a long-lived daemon shows it.
+// A non-empty agent names the routed agent for later rows. endTimeline frees it
+// when the attempt ends.
 func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string) *timelineRecorder {
 	key := fmt.Sprintf("%s#%d", task.ID, task.RetryCount)
 	v, ok := w.timelines.Load(key)
 	if !ok {
-		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd")}
-		r.resume(ctx, w.store)
+		owner, _ := ctx.Value(timelineOwnerKey{}).(*timelineDispatch)
+		r := &timelineRecorder{sink: w.sink, scrub: w.sandboxScrubber, store: w.store, taskID: task.ID, projectID: task.ProjectID, attempt: task.RetryCount, agent: cmp.Or(agent, "agentd"), owner: owner}
+		r.resume(ctx)
 		if v, ok = w.timelines.LoadOrStore(key, r); !ok {
 			w.timelines.Delete(fmt.Sprintf("%s#%d", task.ID, task.RetryCount-1))
+			if owner != nil {
+				owner.mu.Lock()
+				owner.keys = append(owner.keys, key)
+				owner.mu.Unlock()
+			}
 		}
 	}
 	r := v.(*timelineRecorder)
@@ -78,10 +100,32 @@ func (w *Worker) timelineFor(ctx context.Context, task models.Task, agent string
 	return r
 }
 
-// resume continues the numbering after the attempt's stored rows.
-func (r *timelineRecorder) resume(ctx context.Context, store models.KanbanStore) {
-	lister, ok := store.(models.TimelineLister)
+// endTimeline flushes and frees the recorders ctx's dispatch made (T-087);
+// with no dispatch, task's attempt's recorder if no dispatch made it. A later
+// write for the same attempt makes a new one that resumes from the stored rows.
+func (w *Worker) endTimeline(ctx context.Context, task models.Task) {
+	owner, _ := ctx.Value(timelineOwnerKey{}).(*timelineDispatch)
+	keys := []string{fmt.Sprintf("%s#%d", task.ID, task.RetryCount)}
+	if owner != nil {
+		owner.mu.Lock()
+		keys, owner.keys = owner.keys, nil
+		owner.mu.Unlock()
+	}
+	for _, key := range keys {
+		v, ok := w.timelines.Load(key)
+		if ok && v.(*timelineRecorder).owner == owner && w.timelines.CompareAndDelete(key, v) {
+			v.(*timelineRecorder).Flush()
+		}
+	}
+}
+
+// resume continues the numbering after the attempt's stored rows. Until it
+// has read them the recorder writes nothing, so it never repeats a seq; each
+// write tries again. A store that keeps no rows has none to continue.
+func (r *timelineRecorder) resume(ctx context.Context) {
+	lister, ok := r.store.(models.TimelineLister)
 	if !ok {
+		r.resumed = true
 		return
 	}
 	rows, err := lister.ListTimelineByTask(ctx, r.taskID)
@@ -100,6 +144,7 @@ func (r *timelineRecorder) resume(ctx context.Context, store models.KanbanStore)
 		}
 	}
 	r.capped = r.seq > maxTimelineRows
+	r.resumed = true
 }
 
 // Add records one row: an agentd decision (routing, a permission verdict, a golden
@@ -140,25 +185,33 @@ func (r *timelineRecorder) OnUpdate(u acpsdk.SessionUpdate) {
 	}
 }
 
-// Permit records each verdict the next permitter gives; a refusal also writes an ACP_PERMISSION_DENIED event, the audit record.
-// shortcut: the driver's own refusals (read-only, package installs, unknown calls) never reach next, so they leave no row; add them if audits need them.
+// Permit records each verdict the next permitter gives. The driver's own
+// refusals never reach next; they come through Verdict as the request's
+// OnRefusal (T-087), so each verdict is recorded once.
 func (r *timelineRecorder) Permit(next acp.Permitter) acp.Permitter {
 	return func(ctx context.Context, p acp.Permission) (acp.Verdict, error) {
 		v, err := next(ctx, p)
 		if err != nil {
 			return v, err
 		}
-		summary := fmt.Sprintf("%s allowed", p.Tool)
-		if !v.Allow {
-			summary = fmt.Sprintf("%s denied: %s", p.Tool, v.Reason)
-			if v.Suspend {
-				summary = fmt.Sprintf("%s suspended: %s", p.Tool, v.Reason)
-			}
-			r.emit(models.EventTypeACPPermissionDenied, r.clip(summary))
-		}
-		r.Add("permission", p.ToolCallID, summary)
+		r.Verdict(p, v)
 		return v, nil
 	}
+}
+
+// Verdict writes one permission row; a refusal also writes an
+// ACP_PERMISSION_DENIED event, the audit record.
+func (r *timelineRecorder) Verdict(p acp.Permission, v acp.Verdict) {
+	tool := cmp.Or(p.Tool, p.Kind)
+	summary := fmt.Sprintf("%s allowed", tool)
+	if !v.Allow {
+		summary = fmt.Sprintf("%s denied: %s", tool, v.Reason)
+		if v.Suspend {
+			summary = fmt.Sprintf("%s suspended: %s", tool, v.Reason)
+		}
+		r.emit(models.EventTypeACPPermissionDenied, r.clip(summary))
+	}
+	r.Add("permission", p.ToolCallID, summary)
 }
 
 // chunk keeps the head of a run: text past the cap (and the scrubber's slack) is dropped.
@@ -185,7 +238,10 @@ func (r *timelineRecorder) flush() {
 }
 
 func (r *timelineRecorder) write(kind, correlation, summary string) {
-	if r.capped {
+	if !r.resumed {
+		r.resume(context.Background())
+	}
+	if r.capped || !r.resumed {
 		return
 	}
 	if r.seq >= maxTimelineRows {

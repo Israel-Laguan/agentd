@@ -14,6 +14,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -32,15 +33,129 @@ type Proxy struct {
 	// loopback and unspecified addresses after name resolution; tests set it
 	// to route a listed name to a local server.
 	Dial func(ctx context.Context, network, address string) (net.Conn, error)
+
+	// The proxy owns its hijacked tunnels, which http.Server no longer tracks
+	// (B-104): Close ends them and waits for every handler and splice.
+	mu       sync.Mutex
+	closed   bool
+	server   *http.Server
+	tunnels  map[net.Conn]struct{}
+	handlers sync.WaitGroup
+	stop     chan struct{}
+	done     chan struct{} // closed once the first Close has finished
 }
 
-// Serve answers CONNECT requests on ln until ln is closed.
+// Serve answers CONNECT requests on ln until ln or the proxy is closed.
 func (p *Proxy) Serve(ln net.Listener) error {
 	server := &http.Server{Handler: p, ReadHeaderTimeout: 10 * time.Second}
+	p.mu.Lock()
+	if p.closed {
+		p.mu.Unlock()
+		_ = ln.Close()
+		return http.ErrServerClosed
+	}
+	p.server = server
+	p.mu.Unlock()
 	return server.Serve(ln)
 }
 
+// Close stops serving, cancels in-flight dials, closes every tunnel at both
+// ends and waits for their goroutines. It is safe to call more than once. A
+// tunnel stays open for as long as the run, however idle: no short timeout
+// cuts a long model response.
+func (p *Proxy) Close() error {
+	p.mu.Lock()
+	if p.closed {
+		done := p.done
+		p.mu.Unlock()
+		<-done
+		return nil
+	}
+	p.closed = true
+	p.done = make(chan struct{})
+	defer close(p.done)
+	close(p.stopped())
+	server, tunnels := p.server, p.tunnels
+	p.tunnels = nil
+	p.mu.Unlock()
+	var err error
+	if server != nil {
+		err = server.Close()
+	}
+	for conn := range tunnels {
+		_ = conn.Close()
+	}
+	p.handlers.Wait()
+	return err
+}
+
+// stopped is closed by Close; p.mu must be held.
+func (p *Proxy) stopped() chan struct{} {
+	if p.stop == nil {
+		p.stop = make(chan struct{})
+	}
+	return p.stop
+}
+
+// enter counts a handler in, unless the proxy is closed.
+func (p *Proxy) enter() (<-chan struct{}, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		return nil, false
+	}
+	p.handlers.Add(1)
+	return p.stopped(), true
+}
+
+// track registers a tunnel's connections. After Close it closes them instead,
+// so a dial that raced shutdown cannot survive it.
+func (p *Proxy) track(conns ...net.Conn) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.closed {
+		for _, conn := range conns {
+			_ = conn.Close()
+		}
+		return false
+	}
+	if p.tunnels == nil {
+		p.tunnels = map[net.Conn]struct{}{}
+	}
+	for _, conn := range conns {
+		p.tunnels[conn] = struct{}{}
+	}
+	return true
+}
+
+func (p *Proxy) untrack(conns ...net.Conn) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, conn := range conns {
+		delete(p.tunnels, conn)
+	}
+}
+
 func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	stop, ok := p.enter()
+	if !ok {
+		http.Error(w, "egress: proxy closed", http.StatusServiceUnavailable)
+		return
+	}
+	defer p.handlers.Done()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go func() {
+		select {
+		case <-stop:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	p.tunnel(ctx, w, r)
+}
+
+func (p *Proxy) tunnel(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	target := r.Host
 	if r.Method != http.MethodConnect {
 		refuse(w, r.Method, target, "only CONNECT is proxied")
@@ -51,7 +166,7 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		refuse(w, r.Method, target, "not on the egress allowlist")
 		return
 	}
-	upstream, err := p.dial(r.Context(), p.Allow[listed])
+	upstream, err := p.dial(ctx, p.Allow[listed])
 	if errors.Is(err, errLoopback) {
 		refuse(w, r.Method, target, err.Error())
 		return
@@ -67,6 +182,10 @@ func (p *Proxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "egress: tunnel unavailable", http.StatusInternalServerError)
 		return
 	}
+	if !p.track(client, upstream) {
+		return
+	}
+	defer p.untrack(client, upstream)
 	_, err = io.WriteString(client, "HTTP/1.1 200 Connection established\r\n\r\n")
 	if n := buffered.Reader.Buffered(); err == nil && n > 0 {
 		early, _ := buffered.Peek(n)

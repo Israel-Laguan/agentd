@@ -83,7 +83,7 @@ payload (`internal/queue/worker/timeline.go`):
 | `kind` | string | `message`, `thought`, `tool_call`, `tool_update`, `plan`, `permission`, or `truncated`; agentd's own decisions add `routing` (ACP stages only), `golden`, `retry`, `handoff` |
 | `attempt` | int | The task's retry count when the row was written |
 | `agent` | string | The routed agent (`agentd` before one is routed) |
-| `seq` | int | 1, 2, 3, ... per attempt; strictly increasing, and it continues after a daemon restart |
+| `seq` | int | 1, 2, 3, ... per attempt; strictly increasing, and it continues after a daemon restart. While agentd cannot read the attempt's stored rows it writes none, rather than repeat a `seq` |
 | `summary` | string | Scrubbed and capped at 500 chars; a thought is stored as an excerpt, never in full |
 | `correlation_id` | string | Optional. The ACP tool call id: pairs `tool_call`, `tool_update` and `permission` rows |
 
@@ -99,3 +99,13 @@ LLM outages) or at the start of the next one (an agent failure).
 A permission agentd refuses an ACP agent also writes an `ACP_PERMISSION_DENIED`
 event (SSE name `acp_permission_denied`, payload: the scrubbed summary text),
 the audit record of the denial; the ACP path writes no `TOOL_RESULT`.
+Some calls are refused by the ACP driver itself, before any hook runs:
+
+- a write in a read-only stage;
+- a package install;
+- a call of a kind agentd cannot check, such as a webfetch;
+- any workspace call in a stage with no workspace access. agentd's own session tools, such as `agentd__report_outcome`, skip the permission check and stay allowed.
+
+Each of these refusals also writes one `permission` row and one `ACP_PERMISSION_DENIED` event (T-087). The row is subject to the 500-row cap above, and the event is not: after the cap, a refusal still writes its event. The row and the event are two separate writes, so if one fails the other can still be stored; a failure is logged and not retried. For a call of a kind agentd cannot check, the row names the ACP kind (`fetch denied: ...`). A verdict that the hooks gave is never recorded twice.
+
+Rows have no `phase` or `purpose` field, and model-routed stages have no `routing` row. Both were left out on purpose and deferred in T-087: a `routing` row is written only for ACP stages.

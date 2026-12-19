@@ -36,10 +36,25 @@ Each call:
 
 Limits:
 
-- **Cline may refresh its token** into the run's copy, which is removed with the run. If cline rotates refresh tokens, your own `providers.json` would hold a used one. Not observed in SP-025.
+- **Cline may refresh its token** into the run's copy, which is removed with the run. agentd never writes it back: see [Cline token refresh](#cline-token-refresh).
 - **Cold start is per call:** every call starts a new agent process and copies the login and seed files (about 11 MB for opencode).
 - **The daemon's MCP socket** lives in `$TMPDIR/agentd-mcp-*` until the daemon shuts the ACP runtime down, and the cleanup removes the directory with it.
 - **A run killed before it closes** (the daemon or the process killed) leaves its directory, login copy included, in `$TMPDIR` (owner-only).
+
+## Cline token refresh
+
+agentd only reads your login file. Each run gets a copy, and the copy is deleted when the run ends. A token that cline refreshes during the run goes with it.
+
+agentd never writes the copy back (B-105). The run home is writable by the agent, which runs untrusted code. A write-back would let anything in that home edit your real login: other providers, account fields, or a link to a different file.
+
+The risk this leaves: if cline ever rotates refresh tokens and invalidates the old one, your own `providers.json` would hold a used token after a run. Every later cline run, and your own cline, would then fail to sign in. S19 saw no rotation (the token hashes and `updatedAt` did not change), but nothing guarantees it.
+
+To limit the damage:
+
+- **Use a dedicated login for agentd.** Sign cline in under an account, or a ClinePass, kept only for agent runs, not the one you work with.
+- **If a run reports a login error**, sign cline in again outside agentd with cline's own sign-in. The next run copies the fresh login.
+
+`TestClineRunHomeChangesNeverReachTheSourceLogin` (`internal/agent/acp`) pins this with synthetic credentials. A refreshed token and a link to the source in the run home both leave the source byte-for-byte unchanged, and the next run copies the original token.
 
 ## Live smoke (2026-11-05)
 

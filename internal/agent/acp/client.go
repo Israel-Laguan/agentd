@@ -199,7 +199,7 @@ func (c *client) RequestPermission(_ context.Context, p acpsdk.RequestPermission
 	perm := perms[0]
 	v := Verdict{Allow: true}
 	if !ownTool(perm, s.req.MCPServers) {
-		v = decideAll(s.ctx, s.req.Permit, perms, s.req.ReadOnly, s.req.NoWorkspace)
+		v = decideAll(s.ctx, s.req.Permit, perms, s.req.ReadOnly, s.req.NoWorkspace, s.req.OnRefusal)
 	}
 	if !v.Allow || v.Suspend {
 		// No command: it may carry a secret, and this log line is not scrubbed.

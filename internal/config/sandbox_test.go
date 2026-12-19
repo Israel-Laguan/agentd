@@ -118,3 +118,20 @@ func TestLoadSandboxConfigBackendCustom(t *testing.T) {
 		t.Fatalf("Backend = %q, want filter-only", cfg.Backend)
 	}
 }
+
+// T-081: an ACP agent's limits default to 4 GiB virtual and 600 CPU seconds,
+// and the config overrides them.
+func TestLoadSandboxConfigAgentLimits(t *testing.T) {
+	v := viper.New()
+	setSandboxDefaults(v)
+	cfg := loadSandboxConfig(v)
+	if cfg.AgentLimits.AddressSpaceBytes != 4<<30 || cfg.AgentLimits.CPUSeconds != 600 {
+		t.Fatalf("default AgentLimits = %+v, want 4 GiB and 600 s", cfg.AgentLimits)
+	}
+	v.Set("sandbox.agent_limits.address_space_bytes", uint64(8<<30))
+	v.Set("sandbox.agent_limits.cpu_seconds", 1200)
+	cfg = loadSandboxConfig(v)
+	if cfg.AgentLimits.AddressSpaceBytes != 8<<30 || cfg.AgentLimits.CPUSeconds != 1200 {
+		t.Fatalf("configured AgentLimits = %+v, want 8 GiB and 1200 s", cfg.AgentLimits)
+	}
+}

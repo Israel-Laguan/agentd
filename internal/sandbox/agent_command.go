@@ -36,14 +36,40 @@ func (e *BashExecutor) AgentCommand(ctx context.Context, workspacePath string, a
 	for i, arg := range argv {
 		quoted[i] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
 	}
-	// shortcut: no ulimit wrapper (withResourceLimits); agents need Node's memory. Add limits per preset if one runs away.
-	cmd, _, err := e.startCommand(ctx, workspace, Payload{WorkspacePath: workspacePath, ReadOnlyWorkspace: readOnly}, strings.Join(quoted, " "))
+	limits := e.agentLimits()
+	shell := fmt.Sprintf(agentLimitScript, toKilobytes(limits.AddressSpaceBytes), limits.CPUSeconds) + strings.Join(quoted, " ")
+	cmd, _, err := e.startCommand(ctx, workspace, Payload{WorkspacePath: workspacePath, ReadOnlyWorkspace: readOnly}, shell, nil)
 	if err != nil {
 		return nil, err
 	}
 	cmd.Stdin = nil
 	return cmd, nil
 }
+
+// Default agent limits (T-081). A synthetic Node 24 ACP agent peaked at
+// 1.41 GiB virtual and 0.12 s CPU over 500 prompts; V8 reserves address space
+// well beyond what it touches, so the cap is on virtual size, not RSS.
+const (
+	defaultAgentAddressSpaceBytes = 4 << 30
+	defaultAgentCPUSeconds        = 600
+)
+
+func (e *BashExecutor) agentLimits() ResourceLimits {
+	limits := e.AgentLimits
+	if limits.AddressSpaceBytes == 0 {
+		limits.AddressSpaceBytes = defaultAgentAddressSpaceBytes
+	}
+	if limits.CPUSeconds == 0 {
+		limits.CPUSeconds = defaultAgentCPUSeconds
+	}
+	return limits
+}
+
+// agentLimitScript sets the agent's limits (KiB, seconds), soft and hard, in
+// the shell that then runs it, so the agent and its children cannot raise
+// them. A limit that cannot be set stops the start instead of running the
+// agent unbounded.
+const agentLimitScript = "ulimit -v %d && ulimit -t %d || { echo 'agentd: cannot set the agent resource limits' >&2; exit 125; }\n"
 
 // refuseEgressHomeInsideReadOnlyWorkspace refuses a home that overlaps the
 // workspace. Egress binds its home after the workspace, so a home under or
