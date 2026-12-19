@@ -108,3 +108,30 @@ func TestUpdateTaskCriteriaRejectsRunning(t *testing.T) {
 		t.Fatalf("stored task = %+v, error = %v", fresh, err)
 	}
 }
+
+// A completed task that had no golden criteria cannot gain them (they would
+// never run), but its other criteria can still change (T-076, PR 191 review).
+func TestUpdateTaskCriteriaRefusesGoldenOnACompletedTaskWithout(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	task := seedTaskWithHistory(t, store, ctx)
+	claimed, err := store.ClaimNextReadyTasks(ctx, 1)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim task: %+v, %v", claimed, err)
+	}
+	running, err := store.MarkTaskRunning(ctx, task.ID, claimed[0].UpdatedAt, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := store.UpdateTaskState(ctx, running.ID, running.UpdatedAt, models.TaskStateCompleted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden := []models.GoldenCriterion{{Criterion: "tests pass", CheckCommand: "true"}}
+	if _, err := store.UpdateTaskCriteria(ctx, done.ID, done.UpdatedAt, []string{"tests pass"}, golden); !errors.Is(err, models.ErrStateConflict) {
+		t.Fatalf("golden added to a completed task: err = %v, want ErrStateConflict", err)
+	}
+	if _, err := store.UpdateTaskCriteria(ctx, done.ID, done.UpdatedAt, []string{"tests pass"}, nil); err != nil {
+		t.Fatalf("plain criteria update on a completed task: %v", err)
+	}
+}
