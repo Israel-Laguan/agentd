@@ -104,8 +104,8 @@ Some calls are refused by the ACP driver itself, before any hook runs:
 - a write in a read-only stage;
 - a package install;
 - a call of a kind agentd cannot check, such as a webfetch;
-- any call in a stage with no workspace access.
+- any workspace call in a stage with no workspace access. agentd's own session tools, such as `agentd__report_outcome`, skip the permission check and stay allowed.
 
-Each of these refusals also writes one `permission` row and one `ACP_PERMISSION_DENIED` event (T-087). For a call of a kind agentd cannot check, the row names the ACP kind (`fetch denied: ...`). A verdict that the hooks gave is never recorded twice.
+Each of these refusals also writes one `permission` row and one `ACP_PERMISSION_DENIED` event (T-087). The row is subject to the 500-row cap above, and the event is not: after the cap, a refusal still writes its event. The row and the event are two separate writes, so if one fails the other can still be stored; a failure is logged and not retried. For a call of a kind agentd cannot check, the row names the ACP kind (`fetch denied: ...`). A verdict that the hooks gave is never recorded twice.
 
 Rows have no `phase` or `purpose` field, and model-routed stages have no `routing` row. Both were left out on purpose and deferred in T-087: a `routing` row is written only for ACP stages.
