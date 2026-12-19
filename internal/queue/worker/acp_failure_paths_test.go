@@ -3,15 +3,20 @@ package worker
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"agentd/internal/agent/acp/fakeagent"
+	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/queue/safety"
 	"agentd/internal/sandbox"
+	"agentd/internal/stage"
+
+	acpsdk "github.com/coder/acp-go-sdk"
 )
 
 // A call that never started its agent is still a call: the failed start is
@@ -58,5 +63,34 @@ func TestACPCompletionOnAHalfOpenBreakerRunsTheProviderProbe(t *testing.T) {
 		if probes != 1 || breaker.State() != tc.want {
 			t.Errorf("%s: probes = %d, breaker = %s; want 1 probe and %s", tc.name, probes, breaker.State(), tc.want)
 		}
+	}
+}
+
+// T-076 (PR 183 review): a planning stage routed to an acp agent reads the
+// workspace (the raised-level split rule exists so an L3 agent can look at
+// the code) and still cannot write: it runs read-only, not with no access,
+// so a preset that asks before a read is answered like one that does not.
+func TestACPRoutedPlanningStageMayReadTheWorkspace(t *testing.T) {
+	t.Parallel()
+	w, _, task, project, _, _, roLog := acpFixture(t, "split me", true)
+	ctx, cancel := context.WithTimeout(gateway.WithTaskID(context.Background(), task.ID), 30*time.Second)
+	defer cancel()
+	script := fakeagent.Script(
+		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindRead, Title: "read", RawInput: map[string]any{"path": "main.go"}}},
+		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindEdit, Title: "write", RawInput: map[string]any{"path": "main.go", "content": "x"}}},
+		validReport)
+	res, err := w.taskCreationAgent(task, project).Call(ctx, stage.StageRequest{
+		Stage: stage.StageTaskCreation, Purpose: gateway.PurposeCreateSplitTask,
+		Context:  []spec.PromptMessage{{Role: "user", Content: script}},
+		Contract: stage.NewContract[acpOut](), AgentID: task.AgentID, Attrs: gateway.AttrsForTask(true),
+	})
+	if err != nil {
+		t.Fatalf("split: %v", err)
+	}
+	if got := res.Progress; !strings.Contains(got, "permission: allow_once") || !strings.Contains(got, "permission: reject_once") {
+		t.Fatalf("agent text = %q; want the read allowed and the write refused", got)
+	}
+	if got := roLog.all(); len(got) != 1 || !got[0] {
+		t.Fatalf("readOnly args = %v; want the workspace bound read-only", got)
 	}
 }

@@ -97,6 +97,13 @@ func (r routedStageAgent) Call(ctx context.Context, req stage.StageRequest) (sta
 	if err != nil {
 		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: load the task's profile: %w", d.Agent, err)
 	}
+	// A planning stage asks no access because a model call has none to give; on
+	// an acp agent it reads the workspace (a code task is routed to one so it can
+	// look), and writes stay refused. AccessNone would bind the workspace
+	// read-only anyway and refuse only the reads a preset asks for.
+	if req.Access == stage.AccessNone {
+		req.Access = stage.AccessReadOnly
+	}
 	return r.w.callACP(ctx, r.task, r.project, *profile, d, a, req, nil, false)
 }
 
