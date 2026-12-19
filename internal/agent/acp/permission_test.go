@@ -104,6 +104,26 @@ func TestEveryPathOfAMultiFileReadPassesTheHooks(t *testing.T) {
 	}
 }
 
+// A write that names several files carries each one's own content, so the
+// credential check sees what every file would get (T-076, PR 185 review).
+func TestEachFileOfABatchedWriteCarriesItsOwnContent(t *testing.T) {
+	t.Parallel()
+	hooks := &recorder{verdict: Verdict{Allow: true}}
+	_, err := call(t, fakeDriver(t, Config{}), Request{Permit: hooks.permit},
+		askStep(acpsdk.ToolKindEdit, map[string]any{"files": []any{
+			map[string]any{"path": "a.env", "content": "AKIAEXAMPLE"},
+			map[string]any{"path": "b.go", "new_string": "package b"},
+		}}))
+	var args []string
+	for _, p := range hooks.calls() {
+		args = append(args, p.Args)
+	}
+	want := []string{`{"content":"AKIAEXAMPLE","path":"a.env"}`, `{"content":"package b","path":"b.go"}`}
+	if err != nil || !slices.Equal(args, want) {
+		t.Fatalf("err = %v, hooks saw %q; want %q", err, args, want)
+	}
+}
+
 // cline asks before every tool, its MCP tools as kind other titled
 // server__tool (live smoke, 2026-11-05). agentd's own server's tools are
 // allowed with no hook, in a no-workspace session too; another server's are not.
