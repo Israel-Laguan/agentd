@@ -233,11 +233,6 @@ func (w *Worker) assembleStageContext(ctx context.Context, task models.Task, pro
 			messages = append(messages, *handoff)
 		}
 	}
-	if forACP {
-		if failure := w.attempts.lastFailure(task.ID); failure != nil {
-			messages = append(messages, gateway.PromptMessage{Role: "user", Content: fmt.Sprintf("The first failed command in the previous attempt was %q. Failure: %s", failure.command, failure.failure), Section: gateway.SectionComments})
-		}
-	}
 	return messages, nil
 }
 

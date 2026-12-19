@@ -27,7 +27,6 @@ import (
 const DefaultMaxRetries = 3
 
 type Worker struct {
-	attempts attemptRecords
 	// timelines holds one recorder per task attempt, so every writer of an
 	// attempt's timeline shares its seq.
 	// endTimeline frees an entry when the dispatch that made it ends (T-087).
