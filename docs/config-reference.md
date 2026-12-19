@@ -243,7 +243,7 @@ Cron schedules live in `<home>/agentd.crontab`.
 | `queued_reconcile_after` | Min age before resetting stale `QUEUED` claims; independent of `task_deadline`. |
 | `golden_cycle_cap` | Failed golden-check cycles before a task goes to `FAILED_REQUIRES_HUMAN` (default `5`). |
 | `golden_stall_cap` | Consecutive failed cycles without more passing checks before `FAILED_REQUIRES_HUMAN` (default `2`). |
-| `token_budget` | Worker-level per-task token cap; `0` = unlimited. `gateway.budget` (`tokens_per_task`) is not implemented (parsed and ignored); use this key. |
+| `token_budget` | Worker-level per-task token cap; `0` = unlimited. An agent that reports no usage (the cline preset) is not counted against it. `gateway.budget` (`tokens_per_task`) is not implemented (parsed and ignored); use this key. |
 | `hitl.legacy_handoff_timeout` | Prompt/permission/healing/provider handoffs. Tool approval uses `agentic.approval_gates.timeout`; review and clarification use a fixed 30m. |
 | `split.max_depth` | Max parent→child split generations before a HUMAN handoff, for the healing split (`0` = no cap; default `2`). Replaces the removed legacy `max_breakdown_depth` key. |
 | `split.max_subtasks` | Max subtasks from one split (`0` = no cap; default `5`). Replaces the removed legacy `max_subtasks_per_breakdown` key. |
