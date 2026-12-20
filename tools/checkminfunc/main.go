@@ -34,7 +34,6 @@ var defaultExcludes = []string{
 	"**/generated/**",
 	"**/*_test.go",
 	"internal/testutil/**",
-	"_harness/**",
 }
 
 func main() {
