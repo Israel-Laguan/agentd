@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"strings"
 	"time"
 
 	"agentd/internal/models"
@@ -28,7 +30,7 @@ func (p *process) fail(ctx context.Context, op string, err error) error {
 	// The quota check names the agent's error before the dead-process branch:
 	// a quota error from an agent that exits right after reporting it is still
 	// a quota error, not a plain process exit.
-	if quotaError.MatchString(err.Error()) {
+	if p.quotaRefused(err.Error()) {
 		return fmt.Errorf("%w: acp agent: %s: %v", models.ErrLLMQuotaExceeded, op, err)
 	}
 	if p.dead() {
@@ -40,4 +42,11 @@ func (p *process) fail(ctx context.Context, op string, err error) error {
 		}
 	}
 	return fmt.Errorf("acp: %s: %w", op, err)
+}
+
+func (p *process) quotaRefused(text string) bool {
+	lower := strings.ToLower(text)
+	return quotaError.MatchString(text) || slices.ContainsFunc(p.quotaErrors, func(own string) bool {
+		return strings.Contains(lower, strings.ToLower(own))
+	})
 }

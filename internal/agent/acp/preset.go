@@ -41,6 +41,11 @@ type Preset struct {
 	// when the url changes (cline). False means session/new serves it, which a
 	// warm process already does.
 	MCPFromHome bool
+	// Tools is how the agent names its tools and their input fields.
+	Tools ToolNames
+	// QuotaErrors are texts, matched in any case, that mean the agent's
+	// provider refused for quota, besides the ones agentd knows (quotaError).
+	QuotaErrors []string
 	// Home writes the run's home and returns the argv run in the jail. The jail
 	// clears the environment, so the argv sets the agent's own variables.
 	Home func(Launch) ([]string, error)
@@ -78,7 +83,7 @@ func (p Preset) Executable(configured string) (string, error) {
 // Config is the driver config for one run of p in cwd. The process starts
 // with start, once Home has written the run's home for the session's MCP server.
 func (p Preset) Config(l Launch, cwd string, readOnly bool, start func(ctx context.Context, cwd string, argv []string, readOnly bool) (*exec.Cmd, error)) Config {
-	cfg := Config{Cwd: cwd, ReadOnly: readOnly, AuthMethod: p.AuthMethod, MCPFromHome: p.MCPFromHome}
+	cfg := Config{Cwd: cwd, ReadOnly: readOnly, AuthMethod: p.AuthMethod, MCPFromHome: p.MCPFromHome, Tools: p.Tools, QuotaErrors: p.QuotaErrors}
 	if p.ModelOption {
 		cfg.Model = l.Model
 	}

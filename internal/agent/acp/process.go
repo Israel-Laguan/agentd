@@ -22,6 +22,8 @@ type process struct {
 	mcpURL string
 	// stderr is the agent's last words, kept for the exit error.
 	stderr *stderrTail
+	// quotaErrors are the agent's own quota texts, next to quotaError.
+	quotaErrors []string
 }
 
 func (p *process) turn(ctx context.Context, s *session, prompt string, result *Result) error {

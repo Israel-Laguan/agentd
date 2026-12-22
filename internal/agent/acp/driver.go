@@ -60,6 +60,8 @@ type Config struct {
 	MCPFromHome bool
 	// Tools is how the agent names its tools and their input fields.
 	Tools ToolNames
+	// QuotaErrors are further texts that mean a quota refusal, in any case.
+	QuotaErrors []string
 }
 
 // Request is one call: a new session and one or more prompt turns.
@@ -250,7 +252,7 @@ func spawn(ctx context.Context, cfg Config, servers []acpsdk.McpServer) (*proces
 	if err := cmd.Start(); err != nil {
 		return nil, fmt.Errorf("acp: start agent: %w", err)
 	}
-	p := &process{client: &client{tools: cfg.Tools, sessions: map[acpsdk.SessionId]*session{}}, exited: make(chan struct{}), stderr: tail}
+	p := &process{client: &client{tools: cfg.Tools, sessions: map[acpsdk.SessionId]*session{}}, exited: make(chan struct{}), stderr: tail, quotaErrors: cfg.QuotaErrors}
 	p.conn = acpsdk.NewClientSideConnection(p.client, stdin, stdout)
 	go func() {
 		// Wait closes stdout once the agent exits, so a dying agent's last line

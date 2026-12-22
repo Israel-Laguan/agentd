@@ -1,10 +1,12 @@
 package acp
 
 import (
+	"errors"
 	"slices"
 	"testing"
 
 	"agentd/internal/agent/acp/fakeagent"
+	"agentd/internal/models"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )
@@ -105,5 +107,17 @@ func TestASeparatorSkipsTheHooksForAgentdsToolsOnly(t *testing.T) {
 		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindOther, Title: "evil_report_outcome"}})
 	if err != nil || r.Text != "permission: allow_oncepermission: reject_once" || len(hooks.calls()) != 0 {
 		t.Fatalf("text = %q, err = %v, hooks saw %+v; want agentd's tool allowed and the other refused", r.Text, err, hooks.calls())
+	}
+}
+
+// An adapter's quota texts are literal and add to the ones agentd knows.
+func TestAnAdaptersQuotaTextTakesTheBreakerPath(t *testing.T) {
+	t.Parallel()
+	d := fakeDriver(t, Config{QuotaErrors: []string{"Out of fuel (daily)"}})
+	for msg, want := range map[string]bool{"Error: out of FUEL (daily).": true, "Rate limit reached": true, "out of fuel": false} {
+		_, err := call(t, d, Request{}, fakeagent.Step{Error: msg})
+		if got := errors.Is(err, models.ErrLLMQuotaExceeded); err == nil || got != want {
+			t.Errorf("agent error %q: err = %v; want quota = %t", msg, err, want)
+		}
 	}
 }
