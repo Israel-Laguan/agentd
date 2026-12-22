@@ -1,6 +1,6 @@
 # Running an external agent
 
-How agentd runs opencode and cline as `acp` agents (S19 PR 08). What these agents did when measured is in [acp-agents.md](acp-agents.md).
+How agentd runs opencode and cline as `acp` agents (S19 PR 08). What these agents did when measured is in [acp-agents.md](acp-agents.md). To run another agent, write an adapter file: [acp-adapters.md](acp-adapters.md).
 
 Name an `acp` agent and route a stage to it ([config-reference.md](config-reference.md#routing-agents-and-stages)):
 
@@ -13,6 +13,8 @@ stages:
 ```
 
 Install the agent and sign in once, outside agentd (`opencode auth login`, or cline's own sign-in). agentd only reads that login: each run copies one provider's entry from it. The `model` is required, because a preset's default may be paid.
+
+The login file must be a regular file. A symlink is refused, for these agents too (US-011): if a dotfiles tool links yours, set the agent's `credentials` to the real file.
 
 Each call:
 
