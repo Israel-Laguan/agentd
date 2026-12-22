@@ -24,7 +24,7 @@ The reason is the refusal only when the agent stopped because of it.
 
 ## Actual
 
-`acp: turn ended on a refused permission: package installs are not allowed`. That refusal was at 22:52:58. The agent made more allowed calls after it and stopped at 22:53:20, after its outcome report was refused 8 times (B-116). The next attempt was told it had failed on a package install.
+`acp: turn ended on a refused permission: package installs are not allowed`. That refusal was at 22:52:58. The agent made more allowed calls after it and stopped at 22:53:20, during its 8th outcome report, after 7 were refused (B-116). The next attempt was told it had failed on a package install.
 
 ## Notes
 

@@ -11,7 +11,7 @@
 
 ## Symptoms
 
-cline finishes a task correctly, reports it, and agentd refuses the report. cline sends the same report again until it cancels its own turn. The attempt fails and the whole task is retried.
+cline finishes a task correctly, reports it, and agentd refuses the report. cline sends the same report again until its turn ends, cancelled or with no outcome. The attempt fails and the whole task is retried.
 
 ## Repro
 
@@ -24,17 +24,17 @@ A completed report with a clear `summary` is accepted, or the refusal is one the
 
 ## Actual
 
-Each call was `{"outcome":"completed","summary":"Added CountLines...","result":"Added CountLines function and tests"}`. Each answer was:
+Each call looked like `{"outcome":"completed","summary":"Added CountLines...","result":"Added CountLines function and tests"}`. Each answer was:
 
 ```text
 error: json: cannot unmarshal string into Go value of type worker.acpExecution. Call report_outcome again; a completed result must be: A JSON object whose summary is committed ...
 ```
 
-One attempt repeated this 8 times in 14 seconds, then ended. In another, the host's own checks passed (`go test` and the behavior check) and the task still went back to `READY`.
+One attempt repeated this 8 times in 14 seconds, then ended; it had also been refused a package install, which is the failure agentd recorded (B-117). Three others failed on this alone, after 5 or 6 reports each. In another, the host's own checks passed (`go test` and the behavior check) and the task still went back to `READY`.
 
 ## Notes
 
-- `result` is declared as `any`, so the tool's schema does not tell the agent it must be an object. The error names a Go type.
+- `result` is declared as `any`, so the tool's schema has no type for it. Only the tool's description and the error say it must be an object, and the error names a Go type.
 - For `exec.turn` the result holds only a `summary`, which the tool already takes as its own argument.
 - A string that holds JSON is already unwrapped (live smoke, 2026-11-05). Prose is not.
 - A fix must keep refusing `result: {}` for contracts with required fields (`TestReportOutcomeWithAnInvalidResultIsASchemaErrorToTheAgent`).
@@ -50,3 +50,5 @@ The execution result takes plain text as its summary. Other contracts are unchan
 ```
 
 On a real daemon, cline then completed the same task on its first attempt, in about 35 s.
+
+A plain-text report of work that was not done is now accepted too. The missing check for changed files is B-123.

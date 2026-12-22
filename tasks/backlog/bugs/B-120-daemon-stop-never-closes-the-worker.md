@@ -11,7 +11,7 @@
 
 ## Symptoms
 
-Each normal stop leaves an empty `agentd-mcp-*` directory in `$TMPDIR`.
+Each normal stop leaves an `agentd-mcp-*` directory, holding only a dead `mcp.sock`, in `$TMPDIR`.
 
 ## Repro
 

@@ -29,7 +29,7 @@ Each call:
 | Egress | `opencode.ai:443` | `api.cline.bot:443`, `data.cline.bot:443` |
 | Login copied | the model's provider (the part before `/`) from `auth.json` | `providers.json` cut to the `cline` provider, plus `cline-pass` (ClinePass) when the user has it; `lastUsedProvider` and `CLINE_PROVIDER` (the provider an ACP session actually reads) are `cline-pass` if present, else `cline`. The usage-billed `cline` login refuses even free models once its balance is negative. Other fields stay as written, or cline fails its schema and sees no login |
 | Also in the home | `models.json` and `rg` from your `~/.cache/opencode`, so the catalog fetch (disabled) and the ripgrep download need no host | `cline_mcp_settings.json` (`CLINE_MCP_SETTINGS_PATH`) and `rules/agentd.md`, the SP-026 rules file |
-| agentd's MCP server | http, from `session/new` | http, from the settings file. cline's ACP mode asks before every tool and ignores the file's `autoApprove`; the driver allows the tools of the server it attached (`agentd__*`, kind `other`) with no hook, and refuses any other `other` |
+| agentd's MCP server | http, from `session/new` | http, from the settings file. cline's ACP mode asks before every tool except `web_search`, which it runs unasked (B-124), and ignores the file's `autoApprove`; the driver allows the tools of the server it attached (`agentd__*`, kind `other`) with no hook, and refuses any other `other` |
 | Permissions | `OPENCODE_CONFIG_CONTENT` sets `bash` and `edit` to `ask` | cline asks on its own |
 | Model | in `OPENCODE_CONFIG_CONTENT` | `CLINE_MODEL`: the session ignores the file's model and runs cline's paid default |
 | Model check | `session/new` must report `model` as `configOptions.model`, or the call fails with `ErrModelMismatch` before any prompt. An unknown id is swapped silently (`opencode/deepseek-v4-flash-free` became `opencode/big-pickle`) | the same |
@@ -38,6 +38,7 @@ Each call:
 
 Limits:
 
+- **The jail sees only toolchains under `/usr`.** If yours is elsewhere (Go in `~/.local/go`), add it to [`sandbox.toolchain_paths`](reference.md). Without it the agent cannot run the tests, and a cline run spent its turn looking for Go and trying to install it (SP-030).
 - **Cline may refresh its token** into the run's copy, which is removed with the run. agentd never writes it back: see [Cline token refresh](#cline-token-refresh).
 - **Cold start is per call:** every call starts a new agent process and copies the login and seed files (about 11 MB for opencode).
 - **The daemon's MCP socket** lives in `$TMPDIR/agentd-mcp-*` until the daemon shuts the ACP runtime down, and the cleanup removes the directory with it.

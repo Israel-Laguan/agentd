@@ -24,7 +24,7 @@ One row per tool call, as `docs/ai-usage-report.md` says.
 
 ## Actual
 
-0 rows after two cline attempts with more than 40 tool calls.
+0 rows after two cline attempts with 40 tool calls, and 0 in every other database of the spike, opencode included.
 
 ## Notes
 

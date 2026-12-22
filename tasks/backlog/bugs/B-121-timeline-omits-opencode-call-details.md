@@ -32,5 +32,6 @@ tool_update  completed {"metadata":{"truncated":false}}
 
 ## Notes
 
-- opencode starts a call with an empty input and sends the title and input in a later update. `OnUpdate` writes only the status and output of an update.
+- opencode starts a call with no useful input (`{}`, or only `cwd` for a shell call) and sends the full input in a later update. The title stays the tool's name. `OnUpdate` writes only the status and output of an update.
+- A completed edit does name its file, in the output.
 - `acpAttemptEvidence.record` and the driver's `noteToolCall` already merge these updates.

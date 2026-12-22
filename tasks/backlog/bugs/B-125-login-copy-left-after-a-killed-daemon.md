@@ -1,0 +1,33 @@
+# B-125: A killed daemon leaves login copies in `$TMPDIR` for good
+
+| Field | Value |
+| --- | --- |
+| Type | bug |
+| Status | ready |
+| Priority | P2 |
+| Sprint | backlog (found by SP-030, S23) |
+| Severity | minor |
+| Links | `internal/sandbox/egress_run.go` (`StartEgressRun`), `docs/acp-presets.md` (Limits), B-120 |
+
+## Symptoms
+
+`$TMPDIR` collects `agentd-acp-*` directories. Each holds a copy of the agent's login.
+
+## Repro
+
+1. Start a task on opencode.
+2. Kill the daemon with SIGKILL while the task runs, and start it again.
+3. Look in `$TMPDIR/agentd-acp-*` after the task has completed.
+
+## Expected
+
+The next start removes what the killed one left.
+
+## Actual
+
+The directory stays: 73 MB, with `auth.json` (mode 0600). The agent process itself died with the daemon, and the task was picked up again and completed.
+
+## Notes
+
+- `docs/acp-presets.md` lists this as a limit. On a machine where `/tmp` is not cleared at boot, the copy outlives the login it was made from.
+- A sweep at start must not touch the directories of another running agentd. They need an owner mark, such as a held lock or a pid.

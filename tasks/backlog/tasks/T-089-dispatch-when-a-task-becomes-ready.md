@@ -12,9 +12,9 @@
 
 ## Goal
 
-A task that becomes ready starts at once. Today it waits for the next dispatch tick: 3 s at best. The wait doubles on each tick that starts nothing, up to `queue.poll_max_interval` (10 s), also while other tasks are running.
+A task that becomes ready starts at once. Today it waits for the next dispatch tick. Ticks are 3 s apart at best, and the gap doubles on each tick that starts nothing, up to `queue.poll_max_interval` (10 s), also while other tasks are running. So the wait is anywhere from 0 to 10 s.
 
-In SP-030 the second task of a chain was ready at 25.2 s and started at 32.2 s: 7 s idle after a 22 s task. A chain of N tasks pays this N times.
+In SP-030 the second task of a chain was ready at 25.2 s and started at 32.2 s: 7 s idle after a 22 s task. Each task in a chain pays such a wait.
 
 ## Done when
 
@@ -24,5 +24,5 @@ In SP-030 the second task of a chain was ready at 25.2 s and started at 32.2 s: 
 
 ## Notes
 
-- The store already tells the event bus about each task change (`withLiveTaskNotifier`), so the loop has something to listen to.
+- The store already tells the event bus about most task changes (`withLiveTaskNotifier`), but not about tasks inserted as `READY` (`InsertReadyTask`).
 - Workaround until then: a lower `queue.poll_max_interval`.
