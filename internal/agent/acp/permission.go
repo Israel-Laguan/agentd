@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
-	"strings"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )
@@ -25,6 +24,9 @@ type Permission struct {
 	// Command is what a bash call runs, as read from the raw input.
 	Command string
 	Title   string
+	// unknownPath marks a file call whose path agentd could not read, on an
+	// agent that must name one (ToolNames.RequirePath).
+	unknownPath bool
 }
 
 // Verdict answers a Permission. Suspend means the task is now blocked on a
@@ -67,7 +69,7 @@ var packageInstall = regexp.MustCompile(`(?i)\b(?:npx|pnpx|bunx|uvx|pipx)\b` +
 // options skips a tool's options, each with an optional value, before its verb.
 const options = `(?:\s+[-+]\S*(?:\s+[^-\s]\S*)?)*`
 
-func newPermission(call acpsdk.ToolCallUpdate) Permission {
+func newPermission(call acpsdk.ToolCallUpdate, names ToolNames) Permission {
 	p := Permission{ToolCallID: string(call.ToolCallId)}
 	if call.Kind != nil {
 		p.Kind = string(*call.Kind)
@@ -80,146 +82,11 @@ func newPermission(call acpsdk.ToolCallUpdate) Permission {
 		p.Args = string(raw)
 	}
 	if p.Tool == "bash" {
-		p.Command = commandOf(call.RawInput)
+		p.Command = commandOf(call.RawInput, names.CommandFields...)
 		args, _ := json.Marshal(map[string]string{"command": p.Command})
 		p.Args = string(args)
 	}
 	return p
-}
-
-// newPermissions is call as the hooks check it: one Permission per file a
-// read or write names (cline's read_files takes several), any other call as
-// one. A search with no path reads the workspace; any other call with no
-// path is one Permission without it.
-func newPermissions(call acpsdk.ToolCallUpdate) []Permission {
-	p := newPermission(call)
-	if p.Tool != "read" && p.Tool != "write" {
-		return []Permission{p}
-	}
-	files := filesOf(call.RawInput)
-	switch {
-	case len(files) > 0:
-	case p.Kind == string(acpsdk.ToolKindSearch):
-		files = []fileRef{{path: "."}} // a search that names no path searches the workspace
-	default:
-		files = []fileRef{{}}
-	}
-	in, _ := call.RawInput.(map[string]any)
-	perms := make([]Permission, len(files))
-	for i, f := range files {
-		perms[i] = p
-		perms[i].Args = fileArgs(p.Tool, f.path, f.entry, in)
-	}
-	return perms
-}
-
-// fileArgs is one file of a read or write in agentd's shape, {path} or
-// {path, content}. Agents name them their own way: opencode's edit sends
-// filePath, oldString and newString. A write's content is the file's own
-// entry's, then the call's, so every file of a batched write is checked
-// with what it would get.
-func fileArgs(tool, path string, entry, in map[string]any) string {
-	args := map[string]string{}
-	if path != "" {
-		args["path"] = path
-	}
-	if tool == "write" {
-		// A write without content gets none; an alias that was absent is not
-		// written as "".
-		for _, m := range []map[string]any{entry, in} {
-			if content, ok := firstContent(m); ok {
-				args["content"] = content
-				break
-			}
-		}
-	}
-	out, _ := json.Marshal(args)
-	return string(out)
-}
-
-func firstContent(m map[string]any) (string, bool) {
-	for _, key := range []string{"content", "newString", "new_string"} {
-		if s, ok := m[key].(string); ok {
-			return s, true
-		}
-	}
-	return "", false
-}
-
-// fileRef is one file a call names, with the entry that named it (nil for a
-// bare path string).
-type fileRef struct {
-	path  string
-	entry map[string]any
-}
-
-// filesOf reads the files a call names: a path string, a list of them or of
-// {path} entries, cline's {files}, {file_paths} or {paths}, or one entry
-// whose path is path, filePath or file_path.
-func filesOf(raw any) []fileRef {
-	switch v := raw.(type) {
-	case string:
-		return []fileRef{{path: v}}
-	case []any:
-		var files []fileRef
-		for _, item := range v {
-			files = append(files, filesOf(item)...)
-		}
-		return files
-	case map[string]any:
-		for _, key := range []string{"files", "file_paths", "paths"} {
-			if list, ok := v[key]; ok {
-				return filesOf(list)
-			}
-		}
-		if path := firstString(v, "path", "filePath", "file_path"); path != "" {
-			return []fileRef{{path: path, entry: v}}
-		}
-	}
-	return nil
-}
-
-func firstString(in map[string]any, keys ...string) string {
-	for _, key := range keys {
-		if s, ok := in[key].(string); ok {
-			return s
-		}
-	}
-	return ""
-}
-
-// commandOf reads the command from an execute call's raw input, in the shapes
-// cline's run_commands takes: a string, a list, or an object with command or
-// commands, where an item is a string or {executable, args}. opencode sends
-// command, and its bash falls back to cmd.
-func commandOf(raw any) string {
-	switch v := raw.(type) {
-	case string:
-		return strings.TrimSpace(v)
-	case []any:
-		var lines []string
-		for _, item := range v {
-			if line := commandOf(item); line != "" {
-				lines = append(lines, line)
-			}
-		}
-		return strings.Join(lines, "\n")
-	case map[string]any:
-		if exe, ok := v["executable"].(string); ok {
-			words := []string{exe}
-			args, _ := v["args"].([]any)
-			for _, arg := range args {
-				words = append(words, fmt.Sprint(arg))
-			}
-			return strings.TrimSpace(strings.Join(words, " "))
-		}
-		for _, key := range []string{"command", "cmd", "commands"} {
-			if command, ok := v[key]; ok {
-				return commandOf(command)
-			}
-		}
-	}
-	return ""
 }
 
 // decide answers p for one call. Only a call the driver can name reaches the
@@ -237,6 +104,8 @@ func decide(ctx context.Context, permit Permitter, p Permission, readOnly, noWor
 		return Verdict{Reason: fmt.Sprintf("tool kind %q is not one agentd can check", p.Kind)}, true
 	case readOnly && p.Tool == "write":
 		return Verdict{Reason: "the session is read-only"}, true
+	case p.unknownPath:
+		return Verdict{Reason: "the path is unknown"}, true
 	case p.Tool == "bash" && p.Command == "":
 		return Verdict{Reason: "the command is unknown"}, true
 	case p.Tool == "bash" && packageInstall.MatchString(p.Command):
