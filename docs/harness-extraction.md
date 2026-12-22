@@ -73,7 +73,7 @@ Steps 1–6 are S20 (PRs 10–16 in its plan), 7–8 are S21, 9 is S22. The feat
 
 ## After the harness leaves
 
-External agents are then agentd's only executors, and each has quirks its ACP support does not cover: where its binary and login live, how it takes a model, whether it asks permission, where it reads agentd's MCP server from, whether it needs a rules file, whether it reports usage. US-011 (S23) declares them as data: an [adapter](acp-adapters.md) per agent, loaded from agentd's own home, so a new agent needs no code change and gets no way around the coordinator's checks. opencode and cline are the first two. Still open: a model server on the same machine (T-073) and a conformance run for a new agent.
+External agents are then agentd's only executors, and each has quirks its ACP support does not cover: where its binary and login live, how it takes a model, whether it asks permission, where it reads agentd's MCP server from, whether it needs a rules file, whether it reports usage. US-011 (S23) declares them as data: an [adapter](acp-adapters.md) per agent, loaded from agentd's own home, so a new agent needs no code change and gets no way around the coordinator's checks. opencode and cline are the first two. An adapter can also point its agent at a [model server on the same machine](acp-adapters.md#a-model-on-this-machine), and `make eval-agents` reports which quirks [hold for an agent](agent-evaluation.md#check-a-new-agents-adapter). Still open: a run on a real local model (T-073).
 
 ## What agentd loses
 

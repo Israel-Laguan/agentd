@@ -141,6 +141,6 @@ The jail, the permission hooks, the package-install refusal, the evidence gate, 
 | Prompt content | none needed: agentd sends plain text to every agent |
 | Model endpoint | `egress` for hosts reached over TLS; `model.endpoint` and `{{model_url}}` for a server on this machine |
 
-**Check that your agent asks before it acts.** An agent that never asks for permission never reaches the hooks; only the jail then limits it. opencode is one until its `permission` setting is `ask`.
+**Check that your agent asks before it acts**, with the [conformance run](agent-evaluation.md#check-a-new-agents-adapter). An agent that never asks for permission never reaches the hooks; only the jail then limits it. opencode is one until its `permission` setting is `ask`.
 
 A quirk no field covers needs a new operation in agentd's Go code (`internal/agent/acp`), not a script.
