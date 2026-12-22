@@ -68,7 +68,7 @@ func newACPRuntime() (*ACPRuntime, func()) {
 	sessions := &agentmcp.SessionMux{}
 	srv := httptest.NewServer(sessions)
 	return &ACPRuntime{
-		Start: func(_ []string, _ string) (ACPRun, error) {
+		Start: func(_ []string, _, _ string) (ACPRun, error) {
 			home, err := os.MkdirTemp("", "agentd-acp-home")
 			if err != nil {
 				return ACPRun{}, err
@@ -93,7 +93,7 @@ func newObservedACPRuntime(started, stopped chan struct{}) (*ACPRuntime, func())
 	sessions := &agentmcp.SessionMux{}
 	srv := httptest.NewServer(sessions)
 	rt := &ACPRuntime{
-		Start: func(_ []string, _ string) (ACPRun, error) {
+		Start: func(_ []string, _, _ string) (ACPRun, error) {
 			home, err := os.MkdirTemp("", "agentd-acp-home")
 			if err != nil {
 				return ACPRun{}, err
@@ -121,7 +121,7 @@ func newObservedACPRuntime(started, stopped chan struct{}) (*ACPRuntime, func())
 // loop's panicking sandbox used to panic from: inside the dispatch call the
 // worker recovers.
 func newPanicACPRuntime() *ACPRuntime {
-	return &ACPRuntime{Start: func([]string, string) (ACPRun, error) {
+	return &ACPRuntime{Start: func([]string, string, string) (ACPRun, error) {
 		panic("intentional test panic from the agent runtime")
 	}}
 }

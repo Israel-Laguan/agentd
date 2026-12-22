@@ -33,7 +33,7 @@ func (f adapterFile) home(name string, l Launch) ([]string, error) {
 			return nil, fmt.Errorf("acp: seed %s %s: %w", name, rel, err)
 		}
 	}
-	values := map[string]string{"{{home}}": l.Home, "{{model}}": l.Model, "{{mcp_url}}": l.MCPURL, "{{login}}": login}
+	values := map[string]string{"{{home}}": l.Home, "{{model}}": l.Model, "{{mcp_url}}": l.MCPURL, "{{model_url}}": l.ModelURL, "{{login}}": login}
 	for _, w := range f.Files {
 		if w.Text != nil {
 			err = writeHomeFile(l.Home, w.Path, []byte(fill(*w.Text, values).(string)))

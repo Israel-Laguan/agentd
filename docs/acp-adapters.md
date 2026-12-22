@@ -49,10 +49,11 @@ Only `command` is required. Paths are relative to the home directory and cannot 
 | `command` | The agent's name on `PATH`, not a path. A config's `executable` overrides it |
 | `binary_sibling` | Run this file, next to the one `command` resolves to. For an agent whose command is a wrapper |
 | `args` | The arguments that start ACP on stdio |
-| `egress` | The `host:port` list the agent may reach. No wildcards. The host's own loopback is always refused |
+| `egress` | The `host:port` list the agent may reach. No wildcards. The host's own loopback is always refused here; see `model.endpoint` |
 | `auth_method` | The method id to send to ACP `authenticate`, for an agent that signs in that way |
 | `model.reported` | `true` when `session/new` reports the model as its `model` option. agentd then refuses a session on another model. Set it whenever the agent supports it: some agents swap an unknown id silently |
 | `model.provider` | Require models named `provider/model` with this provider. Checked at load |
+| `model.endpoint` | A model server on this machine, as `host:port` on `127.0.0.1`, `[::1]` or `localhost`. The jail forwards this one address and no other port of the host. See [A model on this machine](#a-model-on-this-machine) |
 | `no_usage` | `true` when the agent reports no token counts. Token budgets then do not count it |
 | `mcp_from_home` | `true` when the agent reads MCP servers from its own settings file and ignores `session/new`. Write that file under `files`, with `{{mcp_url}}` |
 | `login.file` | The user's login file (JSON), copied to the same path in the run's home. A config's `credentials` overrides where it is read from |
@@ -73,7 +74,44 @@ String values in `args`, `files` and `env` can hold these placeholders. A value 
 | `{{home}}` | The run's home |
 | `{{model}}` | The config's `model` |
 | `{{mcp_url}}` | agentd's MCP server for this session; needs `mcp_from_home` |
+| `{{model_url}}` | Where the jail serves `model.endpoint`, such as `http://127.0.0.1:3130`; needs `model.endpoint` |
 | `{{login}}` | The selected login entry; needs `login` |
+
+## A model on this machine
+
+The jail has its own loopback, so an agent in it cannot reach `127.0.0.1:8080` on the host. `model.endpoint` forwards that one address into the jail over plain HTTP. The agent must use `{{model_url}}`, not the address you declared.
+
+This adapter runs opencode on a local [llama.cpp](llamacpp-quickstart.md) server. **It has not been run with a real model yet** (T-073): tests cover the forwarding and check that the file loads, not whether a local model can do the work, or whether opencode starts offline with this provider.
+
+```yaml
+# ~/.agentd/adapters/opencode-local.yaml
+command: opencode
+args: [acp]
+model: { reported: true, provider: local, endpoint: "127.0.0.1:8080" }
+seed: [.cache/opencode/models.json, .cache/opencode/bin/rg]
+env:
+  OPENCODE_CONFIG_CONTENT:
+    model: "{{model}}"
+    permission: { bash: ask, edit: ask }
+    provider:
+      local:
+        npm: "@ai-sdk/openai-compatible"
+        name: Local model
+        options: { baseURL: "{{model_url}}/v1" }
+        models: { model: { name: Local model } }
+  OPENCODE_DISABLE_AUTOUPDATE: "1"
+  OPENCODE_DISABLE_MODELS_FETCH: "1"
+```
+
+```yaml
+# config.yaml
+agents:
+  coder: { kind: acp, preset: opencode-local, model: local/model }
+```
+
+`local/model` is the `model` entry under `models`; llama-server serves the one model it was started with, whatever the name. Start it with tool calling and room for opencode's long prompt, for example `llama-server -m model.gguf --jinja --ctx-size 32768 --host 127.0.0.1 --port 8080`.
+
+Everything that server offers is open to the agent, so point `model.endpoint` at a model server only. agentd refuses to load an endpoint on its own API's port (`api.address`), because the agent could then drive the board.
 
 ## What an adapter cannot change
 
@@ -101,7 +139,7 @@ The jail, the permission hooks, the package-install refusal, the evidence gate, 
 | Quota errors | `quota_errors` |
 | Background process | none needed: it dies with the jail's PID namespace |
 | Prompt content | none needed: agentd sends plain text to every agent |
-| Model endpoint | hosts reached over TLS, with `egress`. A model server on this machine does not work yet: the proxy refuses loopback and plain HTTP (T-073) |
+| Model endpoint | `egress` for hosts reached over TLS; `model.endpoint` and `{{model_url}}` for a server on this machine |
 
 **Check that your agent asks before it acts.** An agent that never asks for permission never reaches the hooks; only the jail then limits it. opencode is one until its `permission` setting is `ask`.
 

@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"path/filepath"
 
 	"github.com/spf13/viper"
@@ -29,5 +30,25 @@ func loadAdapters(v *viper.Viper) (map[string]acp.Preset, error) {
 		}
 		writable = append(writable, dir)
 	}
-	return acp.LoadAdapters(filepath.Join(home, adaptersDirName), writable...)
+	adapters, err := acp.LoadAdapters(filepath.Join(home, adaptersDirName), writable...)
+	if err != nil {
+		return nil, err
+	}
+	return adapters, refuseOwnAPI(adapters, v.GetString("api.address"))
+}
+
+// refuseOwnAPI keeps agentd's API out of the jail: an adapter's model endpoint
+// on its port would let the agent drive the board. It compares ports alone, since
+// one listener answers under several loopback names.
+func refuseOwnAPI(adapters map[string]acp.Preset, address string) error {
+	_, own, err := net.SplitHostPort(address)
+	if err != nil {
+		return nil // no usable API address; the listener reports it
+	}
+	for name, preset := range adapters {
+		if _, port, _ := net.SplitHostPort(preset.Endpoint); port != "" && port == own {
+			return fmt.Errorf("acp: adapter %s: model.endpoint %q is agentd's own API (api.address %s)", name, preset.Endpoint, address)
+		}
+	}
+	return nil
 }

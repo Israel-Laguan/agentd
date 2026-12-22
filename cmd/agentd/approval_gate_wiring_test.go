@@ -63,7 +63,7 @@ func TestStoredGatedToolStopsForHumanApproval(t *testing.T) {
 	sessions := &agentmcp.SessionMux{}
 	server := httptest.NewServer(sessions)
 	t.Cleanup(server.Close)
-	runtime := &queue.ACPRuntime{Sessions: sessions, MCPURL: server.URL, Start: func([]string, string) (queue.ACPRun, error) {
+	runtime := &queue.ACPRuntime{Sessions: sessions, MCPURL: server.URL, Start: func([]string, string, string) (queue.ACPRun, error) {
 		return queue.ACPRun{Home: t.TempDir(), Command: func(ctx context.Context, _ string, argv []string, _ bool) (*exec.Cmd, error) {
 			return exec.CommandContext(ctx, argv[0], argv[1:]...), nil
 		}, Close: func() {}}, nil

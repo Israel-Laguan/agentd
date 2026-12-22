@@ -20,7 +20,8 @@ type ResourceLimits struct {
 // network stays unshared; the only way out is host unix sockets bound into
 // the jail, which `agentd jail-forward` exposes on the jail's own loopback
 // before the command starts: an egress.Proxy that allows only the agent's
-// model hosts, and, when set, agentd's MCP server. A nil Egress is the builtin
+// model hosts, and, when set, agentd's MCP server and one
+// model server on the host. A nil Egress is the builtin
 // profile, with no network at all (B-086).
 type Egress struct {
 	// Forwarder is the agentd binary, bound read-only to run jail-forward.
@@ -30,6 +31,9 @@ type Egress struct {
 	// MCPSocket is the host unix socket of agentd's MCP server, served in the
 	// jail at JailMCPAddr; empty when the agent spawns its MCP server over stdio.
 	MCPSocket string
+	// ModelSocket is the host unix socket of this run's model endpoint, served
+	// in the jail at JailModelAddr; empty when the adapter declares none (T-073).
+	ModelSocket string
 	// Home is the per-run writable directory bound at the same path as HOME,
 	// so the agent's config, cache and sessions stay out of the workspace.
 	Home string

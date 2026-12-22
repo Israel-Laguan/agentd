@@ -42,6 +42,8 @@ func TestLoad_AdapterErrors(t *testing.T) {
 	for name, tc := range map[string]struct{ rel, text, body, want string }{
 		"a workspace's file is never read": {"projects/p1/adapters/mine.yaml", good, mineRoute, `unknown preset "mine"`},
 		"adapters inside projects_dir":     {"adapters/mine.yaml", good, "projects_dir: PLACE\n" + mineRoute, "agents write"},
+		"agentd's own API as the model":    {"adapters/mine.yaml", good + "model: { endpoint: \"localhost:8765\" }\n", "", "agentd's own API"},
+		"agentd's API on another port":     {"adapters/mine.yaml", good + "model: { endpoint: \"127.0.0.1:9911\" }\n", "api: { address: \"0.0.0.0:9911\" }\n", "agentd's own API"},
 		"a bad file, even when unrouted":   {"adapters/mine.yaml", "pre_run: x\n", "", "pre_run"},
 	} {
 		t.Run(name, func(t *testing.T) {

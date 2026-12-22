@@ -14,7 +14,7 @@ import (
 func TestStartEgressRunBindsItsOwnHomeOnACopy(t *testing.T) {
 	t.Parallel()
 	base := &BashExecutor{Root: t.TempDir()}
-	run, err := base.StartEgressRun([]string{"model.test:443"}, "/run/mcp.sock", "/opt/agentd", "/opt/agent")
+	run, err := base.StartEgressRun([]string{"model.test:443"}, "/run/mcp.sock", "/opt/agentd", "/opt/agent", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestStartEgressRunBindsItsOwnHomeOnACopy(t *testing.T) {
 // nothing behind.
 func TestStartEgressRunRefusesUnlistedHostsAndCleansUp(t *testing.T) {
 	t.Parallel()
-	run, err := (&BashExecutor{}).StartEgressRun([]string{"model.test:443"}, "", "/opt/agentd", "/opt/agent")
+	run, err := (&BashExecutor{}).StartEgressRun([]string{"model.test:443"}, "", "/opt/agentd", "/opt/agent", "")
 	if err != nil {
 		t.Fatal(err)
 	}

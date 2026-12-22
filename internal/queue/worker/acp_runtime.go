@@ -43,8 +43,8 @@ func NewACPRuntime(routes route.Table, sb sandbox.Executor, forwarder string, re
 	// the cleanup handle removes the directory with it.
 	go func() { _ = server.Serve(ln) }()
 	return &ACPRuntime{
-		Start: func(allow []string, executable string) (ACPRun, error) {
-			run, err := bash.StartEgressRun(allow, socket, forwarder, executable)
+		Start: func(allow []string, executable, endpoint string) (ACPRun, error) {
+			run, err := bash.StartEgressRun(allow, socket, forwarder, executable, endpoint)
 			if err != nil {
 				return ACPRun{}, err
 			}

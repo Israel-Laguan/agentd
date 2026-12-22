@@ -3,13 +3,16 @@ package worker
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"agentd/internal/agent/acp/fakeagent"
 	"agentd/internal/config"
 	"agentd/internal/models"
+	"agentd/internal/sandbox"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )
@@ -20,8 +23,8 @@ func adapterConfig(t *testing.T) config.Config {
 	t.Helper()
 	home := t.TempDir()
 	for path, text := range map[string]string{
-		"adapters/third.yaml": "command: third-agent\nargs: [" + fakeagent.Arg + ", -model, \"{{model}}\"]\n" +
-			"egress: [\"model.test:443\"]\nmodel: { reported: true, provider: acme }\ntools: { path_fields: [target] }\n",
+		"adapters/third.yaml": "command: third-agent\nargs: [" + fakeagent.Arg + ", -model, \"{{model}}\"]\nenv: { MODEL_URL: \"{{model_url}}\" }\n" +
+			"egress: [\"model.test:443\"]\nmodel: { reported: true, provider: acme, endpoint: \"127.0.0.1:8099\" }\ntools: { path_fields: [target] }\n",
 		"config.yaml": "agents:\n  coder: { kind: acp, preset: third, model: acme/free, executable: " + os.Args[0] + " }\n" +
 			"stages:\n  exec.turn:\n    default: coder\n",
 	} {
@@ -52,14 +55,28 @@ func TestAnAdapterFileAloneRunsATask(t *testing.T) {
 	store, task, project, profile := acpTask(t, script, "do the thing", true)
 	rt, sink, runs := acpRuntime(t)
 	rt.Adapters = cfg.Gateway.Adapters
+	var argv []string
+	start := rt.Start
+	rt.Start = func(allow []string, executable, endpoint string) (ACPRun, error) {
+		run, err := start(allow, executable, endpoint)
+		command := run.Command
+		run.Command = func(ctx context.Context, cwd string, args []string, readOnly bool) (*exec.Cmd, error) {
+			argv = args
+			return command(ctx, cwd, args, readOnly)
+		}
+		return run, err
+	}
 	events := &lockedSink{}
 	w := NewWorker(store, nil, &routingTestSandbox{}, nil, events, WorkerOptions{Routes: cfg.Gateway.Routing, ACP: rt})
 
 	w.dispatchProcess(context.Background(), task, project, profile)
 
 	started, _ := runs.runs()
-	if len(started) == 0 || started[0] != "model.test:443 "+os.Args[0] {
-		t.Fatalf("runs = %q; want the adapter's agent, allowed its host alone", started)
+	if len(started) == 0 || started[0] != "model.test:443 "+os.Args[0]+" 127.0.0.1:8099" {
+		t.Fatalf("runs = %q; want the adapter's agent, allowed its host and its model endpoint alone", started)
+	}
+	if !slices.Contains(argv, "MODEL_URL=http://"+sandbox.JailModelAddr) {
+		t.Fatalf("argv = %q; want the model's address in the jail", argv)
 	}
 	if recs := sink.all(); len(recs) == 0 || recs[0].Model != "third" {
 		t.Fatalf("records = %+v; want the call under the adapter's name", recs)
