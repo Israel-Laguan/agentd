@@ -107,7 +107,7 @@ jobs:
   report:
     name: Report to the issue
     needs: e2e
-    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' && (needs.e2e.outputs.journeys == 'failure' || needs.e2e.outputs.journeys == 'success')
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'workflow_dispatch' && (needs.e2e.outputs.journeys == 'failure' || needs.e2e.outputs.journeys == 'cancelled' || needs.e2e.outputs.journeys == 'success')
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -121,7 +121,7 @@ jobs:
       - name: Red opens or updates the issue, green closes it
         run: |
           n="$(gh issue list --state open --search "\"$TITLE\" in:title" --json number,title --jq "[.[] | select(.title==\"$TITLE\")][0].number // empty")"
-          if [ "$JOURNEYS" = failure ]; then
+          if [ "$JOURNEYS" != success ]; then
             body="Run: $RUN_URL
           Commit: $GITHUB_SHA ($GITHUB_EVENT_NAME)
           Failing tests: see the Journeys step ('--- FAIL: TestJ...') in the run log."
