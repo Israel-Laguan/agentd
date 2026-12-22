@@ -38,10 +38,13 @@ const (
 	jailForwarder   = "/run/agentd/agentd"
 	jailProxySocket = "/run/agentd/egress.sock"
 	jailMCPSocket   = "/run/agentd/mcp.sock"
+	jailModelSocket = "/run/agentd/model.sock"
 	jailProxyAddr   = "127.0.0.1:3128"
 	// JailMCPAddr is agentd's MCP server inside an egress jail, for an agent's
 	// http MCP URL (opencode).
 	JailMCPAddr = "127.0.0.1:3129"
+	// JailModelAddr is the adapter's model endpoint inside an egress jail (T-073).
+	JailModelAddr = "127.0.0.1:3130"
 )
 
 // bridge is one host socket, where it is bound in the jail, and the loopback
@@ -49,7 +52,7 @@ const (
 type bridge struct{ host, jail, addr string }
 
 func (g *Egress) bridges() []bridge {
-	all := []bridge{{g.ProxySocket, jailProxySocket, jailProxyAddr}, {g.MCPSocket, jailMCPSocket, JailMCPAddr}}
+	all := []bridge{{g.ProxySocket, jailProxySocket, jailProxyAddr}, {g.MCPSocket, jailMCPSocket, JailMCPAddr}, {g.ModelSocket, jailModelSocket, JailModelAddr}}
 	return slices.DeleteFunc(all, func(b bridge) bool { return b.host == "" })
 }
 
@@ -98,7 +101,7 @@ func (g *Egress) launch(command string) string {
 	if g == nil || len(g.bridges()) == 0 {
 		return command
 	}
-	pairs := make([]string, 0, 2)
+	pairs := make([]string, 0, 3)
 	for _, b := range g.bridges() {
 		pairs = append(pairs, b.addr+"="+b.jail)
 	}

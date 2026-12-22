@@ -99,9 +99,9 @@ func acpRuntime(t *testing.T) (*ACPRuntime, *recordSink, *acpReadOnlyLog) {
 	sink := &recordSink{}
 	log := &acpReadOnlyLog{}
 	return &ACPRuntime{
-		Start: func(allow []string, executable string) (ACPRun, error) {
+		Start: func(allow []string, executable, endpoint string) (ACPRun, error) {
 			log.mu.Lock()
-			log.starts = append(log.starts, strings.Join(allow, ",")+" "+executable)
+			log.starts = append(log.starts, strings.TrimSpace(strings.Join(allow, ",")+" "+executable+" "+endpoint))
 			log.mu.Unlock()
 			return ACPRun{
 				Home: t.TempDir(),

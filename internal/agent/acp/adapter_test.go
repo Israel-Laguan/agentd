@@ -150,6 +150,12 @@ func TestABadAdapterIsRefusedAtLoad(t *testing.T) {
 		"env name is an option":       {"command: a\nenv: { \"-S\": x }\n", "-S"},
 		"env value is a number":       {"command: a\nenv: { A: 1 }\n", "env A"},
 		"json with a non-string key":  {"command: a\nenv: { A: { 1: x } }\n", "env A"},
+		"model url, no endpoint":      {"command: a\nargs: [\"{{model_url}}\"]\n", "model.endpoint"},
+		"endpoint on the LAN":         {"command: a\nmodel: { endpoint: \"192.168.1.5:8080\" }\n", "192.168.1.5:8080"},
+		"endpoint by name":            {"command: a\nmodel: { endpoint: \"models.test:8080\" }\n", "models.test:8080"},
+		"endpoint on every address":   {"command: a\nmodel: { endpoint: \"0.0.0.0:8080\" }\n", "0.0.0.0:8080"},
+		"endpoint without a port":     {"command: a\nmodel: { endpoint: \"127.0.0.1\" }\n", "127.0.0.1"},
+		"endpoint is a url":           {"command: a\nmodel: { endpoint: \"http://127.0.0.1:8080\" }\n", "http://127.0.0.1:8080"},
 		"separator":                   {"command: a\ntools: { separator: x }\n", "separator"},
 		"blank quota text":            {"command: a\nquota_errors: [\" \"]\n", "quota_errors"},
 	} {

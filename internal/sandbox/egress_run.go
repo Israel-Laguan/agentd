@@ -3,9 +3,13 @@ package sandbox
 import (
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"agentd/internal/sandbox/egress"
 )
@@ -25,8 +29,9 @@ type EgressRun struct {
 // StartEgressRun serves a proxy allowing only allow on a socket in a fresh
 // owner-only directory, next to the run's home, and binds both into a copy of
 // e with mcpSocket (agentd's MCP server), forwarder (the agentd binary) and
-// executable (the agent's binary).
-func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, executable string) (EgressRun, error) {
+// executable (the agent's binary). endpoint, when set, is the one host:port on
+// the host's loopback the jail reaches, at JailModelAddr.
+func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, executable, endpoint string) (EgressRun, error) {
 	dir, err := os.MkdirTemp("", "agentd-acp-")
 	if err != nil {
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
@@ -38,13 +43,20 @@ func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, exec
 		_ = os.RemoveAll(dir)
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
+	modelSocket, closeModel, err := serveModel(dir, endpoint)
+	if err != nil {
+		_ = ln.Close()
+		_ = os.RemoveAll(dir)
+		return EgressRun{}, fmt.Errorf("egress run: %w", err)
+	}
 	proxy := &egress.Proxy{Allow: allow}
 	go func() { _ = proxy.Serve(ln) }()
 	run := *e
-	run.Egress = &Egress{Forwarder: forwarder, ProxySocket: socket, MCPSocket: mcpSocket, Home: home, Executable: executable}
+	run.Egress = &Egress{Forwarder: forwarder, ProxySocket: socket, MCPSocket: mcpSocket, ModelSocket: modelSocket, Home: home, Executable: executable}
 	return EgressRun{Executor: &run, Home: home, Close: sync.OnceFunc(func() {
 		_ = proxy.Close()
 		_ = ln.Close()
+		closeModel()
 		_ = os.RemoveAll(dir)
 	})}, nil
 }
@@ -54,4 +66,34 @@ func listenRun(home, socket string) (net.Listener, error) {
 		return nil, err
 	}
 	return net.Listen("unix", socket)
+}
+
+// serveModel serves endpoint on a socket in dir, or nothing when it is empty.
+// It is a reverse proxy, not a raw forward: the target is fixed whatever the
+// agent sends, and http.Server ends every connection it holds on close. An
+// upgrade would hand the connection over and outlive that, so none is passed on.
+func serveModel(dir, endpoint string) (socket string, stop func(), err error) {
+	if endpoint == "" {
+		return "", func() {}, nil
+	}
+	socket = filepath.Join(dir, "model.sock")
+	ln, err := net.Listen("unix", socket)
+	if err != nil {
+		return "", nil, err
+	}
+	transport := &http.Transport{} // no Proxy: the host's proxy variables must not apply
+	server := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: &httputil.ReverseProxy{
+		Transport:     transport,
+		FlushInterval: -1, // a model streams its answer
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(&url.URL{Scheme: "http", Host: endpoint})
+			r.Out.Header.Del("Connection")
+			r.Out.Header.Del("Upgrade")
+		},
+	}}
+	go func() { _ = server.Serve(ln) }()
+	return socket, func() {
+		_ = server.Close()
+		transport.CloseIdleConnections()
+	}, nil
 }

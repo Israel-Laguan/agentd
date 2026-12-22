@@ -25,6 +25,9 @@ type Preset struct {
 	// Allow is the egress allowlist, host:port: the model hosts only.
 	// Cold-start downloads stay off it; Home seeds what they would fetch.
 	Allow []string
+	// Endpoint is the one host loopback port the jail forwards for a model
+	// server on this machine (T-073); empty forwards none.
+	Endpoint string
 	// AuthMethod, when set, is sent to authenticate. opencode and cline sign in outside ACP.
 	AuthMethod string
 	// ModelOption: session/new reports the model as its "model" config option,
@@ -61,6 +64,8 @@ type Launch struct {
 	// MCPURL is agentd's MCP server for the run's session, as the jail sees it.
 	// Cline reads it from its settings file, not from session/new.
 	MCPURL string
+	// ModelURL is where the jail serves Preset.Endpoint.
+	ModelURL string
 }
 
 // Executable is the binary to run: configured, else Command on PATH through Binary.

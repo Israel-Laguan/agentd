@@ -22,7 +22,7 @@ func TestACPRuntimeIsWiredOnlyForAnACPAgentOnTheJail(t *testing.T) {
 	if err != nil || rt.MCPURL != "http://"+sandbox.JailMCPAddr {
 		t.Fatalf("runtime %+v, %v", rt, err)
 	}
-	run, err := rt.Start([]string{"model.test:443"}, "/opt/agent")
+	run, err := rt.Start([]string{"model.test:443"}, "/opt/agent", "")
 	if err != nil {
 		t.Fatal(err)
 	}

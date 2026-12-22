@@ -162,6 +162,10 @@ enable `chat_tools`/`probe_tools`. See
 [Provider tool calling](provider-tool-calling.md#llamacpp) and
 [LLM connector strategy](llm-connector-strategy.md#wire-contract-smoke-script).
 
+## Run an external agent on this server
+
+The setup above serves agentd's own model calls. To have an external agent such as opencode do the tasks on the same server, see [A model on this machine](acp-adapters.md#a-model-on-this-machine).
+
 ## Using Other OpenAI-Compatible Providers
 
 Simply change the config in `~/.agentd/config.yaml`.

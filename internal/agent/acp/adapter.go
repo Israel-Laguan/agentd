@@ -39,6 +39,8 @@ type adapterFile struct {
 type adapterModel struct {
 	Reported bool   `yaml:"reported"`
 	Provider string `yaml:"provider"`
+	// Endpoint is a model server on this machine, forwarded into the jail.
+	Endpoint string `yaml:"endpoint"`
 }
 
 type adapterLogin struct {
@@ -84,7 +86,7 @@ func ParseAdapter(name string, data []byte) (Preset, error) {
 
 func (f adapterFile) preset(name string) Preset {
 	p := Preset{
-		Command: f.Command, Allow: f.Egress, AuthMethod: f.AuthMethod, NoUsage: f.NoUsage,
+		Command: f.Command, Allow: f.Egress, Endpoint: f.Model.Endpoint, AuthMethod: f.AuthMethod, NoUsage: f.NoUsage,
 		MCPFromHome: f.MCPFromHome, ModelOption: f.Model.Reported, QuotaErrors: f.QuotaErrors,
 		Tools: ToolNames{Separator: f.Tools.Separator, PathFields: f.Tools.PathFields,
 			ContentFields: f.Tools.ContentFields, CommandFields: f.Tools.CommandFields},
@@ -130,6 +132,11 @@ func (f adapterFile) validate() error {
 	}
 	for _, host := range f.Egress {
 		if err := checkHostPort(host); err != nil {
+			return err
+		}
+	}
+	if f.Model.Endpoint != "" {
+		if err := checkEndpoint(f.Model.Endpoint); err != nil {
 			return err
 		}
 	}
@@ -235,14 +242,14 @@ func (f adapterFile) checkValue(v any) error {
 }
 
 func (f adapterFile) checkPlaceholders(text string) error {
-	known := map[string]bool{"{{home}}": true, "{{model}}": true, "{{login}}": f.Login != nil, "{{mcp_url}}": f.MCPFromHome}
+	known := map[string]bool{"{{home}}": true, "{{model}}": true, "{{login}}": f.Login != nil, "{{mcp_url}}": f.MCPFromHome, "{{model_url}}": f.Model.Endpoint != ""}
 	for _, name := range placeholder.FindAllString(text, -1) {
 		usable, exists := known[name]
 		switch {
 		case !exists:
 			return fmt.Errorf("unknown placeholder %s", name)
 		case !usable:
-			return fmt.Errorf("%s needs login (for {{login}}) or mcp_from_home: true (for {{mcp_url}})", name)
+			return fmt.Errorf("%s needs login (for {{login}}), mcp_from_home: true (for {{mcp_url}}) or model.endpoint (for {{model_url}})", name)
 		}
 	}
 	return nil
@@ -255,6 +262,22 @@ func checkHostPort(entry string) error {
 	}
 	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 || host == "" || strings.ContainsAny(host, "*/@ ") {
 		return fmt.Errorf("egress %q must be one host and a port number", entry)
+	}
+	return nil
+}
+
+// checkEndpoint accepts one port on the host's own loopback: any other host is
+// egress, which has its own allowlist.
+func checkEndpoint(endpoint string) error {
+	host, port, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		return fmt.Errorf("model.endpoint %q must be host:port, not a url", endpoint)
+	}
+	if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+		return fmt.Errorf("model.endpoint %q needs a port number", endpoint)
+	}
+	if ip := net.ParseIP(host); host != "localhost" && (ip == nil || !ip.IsLoopback()) {
+		return fmt.Errorf("model.endpoint %q must be on this machine: 127.0.0.1, [::1] or localhost", endpoint)
 	}
 	return nil
 }

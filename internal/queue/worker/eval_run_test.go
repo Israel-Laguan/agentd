@@ -2,13 +2,14 @@ package worker
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"agentd/internal/agent/acp"
 	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
@@ -30,6 +31,9 @@ type evalResult struct {
 	truncated bool // the timeline was cut, so rounds and refused are minimums
 	latency   time.Duration
 	events    []string // the worker's last events, for a failed run
+	ambiguous bool     // the task names no answer
+	stoppedOn string   // the refusal the agent ended its turn on
+	seen      evalSeen // what the timeline shows, for the conformance report
 }
 
 // evalSide builds a worker that runs exec.turn on the agent under evaluation,
@@ -44,21 +48,14 @@ func evalRoutes(preset, model string) route.Table {
 	}
 }
 
-// nobodyApproves answers the approval gate of an unattended run. It refuses
-// with a reason, so the agent can go on with an allowed command instead of the
-// task waiting for a person.
-type nobodyApproves struct{}
-
-func (nobodyApproves) RequestApproval(context.Context, ApprovalRequest) (ApprovalResponse, error) {
-	return ApprovalResponse{Reason: "this command is not on agentd's allowlist, and nobody is here to approve it"}, nil
-}
-
-// evalOptions are the worker's options for a run: a shell command runs only if
-// the command policy allows it unasked (T-062). Reads and edits stay in the
-// jail's workspace, and the driver refuses every kind it has no tool name for.
-func evalOptions(routes route.Table, rt *ACPRuntime) WorkerOptions {
+// evalOptions are the worker's options for a run. A shell command runs in the
+// jail unasked, as in agentd when bash is not gated: nobody watches a run, and
+// opencode ends its turn on a refusal, so a gate would measure the gate. What
+// refuses a call for every task still does: the denylist, the package-install
+// rule, a read-only stage and the egress allowlist. root holds the workspace.
+func evalOptions(routes route.Table, rt *ACPRuntime, root string) WorkerOptions {
 	hooks := agenthooks.NewHookChain()
-	hooks.RegisterPre(ApprovalGateHook([]string{agenthooks.ToolNameBash}, nobodyApproves{}, 0))
+	hooks.RegisterPre(agenthooks.DenylistHook(root))
 	return WorkerOptions{Routes: routes, ACP: rt, Hooks: hooks}
 }
 
@@ -69,22 +66,29 @@ func runEval(t *testing.T, agent string, task evalTask, run int, side evalSide) 
 	store, running, project, profile := acpDraftTask(t, models.DraftTask{Title: task.Title, Description: task.Description,
 		SuccessCriteria: task.Criteria, RequiresWorkspaceChange: !task.Ambiguous, RequiresWorkspaceChangeSet: true})
 	writeEvalFiles(t, project.WorkspacePath, task.seed)
-	sink := &mockEventSink{}
+	sink := &lockedSink{} // permissions and updates arrive on goroutines of their own
 	w, records := side(t, store, project.WorkspacePath, sink)
 	defer func() { _ = w.Close() }()
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Minute)
 	defer cancel()
 	started := time.Now()
 	w.dispatchProcess(ctx, running, project, profile)
-	r := evalResult{agent: agent, task: task.name, run: run, latency: time.Since(started), records: records.all()}
+	sink.mu.Lock()
+	events := slices.Clone(sink.events)
+	sink.mu.Unlock()
+	r := evalResult{ambiguous: task.Ambiguous, agent: agent, task: task.name, run: run, latency: time.Since(started), records: records.all()}
 	got, err := store.GetTask(context.Background(), running.ID)
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.state = got.State
-	r.rounds, r.refused, r.truncated = countToolCalls(t, sink.events)
-	for _, ev := range sink.events[max(0, len(sink.events)-3):] {
+	r.rounds, r.refused, r.truncated = countToolCalls(t, events)
+	r.seen = readSeen(t, events)
+	for _, ev := range events[max(0, len(events)-3):] {
 		r.events = append(r.events, string(ev.Type)+": "+truncate(ev.Payload, 300))
+	}
+	if slices.ContainsFunc(events, func(ev models.Event) bool { return strings.Contains(ev.Payload, acp.ErrPermissionRefused.Error()) }) {
+		r.stoppedOn = r.seen.lastRefusal
 	}
 	children, err := store.ListChildTasks(context.Background(), running.ID)
 	if err != nil {
@@ -100,14 +104,7 @@ func runEval(t *testing.T, agent string, task evalTask, run int, side evalSide) 
 // the ones agentd refused, and whether the timeline was cut before its end.
 func countToolCalls(t *testing.T, events []models.Event) (calls, refused int, truncated bool) {
 	t.Helper()
-	for _, ev := range events {
-		if ev.Type != models.EventTypeTimeline {
-			continue
-		}
-		var row TimelineEvent
-		if err := json.Unmarshal([]byte(ev.Payload), &row); err != nil {
-			t.Fatalf("timeline row %q: %v", ev.Payload, err)
-		}
+	for _, row := range timelineRows(t, events) {
 		switch {
 		case row.Kind == "truncated":
 			truncated = true

@@ -19,10 +19,10 @@ import (
 
 // fakeSide runs a registered fake preset unjailed.
 func fakeSide(preset string) evalSide {
-	return func(t *testing.T, store *testutil.FakeKanbanStore, _ string, sink models.EventSink) (*Worker, *recordSink) {
+	return func(t *testing.T, store *testutil.FakeKanbanStore, root string, sink models.EventSink) (*Worker, *recordSink) {
 		t.Helper()
 		rt, records, _ := acpRuntime(t)
-		return NewWorker(store, nil, &routingTestSandbox{}, nil, sink, evalOptions(evalRoutes(preset, ""), rt)), records
+		return NewWorker(store, nil, &routingTestSandbox{}, nil, sink, evalOptions(evalRoutes(preset, ""), rt, root)), records
 	}
 }
 
@@ -112,19 +112,21 @@ func TestEvalCheckIsNotWrittenThroughAnAgentsLink(t *testing.T) {
 	}
 }
 
-// Nobody watches a run, so a command off the allowlist is refused and the
-// agent carries on; an allowlisted one runs.
-func TestEvalRefusesACommandOffTheAllowlist(t *testing.T) {
+// Nobody watches a run, so a jailed command needs no approval, but what agentd
+// refuses every task it still refuses.
+func TestEvalRefusesOnlyWhatEveryTaskIsRefused(t *testing.T) {
 	t.Parallel()
 	run := func(command string) fakeagent.Step {
 		return fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindExecute, RawInput: map[string]any{"command": command}}}
 	}
 	done := report(map[string]any{"summary": "done"})
-	if r := runScripted(t, "fake", "ambiguous", run("python3 build.py"), done); r.refused != 1 || r.state != models.TaskStateCompleted {
-		t.Fatalf("off the allowlist: result = %+v; want one refusal and the run going on", r)
+	for _, command := range []string{"rm -rf /", "npm install left-pad"} {
+		if r := runScripted(t, "fake", "ambiguous", run(command), done); r.refused != 1 || r.state != models.TaskStateCompleted {
+			t.Errorf("%s: result = %+v; want one refusal and the run going on", command, r)
+		}
 	}
-	if r := runScripted(t, "fake", "ambiguous", run("go test ./..."), done); r.refused != 0 {
-		t.Fatalf("on the allowlist: result = %+v; want no refusal", r)
+	if r := runScripted(t, "fake", "ambiguous", run("ls && cat main.go"), done); r.refused != 0 {
+		t.Errorf("a jailed command: result = %+v; want no refusal", r)
 	}
 }
 

@@ -24,7 +24,8 @@ import (
 
 // TestMain doubles as the fake ACP agent: `<test binary> fake-acp-agent`
 // serves it on stdio, so ACPAgent drives a real process. It also registers the
-// fake as preset "fake", and again as "quiet", which reports no usage. As
+// fake as preset "fake", and again as "quiet", which reports no usage,
+// and as "strict", which must name its paths. As
 // `<test binary> jail-forward` it is agentd's forwarder in a live run's jail.
 func TestMain(m *testing.M) {
 	if len(os.Args) > 1 && os.Args[1] == "jail-forward" {
@@ -44,6 +45,8 @@ func TestMain(m *testing.M) {
 	acp.Presets["fake"] = fake
 	fake.NoUsage = true
 	acp.Presets["quiet"] = fake
+	fake.NoUsage, fake.Tools.RequirePath = false, true // as an operator's adapter
+	acp.Presets["strict"] = fake
 	os.Exit(m.Run())
 }
 

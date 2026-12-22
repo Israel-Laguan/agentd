@@ -18,14 +18,15 @@ import (
 	agentmcp "agentd/internal/mcp"
 	"agentd/internal/models"
 	"agentd/internal/queue/runaudit"
+	"agentd/internal/sandbox"
 	"agentd/internal/stage"
 )
 
 // ACPRuntime is what the worker needs to run a stage on an acp agent (T-042).
 type ACPRuntime struct {
 	// Start prepares one run's jail for the agent at executable, which may
-	// reach only allow. In agentd it is sandbox.BashExecutor.StartEgressRun.
-	Start func(allow []string, executable string) (ACPRun, error)
+	// reach only allow and endpoint, a model server on this machine or "". In agentd it is sandbox.BashExecutor.StartEgressRun.
+	Start func(allow []string, executable, endpoint string) (ACPRun, error)
 	// Sessions serves each session's MCP server, which the agent reaches at MCPURL.
 	Sessions *agentmcp.SessionMux
 	MCPURL   string
@@ -176,7 +177,7 @@ func (w *Worker) acpDriver(preset acp.Preset, a route.Agent, cwd string, readOnl
 	if err != nil {
 		return nil, nil, err
 	}
-	run, err := w.acp.Start(preset.Allow, exe)
+	run, err := w.acp.Start(preset.Allow, exe, preset.Endpoint)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -185,7 +186,7 @@ func (w *Worker) acpDriver(preset acp.Preset, a route.Agent, cwd string, readOnl
 	if creds == "" {
 		creds = filepath.Join(home, preset.Credentials)
 	}
-	launch := acp.Launch{Home: run.Home, Executable: exe, Model: a.Model, Credentials: creds, UserHome: home}
+	launch := acp.Launch{Home: run.Home, Executable: exe, Model: a.Model, Credentials: creds, UserHome: home, ModelURL: "http://" + sandbox.JailModelAddr}
 	driver := acp.NewDriver(preset.Config(launch, cwd, readOnly, run.Command))
 	return driver, func() { _ = driver.Close(); run.Close() }, nil
 }
