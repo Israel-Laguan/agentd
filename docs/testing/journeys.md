@@ -1,6 +1,6 @@
 # E2E Journey Suite (S07)
 
-Status: **implemented** (20 tests in `test/e2e`, from `go test -tags e2e ./test/e2e -list .`; J07, J09 part B, J12, J16, J20 and J21 were removed with the harness repository (T-072); the last `main` run of `ci-e2e` (47294833337, 2026-12-04) is green; green on repeated `make test-e2e` (the target already passes `-count=1`); S07 closed 2026-10-01). J23 (the scheduler, T-058) was added on 2026-10-30, and since 2026-10-31 it clears its profile's board first, so it also passes on repeated runs without `make dev-clean`.
+Status: **implemented** (20 tests in `test/e2e`, from `go test -tags e2e ./test/e2e -list .`; J07, J09 part B, J12, J16, J20 and J21 were removed with the harness repository (T-072); the last `main` run of `ci-e2e` (50807633371, 2026-12-21) is green; green on repeated `make test-e2e` (the target already passes `-count=1`); S07 closed 2026-10-01, but its P0 exit criteria are not met since T-072 removed J07 and the J09 breaker test: see [T-026 Status](#t-026-status-complete)). J23 (the scheduler, T-058) was added on 2026-10-30, and since 2026-10-31 it clears its profile's board first, so it also passes on repeated runs without `make dev-clean`.
 Output of: `SP-008-e2e-journey-inventory.md` (sprint-local spike, not tracked in git)
 
 ---
@@ -179,7 +179,7 @@ Discovered and fixed four real defects:
   finished. Product bug, fixed.
 
 P1 journeys (J05, J13, J15) were implemented in the 2026-09-30 cycle and pass.
-J12 was implemented on 2026-09-30 once T-028 landed the tiered mock replies.
+J12 was implemented on 2026-09-30 once T-028 landed the tiered mock replies, and removed with the harness repository (T-072).
 J06 was implemented on 2026-10-01 (T-034) as component tests; it had been deferred
 as "needs a browser", which held only because the spec wanted events that do not
 exist.
@@ -205,7 +205,7 @@ there.
 
 ## P1/P2 Deferral or Bug Policy
 
-For P1/P2 journeys (J05, J13, J15; J06 and J12 are implemented):
+For P1/P2 journeys (J05, J13, J15; J06 is implemented, J12 was removed in T-072):
 
 - If passing: land them as-is.
 - If failing: either (a) defer with a reason in this doc, or (b) open a bug linking the journey.
@@ -276,7 +276,7 @@ nor dropped: it stays implemented as redefined above, and the old timeline is
 retired with this reason. Re-open only if a consumer needs the transitions as
 events.
 
-### J12: implemented (2026-09-30, on T-028)
+### J12: implemented 2026-09-30 (on T-028), removed in T-072
 
 J12 needed the small model to produce a plan and then *fail verification* on a
 known step, so the escalation to the full model is observable; T-028's mock
@@ -289,6 +289,6 @@ shows both a verify-step and an escalate-step request.
 
 ## Todos for T-026, T-027, T-028
 
-**T-027** (run and triage): done, except J07. P0 journeys passed on repeated clean runs and on 4 consecutive runs against one accumulating stack **before J07, the J09 breaker test and J12 were skipped in T-071** (historical results); currently passing P0 are J01, J02, J03, J04, J08, J09 cascade, J10, J11, J14, so J07 and the J09 breaker test must be ported before the exit criteria are met. P1 journeys J05, J13 and J15 are passing (J12 is skipped until T-071 ports it), and J06 is deferred with written reasons. Defects found and fixed: SQLite per-connection pragmas, J09 profiles, J10 crontab, J11 product gap, J14 unpublished RESULT, B-004 orphan project on a bad `source_path`, B-005, B-006. Filed (now resolved): B-001, B-002 (fixed), B-003 (closed as not a bug; see results.md). `test/e2e/chat-kanban.sh` is deleted now that J04 and J07 passed before the T-071 deferral. Cycle entries are in `results-history.md`.
+**T-027** (run and triage): done, except J07. P0 journeys passed on repeated clean runs and on 4 consecutive runs against one accumulating stack **before J07, the J09 breaker test and J12 were skipped in T-071 and then removed in T-072** (historical results); currently passing P0 are J01, J02, J03, J04, J08, J09 cascade, J10, J11, J14, so J07 and the J09 breaker test need ACP equivalents before the exit criteria are met. P1 journeys J05, J13 and J15 are passing (J12 was removed with the tiered loop it tested, and nothing is waiting to port it), and J06 is deferred with written reasons. Defects found and fixed: SQLite per-connection pragmas, J09 profiles, J10 crontab, J11 product gap, J14 unpublished RESULT, B-004 orphan project on a bad `source_path`, B-005, B-006. Filed (now resolved): B-001, B-002 (fixed), B-003 (closed as not a bug; see results.md). `test/e2e/chat-kanban.sh` is deleted now that J04 and J07 passed before the T-071 deferral. Cycle entries are in `results-history.md`.
 
-**T-028** (mock scenarios): done. Request capture (`GET /requests`), the published mock port, per-request scenario selection (in-band `@scenario=` tag, `X-Mock-Scenario` header, or model name via `MOCKLLM_MODEL_SCENARIOS`), error/latency responses, and tiered step replies (each step detected from its system-prompt suffix; verify fails by default) all land. Python unit tests for the dispatch run under `make check` (`devenv/mockllm/test_server.py`). **J12 is the only consumer** of the tiered replies and is now implemented.
+**T-028** (mock scenarios): done. Request capture (`GET /requests`), the published mock port, per-request scenario selection (in-band `@scenario=` tag, `X-Mock-Scenario` header, or model name via `MOCKLLM_MODEL_SCENARIOS`), error/latency responses, and tiered step replies (each step detected from its system-prompt suffix; verify fails by default) all land. Python unit tests for the dispatch run under `make check` (`devenv/mockllm/test_server.py`). **J12 was the only consumer** of the tiered replies; since T-072 removed it, no journey uses them.
