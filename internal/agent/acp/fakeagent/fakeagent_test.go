@@ -67,10 +67,10 @@ func TestEchoStepKeepsBracketPrefixedPreference(t *testing.T) {
 func TestRunTouchWritesTheMarkerInTheWorkspace(t *testing.T) {
 	dir := t.TempDir()
 	a := &agent{cwd: map[acp.SessionId]string{"s": dir}}
-	if stop, err := a.run(context.Background(), "s", Step{Touch: "../ready.marker"}); stop != "" || err != nil {
+	if stop, err := a.run(context.Background(), "s", Step{Touch: "../ready.marker", Content: "ready"}); stop != "" || err != nil {
 		t.Fatalf("run = %q, %v; want no stop and no error", stop, err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "ready.marker")); err != nil {
-		t.Fatalf("marker not in the workspace: %v", err)
+	if got, err := os.ReadFile(filepath.Join(dir, "ready.marker")); err != nil || string(got) != "ready" {
+		t.Fatalf("marker = %q, %v; want its content in the workspace", got, err)
 	}
 }
