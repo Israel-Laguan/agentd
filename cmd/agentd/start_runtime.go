@@ -70,25 +70,36 @@ func buildWorker(store models.KanbanStore, deps runtimeDeps, cfg config.Config, 
 		hook = func(tokens int) { ledger.LogCall(tokens) }
 	}
 	opts := buildWorkerOptions(store, deps, cfg, path, hook)
+	acp, err := buildACPRuntime(deps, cfg)
+	if err != nil {
+		return nil, err
+	}
+	opts.ACP = acp
+	return queue.NewWorker(store, deps.gateway, deps.sandbox, deps.breaker, deps.emitter, opts), nil
+}
+
+// buildACPRuntime is what the worker runs acp agents on, the operator's
+// adapters included; nil when no route names one.
+func buildACPRuntime(deps runtimeDeps, cfg config.Config) (*queue.ACPRuntime, error) {
+	if !queue.HasACPAgent(cfg.Gateway.Routing) {
+		return nil, nil
+	}
 	var recorder spec.Recorder
 	if deps.aiCalls != nil { // a nil *Writer in the interface would not read as nil
 		recorder = deps.aiCalls
 	}
-	var acp *queue.ACPRuntime
-	if queue.HasACPAgent(cfg.Gateway.Routing) {
-		// The jail-forward binary is only wanted by an acp agent: resolve it
-		// when the routes name one, not on every startup.
-		forwarder, err := os.Executable()
-		if err != nil {
-			return nil, fmt.Errorf("the agentd binary for jail-forward: %w", err)
-		}
-		acp, err = queue.NewACPRuntime(cfg.Gateway.Routing, deps.sandbox, forwarder, recorder)
-		if err != nil {
-			return nil, err
-		}
+	// The jail-forward binary is only wanted by an acp agent: resolve it
+	// when the routes name one, not on every startup.
+	forwarder, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("the agentd binary for jail-forward: %w", err)
 	}
-	opts.ACP = acp
-	return queue.NewWorker(store, deps.gateway, deps.sandbox, deps.breaker, deps.emitter, opts), nil
+	runtime, err := queue.NewACPRuntime(cfg.Gateway.Routing, deps.sandbox, forwarder, recorder)
+	if err != nil {
+		return nil, err
+	}
+	runtime.Adapters = cfg.Gateway.Adapters
+	return runtime, nil
 }
 
 func buildWorkerOptions(store models.KanbanStore, deps runtimeDeps, cfg config.Config, userPrefsPath string, tokenHook func(int)) queue.WorkerOptions {
