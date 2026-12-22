@@ -1,0 +1,18 @@
+package main
+
+import (
+	"maps"
+	"strings"
+	"testing"
+)
+
+func TestAgentdCheck(t *testing.T) {
+	got, err := ParseConfig("# head\n\n  name = web \nurl=http://x/?a=b#c\n   # note\npad = \"  two  \"\nname = api\nempty =\n")
+	want := map[string]string{"name": "api", "url": "http://x/?a=b#c", "pad": "  two  ", "empty": ""}
+	if err != nil || !maps.Equal(got, want) {
+		t.Errorf("ParseConfig = %q, %v; want %q", got, err, want)
+	}
+	if _, err := ParseConfig("a = 1\n\nnonsense\n"); err == nil || !strings.Contains(err.Error(), "line 3") {
+		t.Errorf("a line with no = gave %v, want an error naming line 3", err)
+	}
+}

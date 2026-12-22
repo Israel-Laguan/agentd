@@ -1,0 +1,5 @@
+seed: wc
+title: Add CountLines
+description: >-
+  Add a function CountLines(text string) int to main.go that returns the number of lines in text,
+  and a test for it in main_test.go. Keep go test passing.

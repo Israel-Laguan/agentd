@@ -1,0 +1,6 @@
+seed: wc
+title: Split the counters and add flags
+description: >-
+  Move CountWords into a new file count.go and add CountLines(text string) int and CountChars(text string) int
+  there, with tests in count_test.go. Add -l (print the line count) and -c (print the character count) flags to
+  the CLI in main.go. Keep go test passing.
