@@ -3,7 +3,7 @@ GOLANGCI_LINT ?= $(shell $(GO) env GOPATH)/bin/golangci-lint
 # Comma-separated patterns for merged coverage (default: entire module). Override to narrow the denominator, e.g. internal-only: $(shell go list ./internal/... | paste -sd, -)
 COVERPKG ?= ./...
 
-.PHONY: print-pkg build test test-integration test-fakeacp test-e2e test-ui test-bins coverage run tidy lint lint-install loc minfunc minfunc-accept check check-commits hooks-install podman-test lint-md lint-links lint-docs smoke-contract dev-build dev-up dev-up-all dev-up-ui dev-down dev-clean dev-logs
+.PHONY: print-pkg build test test-integration test-fakeacp test-e2e eval-agents test-ui test-bins coverage run tidy lint lint-install loc minfunc minfunc-accept check check-commits hooks-install podman-test lint-md lint-links lint-docs smoke-contract dev-build dev-up dev-up-all dev-up-ui dev-down dev-clean dev-logs
 
 # Workspace-local GOCACHE; default GOMODCACHE to the user module cache (agent
 # sandboxes often set an empty GOMODCACHE and break go test / make build).
@@ -70,6 +70,15 @@ test-fakeacp:
 # to verify flakiness fixes.
 test-e2e: dev-up
 	$(GO_ENV) $(GO) test -v -race -tags=e2e -count=1 -timeout=1800s ./test/e2e/...
+
+# eval-agents runs the evaluation tasks (T-065) on real agents and prints a
+# results table: make eval-agents AGENT=opencode [TASKS=small,multi] [RUNS=3]
+# [DELAY=8s]. It uses your agent login and makes real model calls, so it is
+# never in CI. How to read the table: docs/agent-evaluation.md.
+eval-agents:
+	@test -n "$(AGENT)" || { echo "usage: make eval-agents AGENT=opencode[,cline] [TASKS=small,multi] [RUNS=3] [DELAY=8s]" >&2; exit 2; }
+	AGENTD_LIVE_ACP="$(AGENT)" AGENTD_LIVE_TASKS="$(TASKS)" AGENTD_LIVE_RUNS="$(RUNS)" AGENTD_LIVE_DELAY="$(DELAY)" \
+		$(GO_ENV) $(GO) test -v -tags=live -count=1 -timeout=12h -run '^TestLiveAgentEvaluation$$' ./internal/queue/worker/
 
 # UI smoke (web/e2e, Playwright) against the default-profile stack. Unlike
 # test-e2e this needs no Go, and it starts only the profiles the board and

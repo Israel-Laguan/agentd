@@ -131,11 +131,16 @@ func acpFixture(t *testing.T, title string, flagged bool) (*Worker, *testutil.Fa
 // temporary directory, with its project and profile.
 func acpTask(t *testing.T, title, description string, flagged bool) (*testutil.FakeKanbanStore, models.Task, models.Project, models.AgentProfile) {
 	t.Helper()
+	return acpDraftTask(t, models.DraftTask{Title: title, Description: description, RequiresWorkspaceChange: flagged, RequiresWorkspaceChangeSet: true})
+}
+
+// acpDraftTask is acpTask for a draft with more than a title and description.
+func acpDraftTask(t *testing.T, draft models.DraftTask) (*testutil.FakeKanbanStore, models.Task, models.Project, models.AgentProfile) {
+	t.Helper()
 	ctx := context.Background()
 	store := testutil.NewFakeStore()
 	store.SetProjectsDir(t.TempDir())
-	_, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "acp", Description: "d",
-		Tasks: []models.DraftTask{{Title: title, Description: description, RequiresWorkspaceChange: flagged, RequiresWorkspaceChangeSet: true}}})
+	_, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "acp", Description: "d", Tasks: []models.DraftTask{draft}})
 	if err != nil {
 		t.Fatalf("MaterializePlan: %v", err)
 	}
