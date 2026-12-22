@@ -32,6 +32,9 @@ type ACPRuntime struct {
 	// Recorder gets one ai_calls record per call, as the gateway writes for a
 	// model call. Nil records nothing.
 	Recorder spec.Recorder
+	// Adapters are the operator's agents (US-011), which a route may name as
+	// its preset next to acp.Presets.
+	Adapters map[string]acp.Preset
 	cleanup  func() // ends the MCP server and removes its socket directory; nil when it owns none
 }
 
@@ -127,7 +130,7 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 	if w.acp == nil {
 		return stage.StageResult{}, errNoACPRuntime
 	}
-	preset, ok := acp.Presets[a.Preset]
+	preset, ok := acp.FindPreset(w.acp.Adapters, a.Preset)
 	if !ok {
 		return stage.StageResult{}, fmt.Errorf("worker: acp agent %q: unknown preset %q", d.Agent, a.Preset)
 	}

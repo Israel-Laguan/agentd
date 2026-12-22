@@ -1,6 +1,7 @@
 package acp
 
 import (
+	"cmp"
 	"regexp"
 	"strings"
 
@@ -21,8 +22,9 @@ var agentdSessionTools = []string{"report_outcome", "get_context", "ask_human", 
 // and no-workspace stages; those restrictions govern workspace access.
 // The names must match exactly,
 // never a prefix, so an agent that names an unmapped kind with a title of its
-// own cannot ride the bypass.
-func ownTool(p Permission, servers []acpsdk.McpServer) bool {
+// own cannot ride the bypass. separator joins server and tool, "__" when unset.
+func ownTool(p Permission, servers []acpsdk.McpServer, separators ...string) bool {
+	separator := cmp.Or(append(separators, "__")...)
 	if p.Tool != "" {
 		return false
 	}
@@ -39,7 +41,7 @@ func ownTool(p Permission, servers []acpsdk.McpServer) bool {
 			continue
 		}
 		for _, t := range agentdSessionTools {
-			if ownToolName(name, s.Http.Name+"__", t) {
+			if ownToolName(name, s.Http.Name+separator, t) {
 				return true
 			}
 		}

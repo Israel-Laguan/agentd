@@ -7,6 +7,7 @@ import (
 
 	"github.com/spf13/viper"
 
+	"agentd/internal/agent/acp"
 	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
 )
@@ -28,6 +29,9 @@ type GatewayConfig struct {
 	// Routing is the validated agents: and stages: sections. It picks the agent
 	// for each call; an empty table leaves every call on the cascade.
 	Routing route.Table `json:"-"`
+	// Adapters are the operator's agents (US-011), which a route's acp agent
+	// may name as its preset next to the built-in ones.
+	Adapters map[string]acp.Preset `json:"-"`
 }
 
 type TruncationConfig struct {
@@ -122,15 +126,26 @@ func loadGatewayConfig(v *viper.Viper, process, dotenv map[string]string) (Gatew
 	if _, err := cfg.ProviderConfigs(); err != nil {
 		return GatewayConfig{}, fmt.Errorf("gateway providers: %w", err)
 	}
-	if cfg.Routing, err = loadRouteTable(v); err != nil {
+	if err := cfg.loadRouting(v); err != nil {
 		return GatewayConfig{}, err
+	}
+	return cfg, nil
+}
+
+// loadRouting reads the operator's adapters, then the routes that may name them.
+func (cfg *GatewayConfig) loadRouting(v *viper.Viper) (err error) {
+	if cfg.Adapters, err = loadAdapters(v); err != nil {
+		return err
+	}
+	if cfg.Routing, err = loadRouteTable(v, cfg.Adapters); err != nil {
+		return err
 	}
 	// Routed agents must name a provider that actually exists in the gateway
 	// config; otherwise the stage route is silently ignored and the cascade
 	// runs instead.
 	byName, err := cfg.gatewayProvidersByName()
 	if err != nil {
-		return GatewayConfig{}, err
+		return err
 	}
 	known := make(map[string]struct{}, len(byName))
 	for name := range byName {
@@ -139,10 +154,10 @@ func loadGatewayConfig(v *viper.Viper, process, dotenv map[string]string) (Gatew
 	for name, agent := range cfg.Routing.Agents {
 		// An acp agent runs above the gateway, on its preset.
 		if _, ok := known[strings.ToLower(agent.Provider)]; !ok && agent.Kind != route.KindACP {
-			return GatewayConfig{}, fmt.Errorf("agents.%s: provider %q is not configured", name, agent.Provider)
+			return fmt.Errorf("agents.%s: provider %q is not configured", name, agent.Provider)
 		}
 	}
-	return cfg, nil
+	return nil
 }
 
 // validateMaxTasksPerPhase rejects caps that cannot hold both an executable

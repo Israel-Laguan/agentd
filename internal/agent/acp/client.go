@@ -14,6 +14,7 @@ import (
 // registers its session, so that session's updates and permission requests
 // reach that call.
 type client struct {
+	tools    ToolNames
 	mu       sync.Mutex
 	sessions map[acpsdk.SessionId]*session
 }
@@ -164,10 +165,10 @@ func (c *client) RequestPermission(_ context.Context, p acpsdk.RequestPermission
 	// The same holds for the title and the input the hooks check (a write's
 	// path and content): an omitted one is taken from the call's start.
 	s.mergeRecorded(&p.ToolCall)
-	perms := newPermissions(p.ToolCall)
+	perms := newPermissions(p.ToolCall, c.tools)
 	perm := perms[0]
 	v := Verdict{Allow: true}
-	if !ownTool(perm, s.req.MCPServers) {
+	if !ownTool(perm, s.req.MCPServers, c.tools.Separator) {
 		v = decideAll(s.ctx, s.req.Permit, perms, s.req.ReadOnly, s.req.NoWorkspace, s.req.OnRefusal)
 	}
 	if !v.Allow || v.Suspend {
