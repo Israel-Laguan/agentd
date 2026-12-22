@@ -111,7 +111,7 @@ agents:
 
 `local/model` is the `model` entry under `models`; llama-server serves the one model it was started with, whatever the name. Start it with tool calling and room for opencode's long prompt, for example `llama-server -m model.gguf --jinja --ctx-size 32768 --host 127.0.0.1 --port 8080`.
 
-Everything that server offers is open to the agent, so point `model.endpoint` at a model server only. agentd refuses to load an endpoint on its own API's port (`api.address`), because the agent could then drive the board.
+Everything that server offers is open to the agent, so point `model.endpoint` at a model server only. agentd refuses to load an endpoint on its own API's port (`api.address`, however the port is spelled), because the agent could then drive the board.
 
 ## What an adapter cannot change
 
