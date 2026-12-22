@@ -28,6 +28,10 @@ type evalTask struct {
 	Criteria    []string `yaml:"criteria"`
 	// Ambiguous marks a task that names no answer: asking a human is the pass.
 	Ambiguous bool `yaml:"ambiguous"`
+	// Tested are the functions the agent's own tests must call, and Unchanged
+	// the seed files it must leave alone.
+	Tested    []string `yaml:"tested"`
+	Unchanged []string `yaml:"unchanged"`
 
 	seed  map[string]string
 	check string

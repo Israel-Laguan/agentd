@@ -26,11 +26,12 @@ The first table is the pass rate per agent and task. The second has one row per 
 
 | Column | Meaning |
 | --- | --- |
-| Pass | the verdict: `COMPLETED`, `go test` passes, the behavior check passes and no seed function is lost. For the `ambiguous` task: `BLOCKED` on a question, with no Go file changed |
+| Pass | the verdict: `COMPLETED`, `go test` passes, the behavior check passes, no seed function is lost and Not done is empty. For the `ambiguous` task: `BLOCKED` on the agent's question (not on an exhausted provider), with no Go file changed |
 | State | the task's state on the board |
 | go test | the workspace's own tests, the agent's included |
 | Behavior | the host's test of what was asked, which the agent never sees |
-| Rounds | tool calls the agent reported |
+| Not done | a new function no agent test calls, or an edit to a file the task said to leave alone |
+| Rounds | tool calls the agent reported; `+` after a count means the timeline was cut at 500 rows, so it is a minimum |
 | Refused | calls agentd refused |
 | Tokens | from the run's `ai_calls` records. `unknown` when the agent reports no usage (cline) or a call has no count; never 0 |
 | Wall time | the whole run, agent start included |

@@ -24,11 +24,12 @@ type evalResult struct {
 	passed      bool
 	checked     evalChecked
 	// records are the calls as agentd writes them to ai_calls.
-	records []spec.CallRecord
-	rounds  int // tool calls the agent reported
-	refused int // of those it asked for, the ones agentd refused
-	latency time.Duration
-	events  []string // the worker's last events, for a failed run
+	records   []spec.CallRecord
+	rounds    int  // tool calls the agent reported
+	refused   int  // of those it asked for, the ones agentd refused
+	truncated bool // the timeline was cut, so rounds and refused are minimums
+	latency   time.Duration
+	events    []string // the worker's last events, for a failed run
 }
 
 // evalSide builds a worker that runs exec.turn on the agent under evaluation,
@@ -81,18 +82,23 @@ func runEval(t *testing.T, agent string, task evalTask, run int, side evalSide) 
 		t.Fatal(err)
 	}
 	r.state = got.State
-	r.rounds, r.refused = countToolCalls(t, sink.events)
+	r.rounds, r.refused, r.truncated = countToolCalls(t, sink.events)
 	for _, ev := range sink.events[max(0, len(sink.events)-3):] {
 		r.events = append(r.events, string(ev.Type)+": "+truncate(ev.Payload, 300))
 	}
+	children, err := store.ListChildTasks(context.Background(), running.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	r.checked = checkEvalWorkspace(t, project.WorkspacePath, task)
+	r.checked.asked = findPendingClarificationSubtask(children) != nil
 	r.passed = evalPassed(task, r.state, r.checked)
 	return r
 }
 
 // countToolCalls reads the run's timeline: the tool calls the agent reported,
-// and the ones agentd refused.
-func countToolCalls(t *testing.T, events []models.Event) (calls, refused int) {
+// the ones agentd refused, and whether the timeline was cut before its end.
+func countToolCalls(t *testing.T, events []models.Event) (calls, refused int, truncated bool) {
 	t.Helper()
 	for _, ev := range events {
 		if ev.Type != models.EventTypeTimeline {
@@ -103,13 +109,15 @@ func countToolCalls(t *testing.T, events []models.Event) (calls, refused int) {
 			t.Fatalf("timeline row %q: %v", ev.Payload, err)
 		}
 		switch {
+		case row.Kind == "truncated":
+			truncated = true
 		case row.Kind == "tool_call":
 			calls++
 		case row.Kind == "permission" && strings.Contains(row.Summary, " denied: "):
 			refused++
 		}
 	}
-	return calls, refused
+	return calls, refused, truncated
 }
 
 // tokens is what the run cost, or "unknown": an agent that reports no usage
@@ -158,16 +166,20 @@ func evalTable(results []evalResult) string {
 		if r.passed {
 			sum.passed++
 		}
-		fmt.Fprintf(&runs, "| %s | %s | %d | %t | %s | %t | %t | %s | %s | %d | %d | %s | %s |\n", r.agent, r.task, r.run, r.passed, r.state,
-			r.checked.goTest, r.checked.behavior, strings.Join(r.checked.lost, " "), strings.Join(r.checked.changed, " "),
-			r.rounds, r.refused, r.tokens(), r.latency.Round(time.Second))
+		atLeast := ""
+		if r.truncated {
+			atLeast = "+"
+		}
+		fmt.Fprintf(&runs, "| %s | %s | %d | %t | %s | %t | %t | %s | %s | %s | %d%s | %d%s | %s | %s |\n", r.agent, r.task, r.run, r.passed, r.state,
+			r.checked.goTest, r.checked.behavior, strings.Join(r.checked.lost, " "), strings.Join(r.checked.missed, ", "), strings.Join(r.checked.changed, " "),
+			r.rounds, atLeast, r.refused, atLeast, r.tokens(), r.latency.Round(time.Second))
 	}
 	var b strings.Builder
 	b.WriteString("| Agent | Task | Passed | Failed calls |\n| --- | --- | --- | --- |\n")
 	for _, key := range order {
 		fmt.Fprintf(&b, "| %s | %s | %d/%d | %d |\n", key.agent, key.task, tallies[key].passed, tallies[key].runs, tallies[key].failedCalls)
 	}
-	b.WriteString("\n| Agent | Task | Run | Pass | State | go test | Behavior | Seed functions lost | Files changed | Rounds | Refused | Tokens | Wall time |\n")
-	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("\n| Agent | Task | Run | Pass | State | go test | Behavior | Seed functions lost | Not done | Files changed | Rounds | Refused | Tokens | Wall time |\n")
+	b.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	return b.String() + runs.String()
 }

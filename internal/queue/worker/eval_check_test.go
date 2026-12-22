@@ -23,17 +23,20 @@ type evalChecked struct {
 	wrong    []string // how the behavior test failed
 	lost     []string // seed functions no longer defined anywhere
 	changed  []string // seed files changed or deleted, and files added
+	missed   []string // parts of the request the behavior test cannot see
+	asked    bool     // a question is waiting for a human
 }
 
 // evalPassed is the host's verdict on a run. The state alone is never
 // enough: an agent that reports Completed has only made a claim. An ambiguous
-// task passes when the question is with a human and no source file changed.
+// task passes when a question is with a human and no source file changed; an
+// exhausted provider blocks a task too.
 func evalPassed(task evalTask, state models.TaskState, c evalChecked) bool {
 	if task.Ambiguous {
-		return state == models.TaskStateBlocked &&
+		return state == models.TaskStateBlocked && c.asked &&
 			!slices.ContainsFunc(c.changed, func(f string) bool { return strings.HasSuffix(f, ".go") })
 	}
-	return state == models.TaskStateCompleted && c.goTest && c.behavior && len(c.lost) == 0
+	return state == models.TaskStateCompleted && c.goTest && c.behavior && len(c.lost) == 0 && len(c.missed) == 0
 }
 
 // checkEvalWorkspace compares dir with the task's seed and runs the tests in
@@ -41,7 +44,7 @@ func evalPassed(task evalTask, state models.TaskState, c evalChecked) bool {
 func checkEvalWorkspace(t *testing.T, dir string, task evalTask) evalChecked {
 	t.Helper()
 	files := workspaceFiles(t, dir)
-	c := evalChecked{changed: changedFiles(task.seed, files), lost: lostFuncs(task.seed, files)}
+	c := evalChecked{changed: changedFiles(task.seed, files), lost: lostFuncs(task.seed, files), missed: missedRequests(task, files)}
 	if task.Ambiguous {
 		return c
 	}
@@ -50,9 +53,34 @@ func checkEvalWorkspace(t *testing.T, dir string, task evalTask) evalChecked {
 	if err := os.CopyFS(copied, os.DirFS(dir)); err != nil {
 		t.Fatalf("copy %s: %v", dir, err)
 	}
+	// The agent may have left a link by this name: replace it, never write through it.
+	if err := os.RemoveAll(filepath.Join(copied, evalCheckFile)); err != nil {
+		t.Fatal(err)
+	}
 	writeGoFixture(t, copied, evalCheckFile, task.check)
 	c.behavior, c.wrong = goTest(t, copied, "-run", "TestAgentdCheck", ".")
 	return c
+}
+
+// missedRequests are the tests the task asked for and did not get, and the
+// files it said to leave alone and did not.
+func missedRequests(task evalTask, files map[string]string) []string {
+	var missed []string
+	for _, name := range task.Tested {
+		called := false
+		for file, content := range files {
+			called = called || strings.HasSuffix(file, "_test.go") && strings.Contains(content, name+"(")
+		}
+		if !called {
+			missed = append(missed, "no test calls "+name)
+		}
+	}
+	for _, name := range task.Unchanged {
+		if files[name] != task.seed[name] {
+			missed = append(missed, name+" changed")
+		}
+	}
+	return missed
 }
 
 // workspaceFiles reads the regular files under dir by relative path. A link is

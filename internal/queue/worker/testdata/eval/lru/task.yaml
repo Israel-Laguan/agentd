@@ -7,3 +7,4 @@ criteria:
   - The cache never holds more than capacity keys.
   - Get and Put both mark the key as most recently used, also when Put replaces a value.
   - cache_test.go covers eviction order and go test passes.
+tested: [NewCache]

@@ -7,3 +7,4 @@ criteria:
   - Median of an empty list is 0.
   - Median leaves the caller's slice as it was.
   - median_test.go covers the three cases and go test passes.
+tested: [Median]

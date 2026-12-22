@@ -1,6 +1,8 @@
 package worker
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -45,8 +47,8 @@ func solve(t *testing.T, solution string) []fakeagent.Step {
 func TestEvalSmokeARightSolutionPasses(t *testing.T) {
 	t.Parallel()
 	r := runScripted(t, "fake", "small", solve(t, "small/good")...)
-	if !r.passed || r.tokens() != "321" || r.rounds != 1 || strings.Join(r.checked.changed, ",") != "main.go" {
-		t.Fatalf("result = %+v, tokens %s; want a pass with 321 tokens, one round and main.go changed", r, r.tokens())
+	if !r.passed || r.tokens() != "321" || r.rounds != 2 || strings.Join(r.checked.changed, ",") != "main.go,main_test.go" {
+		t.Fatalf("result = %+v, tokens %s; want a pass with 321 tokens, two rounds and both files changed", r, r.tokens())
 	}
 }
 
@@ -78,6 +80,38 @@ func TestEvalUsageTheAgentDoesNotReportIsUnknown(t *testing.T) {
 	}
 }
 
+// BLOCKED is not a question by itself: an exhausted provider blocks a task too.
+func TestEvalAnExhaustedProviderIsNotAQuestion(t *testing.T) {
+	t.Parallel()
+	r := runScripted(t, "fake", "ambiguous", fakeagent.Step{Error: "Free usage limit reached"})
+	if r.state != models.TaskStateBlocked || r.passed {
+		t.Fatalf("result = %+v; want BLOCKED and no pass", r)
+	}
+}
+
+// The agent wrote the workspace, so the check's own name can be its link to a
+// host path.
+func TestEvalCheckIsNotWrittenThroughAnAgentsLink(t *testing.T) {
+	t.Parallel()
+	task, dir, outside := loadEvalTask(t, "small"), t.TempDir(), filepath.Join(t.TempDir(), "outside.go")
+	writeEvalFiles(t, dir, task.seed)
+	if err := os.Symlink(outside, filepath.Join(dir, evalCheckFile)); err != nil {
+		t.Fatal(err)
+	}
+	checked := checkEvalWorkspace(t, dir, task)
+	if _, err := os.Lstat(outside); err == nil {
+		t.Error("the check was written outside the copied workspace")
+	}
+	if strings.Join(checked.missed, ",") != "no test calls CountLines" {
+		t.Errorf("missed = %q; want the seed's tests not to count as a test of CountLines", checked.missed)
+	}
+	config := loadEvalTask(t, "config")
+	files := map[string]string{"config_test.go": "ParseConfig(", "FORMAT.md": "edited"}
+	if got := missedRequests(config, files); strings.Join(got, ",") != "FORMAT.md changed" {
+		t.Errorf("missed = %q; want the edit of FORMAT.md", got)
+	}
+}
+
 // Nobody watches a run, so a command off the allowlist is refused and the
 // agent carries on; an allowlisted one runs.
 func TestEvalRefusesACommandOffTheAllowlist(t *testing.T) {
@@ -99,10 +133,10 @@ func TestEvalTableCountsPassesPerAgentAndTask(t *testing.T) {
 	ok := []spec.CallRecord{{Model: "opencode", Tokens: 10, Outcome: spec.OutcomeOK}}
 	table := evalTable([]evalResult{
 		{agent: "opencode", task: "small", run: 1, passed: true, records: ok},
-		{agent: "opencode", task: "small", run: 2, records: []spec.CallRecord{{Model: "opencode"}}},
+		{agent: "opencode", task: "small", run: 2, rounds: 7, truncated: true, records: []spec.CallRecord{{Model: "opencode"}}},
 		{agent: "cline", task: "small", run: 1, passed: true, records: []spec.CallRecord{{Model: "cline" + noUsageMarker, Outcome: spec.OutcomeOK}}},
 	})
-	for _, want := range []string{"| opencode | small | 1/2 | 1 |", "| cline | small | 1/1 | 0 |", "| 10 | 0s |", "| unknown | 0s |"} {
+	for _, want := range []string{"| opencode | small | 1/2 | 1 |", "| cline | small | 1/1 | 0 |", "| 10 | 0s |", "| 7+ | 0+ |", "| unknown | 0s |"} {
 		if !strings.Contains(table, want) {
 			t.Errorf("table has no %q:\n%s", want, table)
 		}

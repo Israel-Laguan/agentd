@@ -5,3 +5,5 @@ description: >-
 criteria:
   - config.go defines ParseConfig and follows every rule in FORMAT.md.
   - config_test.go tests each rule and go test passes.
+tested: [ParseConfig]
+unchanged: [FORMAT.md]
