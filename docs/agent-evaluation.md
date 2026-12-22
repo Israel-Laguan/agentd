@@ -57,6 +57,8 @@ make eval-agents AGENT=my-agent TASKS=small,multi,ambiguous RUNS=1
 | `not exercised` | no run could tell. It is not a pass: check it by hand |
 
 - **Permission prompts `fails`** matters most: the agent changed files or ran commands without asking, so agentd's hooks never saw them.
+  It stays `not exercised` when a run is unclear: the timeline was cut, a command failed without asking, or more files changed than writes were allowed (a shell command may have changed them).
+- **Egress and Model endpoint** both stay `not exercised` when an adapter declares both: an answer does not say which one carried it. Check the model server's log.
 - **Edit arguments** is only checked for an adapter file. agentd does not refuse a built-in agent's unreadable path, so for those it stays `not exercised`.
 - **A run that ended on a refusal** does not count against agentd's MCP server or the rules file: the agent never got that far.
 - **Cold start, self-update, quota errors and background process** are always `not exercised`: no task provokes them.
