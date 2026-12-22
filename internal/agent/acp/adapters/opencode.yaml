@@ -1,0 +1,21 @@
+# opencode, measured in docs/acp-agents.md. Fields: docs/acp-adapters.md.
+command: opencode
+args: [acp]
+egress: ["opencode.ai:443"]
+# The one provider this adapter runs: its login entry and egress host are its
+# own, so a model of another provider would only be refused at egress.
+model: { reported: true, provider: opencode }
+login:
+  file: .local/share/opencode/auth.json
+  entries: [opencode]
+# What a cold home downloads at start: the model catalog and ripgrep. Copied
+# from the user's cache so neither host is on the allowlist.
+seed: [.cache/opencode/models.json, .cache/opencode/bin/rg]
+env:
+  # Without these rules opencode never asks for its shell and writes, and
+  # agentd's hooks never see them (opencode 2.2.5). Not "*", which also asks for
+  # reads and perhaps agentd's MCP tools, which the driver refuses; not webfetch,
+  # which the driver refuses before the hooks.
+  OPENCODE_CONFIG_CONTENT: { model: "{{model}}", permission: { bash: ask, edit: ask } }
+  OPENCODE_DISABLE_AUTOUPDATE: "1"
+  OPENCODE_DISABLE_MODELS_FETCH: "1"

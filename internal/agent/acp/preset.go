@@ -108,8 +108,13 @@ func agentdURL(servers []acpsdk.McpServer) string {
 	return ""
 }
 
-// readLogin decodes the user's login file. Errors name the file, never its content.
+// readLogin decodes the user's login file, which must be a regular file: a link
+// at its path could carry another file into the agent-readable home. Errors
+// name the file, never its content.
 func readLogin(path string, into any) error {
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("acp: login %s is a symlink or not a regular file; set the agent's credentials to the real file", path)
+	}
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("acp: read login %s: %w", path, err)

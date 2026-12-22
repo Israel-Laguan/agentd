@@ -1,0 +1,41 @@
+# cline, measured in docs/acp-agents.md. Fields: docs/acp-adapters.md. Its hub
+# daemon starts inside the jail and dies with its PID namespace.
+command: cline
+# The compiled cline next to the Node wrapper on PATH, which would write a CA
+# bundle into ~/.cline (SP-025).
+binary_sibling: .cline
+args: [--acp, --config, "{{home}}/.cline"]
+egress: ["api.cline.bot:443", "data.cline.bot:443"]
+model: { reported: true }
+no_usage: true
+# cline ignores the MCP servers of session/new and reads its settings file.
+mcp_from_home: true
+login:
+  # A token cline refreshes into the run's copy is dropped with the run, never
+  # written back (B-105, docs/acp-presets.md#cline-token-refresh).
+  file: .cline/data/settings/providers.json
+  under: providers
+  # ClinePass shares cline's hosts and auth storage. When the user has it, it is
+  # used: the usage-billed login refuses even free models once its credit
+  # balance is negative (SP-029).
+  entries: [cline, cline-pass]
+  selected_field: lastUsedProvider
+files:
+  # No autoApprove: cline's ACP mode asks before every tool regardless, and the
+  # driver allows agentd's own.
+  - path: .cline/data/settings/cline_mcp_settings.json
+    json: { mcpServers: { agentd: { type: streamableHttp, url: "{{mcp_url}}", disabled: false } } }
+  # Makes cline ask instead of guessing: without it 6 of 10 runs of an ambiguous
+  # task reported Completed; with it, 0 of 10 (SP-026).
+  - path: .cline/rules/agentd.md
+    text: |
+      # agentd
+
+      Never guess a detail the task does not give you. If neither the task nor the workspace answers it, call the ask_human tool from the agentd MCP server and end your turn without changing any file.
+env:
+  CLINE_MCP_SETTINGS_PATH: "{{home}}/.cline/data/settings/cline_mcp_settings.json"
+  # ACP sessions take the provider from here, not from lastUsedProvider.
+  CLINE_PROVIDER: "{{login}}"
+  # The session ignores the file's model: it ran cline's paid default.
+  CLINE_MODEL: "{{model}}"
+  CLINE_NO_AUTO_UPDATE: "1"
