@@ -18,9 +18,9 @@ make eval-agents AGENT=opencode
 
 It needs `bwrap`, `pgrep`, Go, and the agent installed and signed in ([acp-presets.md](acp-presets.md)). Every run is a real model call on your login, so it is never in CI. CI runs the same runner with a scripted fake agent (`TestEvalSmoke*`).
 
-Nobody approves anything during a run. A shell command runs only when the [command policy](guardrails.md) allows it unasked, such as `go test`; any other is refused with a reason. A chain, a pipe or a redirection is never allowed unasked, even of allowed commands.
+Nobody approves anything during a run, so a shell command runs unasked inside the jail, as it does in agentd when `bash` is not gated. What agentd refuses every task it still refuses: the [denylist](guardrails.md), file calls outside the workspace, package installs, writes in a read-only stage, and hosts off the egress list.
 
-**opencode ends its turn on a refusal**, so one such command ends its run early. On 2026-12-22 all 3 of its runs (`small`, `multi` and `ambiguous`, once each on `opencode/deepseek-v4.1-flash-free`) ended this way after about 3 seconds, before any edit. That measures the policy, not the agent. The conformance report names the command each run stopped on.
+**opencode ends its turn on a refusal**, so one refused command ends its run early. The conformance report names what each such run stopped on.
 
 ## Read the table
 
@@ -58,7 +58,7 @@ make eval-agents AGENT=my-agent TASKS=small,multi,ambiguous RUNS=1
 
 - **Permission prompts `fails`** matters most: the agent changed files or ran commands without asking, so agentd's hooks never saw them.
 - **Edit arguments** is only checked for an adapter file. agentd does not refuse a built-in agent's unreadable path, so for those it stays `not exercised`.
-- **A run that ended on a refused command** does not count against agentd's MCP server or the rules file: the agent never got that far.
+- **A run that ended on a refusal** does not count against agentd's MCP server or the rules file: the agent never got that far.
 - **Cold start, self-update, quota errors and background process** are always `not exercised`: no task provokes them.
 
 ## Tasks

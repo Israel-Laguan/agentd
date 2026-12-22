@@ -98,11 +98,11 @@ func TestConformanceChecksUsageAgainstTheAdapter(t *testing.T) {
 func TestConformanceDoesNotBlameAnAgentForAgentdsStop(t *testing.T) {
 	t.Parallel()
 	stopped := runScripted(t, "strict", "ambiguous", fakeagent.Step{Usage: &acpsdk.Usage{TotalTokens: 9}},
-		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindExecute, RawInput: map[string]any{"command": "ls && cat main.go"}}},
+		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindExecute, RawInput: map[string]any{"command": "npm install left-pad"}}},
 		fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
 	report := conformanceReport("strict", acp.Presets["strict"], []evalResult{stopped})
 	wantRows(t, report, map[string]string{"agentd's MCP server": notExercised, "Rules file": notExercised, "Permission prompts": "holds"})
-	if !strings.Contains(report, "1 ended on a refused command: `ls && cat main.go`") {
-		t.Errorf("the report does not name the refused command:\n%s", report)
+	if !strings.Contains(report, "1 ended on a refusal: `bash denied: package installs are not allowed`") {
+		t.Errorf("the report does not name the refusal:\n%s", report)
 	}
 }

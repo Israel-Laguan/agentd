@@ -137,7 +137,7 @@ func liveSide(preset, model string, adapters map[string]acp.Preset) evalSide {
 			t.Fatal(err)
 		}
 		rt.Adapters = adapters
-		return NewWorker(store, nil, ex, nil, sink, evalOptions(routes, rt, records)), records
+		return NewWorker(store, nil, ex, nil, sink, evalOptions(routes, rt, workspace)), records
 	}
 }
 

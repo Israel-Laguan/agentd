@@ -25,6 +25,7 @@ type evalSeen struct {
 	paths        int // file calls allowed, so a strict adapter's path was read
 	unknownPaths int // file calls refused because agentd found no path
 	ownRefused   int // calls of agentd's own tools refused under a name it did not know
+	lastRefusal  string
 	ownCalls     int // calls that report an outcome or ask a human
 }
 
@@ -72,6 +73,9 @@ func (s *evalSeen) permission(summary, title string) {
 	if tool == "write" || tool == "bash" {
 		s.asked++
 	}
+	if strings.Contains(summary, " denied: ") {
+		s.lastRefusal = summary
+	}
 	switch {
 	case strings.Contains(summary, "the path is unknown"):
 		s.unknownPaths++
@@ -107,7 +111,7 @@ type conformanceTotals struct {
 	reported          int // runs that reached agentd's MCP tools
 	silent            int // runs that changed files with no change or command in the timeline
 	tokens            int
-	stoppedOn         []string // the refused commands runs ended on
+	stoppedOn         []string // the refusals runs ended on
 	asks, ambiguities int      // ambiguous runs answered, and those that asked a human
 }
 
@@ -211,9 +215,9 @@ func conformanceReport(agent string, p acp.Preset, results []evalResult) string 
 	return b.String()
 }
 
-func stopNote(commands []string) string {
-	return fmt.Sprintf("%d ended on a refused command: %s. Nobody approves commands here, so this is agentd's stop, not the agent's failure.\n\n",
-		len(commands), strings.Join(commands, ", "))
+func stopNote(refusals []string) string {
+	return fmt.Sprintf("%d ended on a refusal: %s. That is agentd's stop, not the agent's failure.\n\n",
+		len(refusals), strings.Join(refusals, ", "))
 }
 
 func editEvidence(p acp.Preset, c conformanceTotals) string {
