@@ -423,4 +423,20 @@ Time, over the nine completed "add a function or flag" turns read for each agent
 - **agentd's own wait was up to 10 s per task**, mostly 3 to 10 s. The dispatch loop polls, and backs off on every tick that starts nothing, also while tasks run (T-089). In the turns above it was at most 38% of opencode's turn.
 - **From dispatch to the agent's first event took 3 to 11 s**: jail and agent start, plus the model's first reply. The two were not separated.
 
+`make eval-agents`, all six tasks, one run each, checked on the host:
+
+| Task | cline | opencode |
+| --- | --- | --- |
+| ambiguous | failed: did not ask | passed (22 s) |
+| config | failed: trimmed spaces it had to keep (4 min 15 s) | passed (27 s) |
+| lru | passed (2 min 7 s) | passed (22 s) |
+| median | passed (50 s) | passed (23 s) |
+| multi | failed: right code, no tests for it (1 min 44 s) | passed (18 s) |
+| small | failed: miscounts text of only newlines (3 min 59 s) | passed (22 s) |
+| Total | 2 of 6 | 6 of 6 |
+
+**agentd marked all four failed cline runs `COMPLETED`.** Only the host's check caught them.
+
+opencode's run was reported as failed by the test itself, on its last check: a second cline hub daemon was on the host. cline was running beside it at the time, so that is most likely the reason.
+
 Limits: one or two runs per scenario; one model per agent, and not the same one, so the times compare these two setups and not the two agents. The two agents ran at the same time on one machine, partly beside the evaluation runs. The first opencode run used the code before the B-116 fix.
