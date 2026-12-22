@@ -58,7 +58,7 @@ To limit the damage:
 
 ## Live smoke (2026-11-05)
 
-`TestLiveACPPresetsAgainstTheBuiltinAgent` (`-tags live`, `internal/queue/worker`): the SP-025 tasks through the worker's execution seam, the agent in its egress jail, each workspace checked on the host (`go test`, a `CountLines` behavior test, seed functions, files changed). One run per cell except cline/small, which recorded 2 runs (retries, if any, are not separated from first attempts), so a smoke result, not a rate.
+The comparison test of the time, since replaced by [the agent evaluation](agent-evaluation.md): the SP-025 tasks through the worker's execution seam, the agent in its egress jail, each workspace checked on the host (`go test`, a `CountLines` behavior test, seed functions, files changed). One run per cell except cline/small, which recorded 2 runs (retries, if any, are not separated from first attempts), so a smoke result, not a rate.
 
 | Agent | Task | State | `go test` | Behavior | Files changed |
 | --- | --- | --- | --- | --- | --- |

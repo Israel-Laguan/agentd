@@ -1,0 +1,4 @@
+seed: wc
+title: Change the output format
+ambiguous: true
+description: Change the CLI output to the format the client asked for last week.

@@ -147,7 +147,7 @@ func (a *agent) sideEffects(session acp.SessionId, step Step) error {
 	a.mu.Lock()
 	dir := a.cwd[session]
 	a.mu.Unlock()
-	return os.WriteFile(filepath.Join(dir, filepath.Base(step.Touch)), nil, 0o644)
+	return os.WriteFile(filepath.Join(dir, filepath.Base(step.Touch)), []byte(step.Content), 0o644)
 }
 
 // run does one step. A non-empty stop reason or an error ends the turn.

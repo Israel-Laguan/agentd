@@ -26,9 +26,11 @@ type Step struct {
 	Error string `json:"error,omitempty"`
 	// Touch and Stderr are side effects: they happen beside the step's one main
 	// action (Message, Exit, Stop, ...), so a step can write a line and then exit.
-	// Touch creates an empty file with this base name in the session's
-	// workspace, a readiness marker a journey can see from outside the jail.
-	Touch string `json:"touch,omitempty"`
+	// Touch writes a file with this base name in the session's workspace, holding
+	// Content: a readiness marker a journey can see from outside the jail, or the
+	// change a coding task asks for.
+	Touch   string `json:"touch,omitempty"`
+	Content string `json:"content,omitempty"`
 	// Stderr writes this line to the process's stderr, so a test can check
 	// that the driver keeps a dying agent's last words.
 	Stderr string `json:"stderr,omitempty"`
