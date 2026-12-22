@@ -14,8 +14,8 @@ import (
 
 // loadRouteTable reads and validates the agents: and stages: sections. A config
 // with neither section yields an empty table, so every call keeps the cascade.
-func loadRouteTable(v *viper.Viper) (route.Table, error) {
-	agents, err := parseAgents(v.Get("agents"))
+func loadRouteTable(v *viper.Viper, adapters map[string]acp.Preset) (route.Table, error) {
+	agents, err := parseAgents(v.Get("agents"), adapters)
 	if err != nil {
 		return route.Table{}, err
 	}
@@ -30,7 +30,7 @@ func loadRouteTable(v *viper.Viper) (route.Table, error) {
 	return table, nil
 }
 
-func parseAgents(raw any) (map[string]route.Agent, error) {
+func parseAgents(raw any, adapters map[string]acp.Preset) (map[string]route.Agent, error) {
 	out := make(map[string]route.Agent)
 	if raw == nil {
 		return out, nil
@@ -47,7 +47,7 @@ func parseAgents(raw any) (map[string]route.Agent, error) {
 		if _, removed := entry["level"]; removed {
 			return nil, fmt.Errorf("agents.%s: level was removed; the kind sets it (model is L1, acp is L3), so delete it", name)
 		}
-		agent, err := parseAgent("agents."+name, entry)
+		agent, err := parseAgent("agents."+name, entry, adapters)
 		if err != nil {
 			return nil, err
 		}
@@ -58,7 +58,7 @@ func parseAgents(raw any) (map[string]route.Agent, error) {
 
 // parseAgent reads one entry. The kind fixes the level, so a config cannot make
 // a plain model claim L3: a model agent names a provider, an acp agent a preset.
-func parseAgent(where string, entry map[string]any) (route.Agent, error) {
+func parseAgent(where string, entry map[string]any, adapters map[string]acp.Preset) (route.Agent, error) {
 	kind, err := optionalString(where, entry, "kind")
 	if err != nil {
 		return route.Agent{}, err
@@ -82,14 +82,14 @@ func parseAgent(where string, entry map[string]any) (route.Agent, error) {
 		a.Model, err = optionalString(where, entry, "model")
 		return a, err
 	case route.KindACP:
-		return parseACPAgent(where, entry, a)
+		return parseACPAgent(where, entry, a, adapters)
 	}
 	return route.Agent{}, fmt.Errorf("%s: unknown kind %q (want %s or %s)", where, kind, route.KindModel, route.KindACP)
 }
 
 // parseACPAgent reads an acp agent: its preset, the model it must run, and
 // where the user's binary and login are when not in the preset's defaults.
-func parseACPAgent(where string, entry map[string]any, a route.Agent) (route.Agent, error) {
+func parseACPAgent(where string, entry map[string]any, a route.Agent, adapters map[string]acp.Preset) (route.Agent, error) {
 	a.Level = spec.LevelL3
 	if err := onlyKeys(entry, where, "kind", "preset", "model", "executable", "credentials"); err != nil {
 		return route.Agent{}, err
@@ -100,7 +100,7 @@ func parseACPAgent(where string, entry map[string]any, a route.Agent) (route.Age
 			return route.Agent{}, err
 		}
 	}
-	preset, ok := acp.Presets[a.Preset]
+	preset, ok := acp.FindPreset(adapters, a.Preset)
 	if !ok {
 		return route.Agent{}, fmt.Errorf("%s: unknown preset %q", where, a.Preset)
 	}
@@ -281,4 +281,3 @@ func parseMatch(at string, raw any) (route.Match, error) {
 	}
 	return m, nil
 }
-
