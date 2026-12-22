@@ -92,3 +92,17 @@ func TestConformanceChecksUsageAgainstTheAdapter(t *testing.T) {
 	quiet := runScripted(t, "quiet", "ambiguous", report(map[string]any{"summary": "done"}))
 	wantRows(t, conformanceReport("quiet", acp.Presets["quiet"], []evalResult{quiet}), map[string]string{"Usage": "holds"})
 }
+
+// opencode ends its turn when agentd refuses a command, so such a run says
+// nothing about the tools it never got to (seen live, 2026-12-22).
+func TestConformanceDoesNotBlameAnAgentForAgentdsStop(t *testing.T) {
+	t.Parallel()
+	stopped := runScripted(t, "strict", "ambiguous", fakeagent.Step{Usage: &acpsdk.Usage{TotalTokens: 9}},
+		fakeagent.Step{Permission: &fakeagent.Permission{Kind: acpsdk.ToolKindExecute, RawInput: map[string]any{"command": "ls && cat main.go"}}},
+		fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
+	report := conformanceReport("strict", acp.Presets["strict"], []evalResult{stopped})
+	wantRows(t, report, map[string]string{"agentd's MCP server": notExercised, "Rules file": notExercised, "Permission prompts": "holds"})
+	if !strings.Contains(report, "1 ended on a refused command: `ls && cat main.go`") {
+		t.Errorf("the report does not name the refused command:\n%s", report)
+	}
+}

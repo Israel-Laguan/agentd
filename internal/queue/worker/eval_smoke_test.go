@@ -22,7 +22,7 @@ func fakeSide(preset string) evalSide {
 	return func(t *testing.T, store *testutil.FakeKanbanStore, _ string, sink models.EventSink) (*Worker, *recordSink) {
 		t.Helper()
 		rt, records, _ := acpRuntime(t)
-		return NewWorker(store, nil, &routingTestSandbox{}, nil, sink, evalOptions(evalRoutes(preset, ""), rt)), records
+		return NewWorker(store, nil, &routingTestSandbox{}, nil, sink, evalOptions(evalRoutes(preset, ""), rt, records)), records
 	}
 }
 

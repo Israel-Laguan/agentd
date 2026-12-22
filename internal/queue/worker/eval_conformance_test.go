@@ -107,7 +107,8 @@ type conformanceTotals struct {
 	reported          int // runs that reached agentd's MCP tools
 	silent            int // runs that changed files with no change or command in the timeline
 	tokens            int
-	asks, ambiguities int // ambiguous runs answered, and those that asked a human
+	stoppedOn         []string // the refused commands runs ended on
+	asks, ambiguities int      // ambiguous runs answered, and those that asked a human
 }
 
 func sumConformance(results []evalResult) conformanceTotals {
@@ -133,7 +134,9 @@ func sumConformance(results []evalResult) conformanceTotals {
 		for _, rec := range r.records {
 			c.tokens += rec.Tokens
 		}
-		if r.ambiguous {
+		if r.stoppedOn != "" {
+			c.stoppedOn = append(c.stoppedOn, "`"+r.stoppedOn+"`")
+		} else if r.ambiguous { // a stopped run never got to choose
 			c.ambiguities++
 			if r.passed {
 				c.asks++
@@ -184,7 +187,7 @@ func conformanceReport(agent string, p acp.Preset, results []evalResult) string 
 		{"Egress", verdict(!ran, ran), "allowed: " + orNone(strings.Join(p.Allow, " "))},
 		{"Model", verdict(false, ran && p.ModelOption), "agentd refuses a session on another model when the agent reports it"},
 		{"Permission prompts", verdict(c.unasked+c.silent > 0, c.asked > 0), fmt.Sprintf("%d changes and commands asked, %d did not, %d runs changed files unseen", c.asked, c.unasked, c.silent)},
-		{"agentd's MCP server", verdict(ran && c.reported == 0, c.reported > 0), fmt.Sprintf("%d runs used agentd's tools", c.reported)},
+		{"agentd's MCP server", verdict(c.answered > len(c.stoppedOn) && c.reported == 0, c.reported > 0), fmt.Sprintf("%d runs used agentd's tools", c.reported)},
 		{"Rules file", verdict(c.asks < c.ambiguities, c.ambiguities > 0), fmt.Sprintf("asked instead of guessing in %d of %d ambiguous runs", c.asks, c.ambiguities)},
 		{"Tool names", verdict(c.ownRefused > 0, c.reported > 0), fmt.Sprintf("%d calls of agentd's tools refused", c.ownRefused)},
 		{"Edit arguments", verdict(c.unknownPaths > 0, c.paths > 0 && p.Tools.RequirePath), editEvidence(p, c)},
@@ -197,11 +200,20 @@ func conformanceReport(agent string, p acp.Preset, results []evalResult) string 
 		{"Background process", notExercised, "the jail ends it; the live test checks for cline's daemon"},
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "Conformance of %s: %d of %d runs passed the host's check.\n\n| Quirk | Verdict | Evidence |\n| --- | --- | --- |\n", agent, c.passed, c.runs)
+	fmt.Fprintf(&b, "Conformance of %s: %d of %d runs passed the host's check.\n\n", agent, c.passed, c.runs)
+	if len(c.stoppedOn) > 0 {
+		b.WriteString(stopNote(c.stoppedOn))
+	}
+	b.WriteString("| Quirk | Verdict | Evidence |\n| --- | --- | --- |\n")
 	for _, row := range rows {
 		fmt.Fprintf(&b, "| %s | %s | %s |\n", row[0], row[1], row[2])
 	}
 	return b.String()
+}
+
+func stopNote(commands []string) string {
+	return fmt.Sprintf("%d ended on a refused command: %s. Nobody approves commands here, so this is agentd's stop, not the agent's failure.\n\n",
+		len(commands), strings.Join(commands, ", "))
 }
 
 func editEvidence(p acp.Preset, c conformanceTotals) string {

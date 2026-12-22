@@ -2,12 +2,15 @@ package worker
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"agentd/internal/agent/acp"
 	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/gateway/route"
 	"agentd/internal/gateway/spec"
@@ -30,6 +33,7 @@ type evalResult struct {
 	latency   time.Duration
 	events    []string // the worker's last events, for a failed run
 	ambiguous bool     // the task names no answer
+	stoppedOn string   // the refused command the agent ended its turn on
 	seen      evalSeen // what the timeline shows, for the conformance report
 }
 
@@ -46,20 +50,25 @@ func evalRoutes(preset, model string) route.Table {
 }
 
 // nobodyApproves answers the approval gate of an unattended run. It refuses
-// with a reason, so the agent can go on with an allowed command instead of the
-// task waiting for a person.
-type nobodyApproves struct{}
+// with a reason, so an agent that can go on uses an allowed command instead of
+// the task waiting for a person. opencode cannot: it ends its turn.
+type nobodyApproves struct{ sink *recordSink }
 
-func (nobodyApproves) RequestApproval(context.Context, ApprovalRequest) (ApprovalResponse, error) {
+func (n nobodyApproves) RequestApproval(_ context.Context, req ApprovalRequest) (ApprovalResponse, error) {
+	var args struct{ Command string }
+	_ = json.Unmarshal([]byte(req.Arguments), &args)
+	n.sink.mu.Lock()
+	defer n.sink.mu.Unlock()
+	n.sink.refused = append(n.sink.refused, args.Command)
 	return ApprovalResponse{Reason: "this command is not on agentd's allowlist, and nobody is here to approve it"}, nil
 }
 
 // evalOptions are the worker's options for a run: a shell command runs only if
 // the command policy allows it unasked (T-062). Reads and edits stay in the
 // jail's workspace, and the driver refuses every kind it has no tool name for.
-func evalOptions(routes route.Table, rt *ACPRuntime) WorkerOptions {
+func evalOptions(routes route.Table, rt *ACPRuntime, sink *recordSink) WorkerOptions {
 	hooks := agenthooks.NewHookChain()
-	hooks.RegisterPre(ApprovalGateHook([]string{agenthooks.ToolNameBash}, nobodyApproves{}, 0))
+	hooks.RegisterPre(ApprovalGateHook([]string{agenthooks.ToolNameBash}, nobodyApproves{sink}, 0))
 	return WorkerOptions{Routes: routes, ACP: rt, Hooks: hooks}
 }
 
@@ -87,6 +96,9 @@ func runEval(t *testing.T, agent string, task evalTask, run int, side evalSide) 
 	r.seen = readSeen(t, sink.events)
 	for _, ev := range sink.events[max(0, len(sink.events)-3):] {
 		r.events = append(r.events, string(ev.Type)+": "+truncate(ev.Payload, 300))
+	}
+	if slices.ContainsFunc(sink.events, func(ev models.Event) bool { return strings.Contains(ev.Payload, acp.ErrPermissionRefused.Error()) }) && len(records.refused) > 0 {
+		r.stoppedOn = records.refused[len(records.refused)-1]
 	}
 	children, err := store.ListChildTasks(context.Background(), running.ID)
 	if err != nil {

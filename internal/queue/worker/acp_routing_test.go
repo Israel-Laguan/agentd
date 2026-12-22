@@ -30,6 +30,7 @@ import (
 type recordSink struct {
 	mu   sync.Mutex
 	recs []spec.CallRecord
+	refused []string // commands an evaluation run refused, with nobody to approve them
 }
 
 func (s *recordSink) Record(r spec.CallRecord) {
