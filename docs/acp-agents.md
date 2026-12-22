@@ -150,7 +150,7 @@ Measured 2026-11-03 with a throwaway live test (`-tags live`, not in the repo): 
 - **Permissions:** with the default config, no requests (as with 1.19.0). With `{"permission": {"bash": "ask", "edit": "ask"}}` every shell call asks as kind `execute` (raw input `command`, `cwd`) and every write as `edit` (`path`, `content`). Reads don't ask. `{"*": "ask"}` also asks for reads (kind `read`). The options are `once`, `always` and `reject`. `once` asks again on the next call. A reject fails the tool call, and the turn ends `cancelled` with no error. `npx` was refused before the hooks in 3 of 3 runs.
 - **Advertised:** protocol version 1, MCP over http only (no sse), session modes `build` and `plan` as a config option, usage in every prompt result. Auth is `opencode-login`, outside ACP.
 
-How agentd now runs opencode and cline, and the live smoke of that setup: [acp-presets.md](acp-presets.md).
+How agentd now runs opencode and cline, and the live smoke of that setup: [acp-presets.md](acp-presets.md). How to measure an agent: [agent-evaluation.md](agent-evaluation.md).
 
 ## Inside the jail (SP-025)
 
