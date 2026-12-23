@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | review |
 | Priority | P1 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | major |
@@ -39,3 +39,11 @@ The subtask completes, and the first task runs again with the answer.
 - The last four notes come from reading the code, not from a run, except the `/human-resolution` refusal.
 - The unit tests miss this because the fake store accepts the transition.
 - No e2e journey answers a clarification.
+
+## Fix (2026-12-22)
+
+- A human's comment on a question, a review or a tool approval is kept as the answer. The subtask does not move, and intake never plans from it (`Task.IsHumanDecision`).
+- The human can complete such a subtask from `READY` (`Task.CanMoveTo`). Other tasks keep the usual transitions.
+- Red first: `TestAHumanDecisionIsAnsweredAsItsSubtaskSays` found the subtask in `IN_CONSIDERATION`.
+- On a real daemon with opencode, the answer was accepted and the first task ran again and completed. No other task was created.
+- Not changed: a `Manual review required:` subtask still sends its comments to intake, and an answer after the 30-minute limit is kept but not used.

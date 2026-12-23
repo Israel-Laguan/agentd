@@ -59,7 +59,7 @@ func (s *ContendedStateStore) UpdateTaskState(ctx context.Context, id string, ex
 		}
 	}
 	// Transition first, version second: the order the real store checks in.
-	if !current.State.CanTransitionTo(next) {
+	if !current.CanMoveTo(next) {
 		return nil, fmt.Errorf("%w: %s -> %s", models.ErrInvalidStateTransition, current.State, next)
 	}
 	if !current.UpdatedAt.Equal(expected) {

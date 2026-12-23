@@ -59,30 +59,6 @@ func decodeCommentPayload(stored commentPayloadAtRest) models.Comment {
 	return c
 }
 
-func (s *FakeKanbanStore) AddComment(_ context.Context, c models.Comment) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	stored := encodeCommentPayload(c)
-	s.comments = append(s.comments, stored)
-	// Mirror kanban/events.go: only human-authored comments pause work, and
-	// comments on finished tasks flag the task for intake without re-queueing
-	// it (B-041).
-	if models.NormalizeCommentAuthor(string(c.Author)) != models.CommentAuthorUser {
-		return nil
-	}
-	t, ok := s.tasks[c.TaskID]
-	if !ok {
-		return nil
-	}
-	t.Assignee = models.TaskAssigneeHuman
-	if !t.State.Terminal() {
-		t.State = models.TaskStateInConsideration
-	}
-	t.UpdatedAt = now()
-	s.tasks[c.TaskID] = t
-	return nil
-}
-
 func (s *FakeKanbanStore) ListComments(_ context.Context, taskID string) ([]models.Comment, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

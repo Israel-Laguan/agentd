@@ -137,7 +137,7 @@ func (s *Server) registerUpdateTaskState() {
 			return errorResult(err), nil, nil
 		}
 		next := models.TaskState(in.State)
-		if !task.State.CanTransitionTo(next) {
+		if !task.CanMoveTo(next) {
 			return errorResult(fmt.Errorf("invalid transition %s -> %s", task.State, next)), nil, nil
 		}
 		updated, err := s.store.UpdateTaskState(ctx, task.ID, task.UpdatedAt, next)

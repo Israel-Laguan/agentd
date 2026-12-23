@@ -78,7 +78,9 @@ Update a task's state.
 
 ### POST /api/v1/tasks/{id}/comments
 
-Add a human comment to a task. This pauses the task to `IN_CONSIDERATION` state.
+Add a human comment to a task. This pauses the task to `IN_CONSIDERATION` state, and intake plans follow-up tasks from it.
+
+On a subtask that waits for a human decision (`Clarification required:`, `Review required:`, `Approve tool call:`) the comment is the answer. The subtask keeps its state and nothing is planned. Then `PATCH` it to `COMPLETED` to answer or approve, or to `FAILED` to reject, and the blocked task runs again. After 30 minutes without an answer both are failed: a late comment is kept, but retry the blocked task to be asked again.
 
 **Request Body**:
 

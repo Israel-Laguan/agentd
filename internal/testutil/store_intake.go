@@ -55,14 +55,46 @@ func processedCommentKey(taskID, commentEventID string) string {
 func (s *FakeKanbanStore) MarkCommentProcessed(_ context.Context, taskID, commentEventID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.processedComments == nil {
-		s.processedComments = make(map[string]struct{})
-	}
-	s.processedComments[processedCommentKey(taskID, commentEventID)] = struct{}{}
+	s.markCommentProcessedLocked(taskID, commentEventID)
 	if t, ok := s.tasks[taskID]; ok {
 		t.Assignee = models.TaskAssigneeSystem
 		t.UpdatedAt = now()
 		s.tasks[taskID] = t
 	}
+	return nil
+}
+
+func (s *FakeKanbanStore) markCommentProcessedLocked(taskID, commentEventID string) {
+	if s.processedComments == nil {
+		s.processedComments = make(map[string]struct{})
+	}
+	s.processedComments[processedCommentKey(taskID, commentEventID)] = struct{}{}
+}
+
+func (s *FakeKanbanStore) AddComment(_ context.Context, c models.Comment) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	stored := encodeCommentPayload(c)
+	s.comments = append(s.comments, stored)
+	// Mirror kanban/events.go: only human-authored comments pause work, and
+	// comments on finished tasks flag the task for intake without re-queueing
+	// it (B-041).
+	if models.NormalizeCommentAuthor(string(c.Author)) != models.CommentAuthorUser {
+		return nil
+	}
+	t, ok := s.tasks[c.TaskID]
+	if !ok {
+		return nil
+	}
+	if t.IsHumanDecision() { // the answer, not a change request (B-122)
+		s.markCommentProcessedLocked(c.TaskID, stored.ID)
+		return nil
+	}
+	t.Assignee = models.TaskAssigneeHuman
+	if !t.State.Terminal() {
+		t.State = models.TaskStateInConsideration
+	}
+	t.UpdatedAt = now()
+	s.tasks[c.TaskID] = t
 	return nil
 }
