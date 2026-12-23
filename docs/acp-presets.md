@@ -1,6 +1,6 @@
 # Running an external agent
 
-How agentd runs opencode and cline as `acp` agents (S19 PR 08). What these agents did when measured is in [acp-agents.md](acp-agents.md). To run another agent, write an adapter file: [acp-adapters.md](acp-adapters.md).
+How agentd runs opencode and cline as `acp` agents (S19 PR 08). What these agents did when measured is in [acp-agents.md](acp-agents.md), and runs through the whole daemon in [acp-daemon-runs.md](acp-daemon-runs.md). To run another agent, write an adapter file: [acp-adapters.md](acp-adapters.md).
 
 Name an `acp` agent and route a stage to it ([config-reference.md](config-reference.md#routing-agents-and-stages)):
 
