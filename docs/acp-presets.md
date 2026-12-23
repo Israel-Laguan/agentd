@@ -38,7 +38,7 @@ Each call:
 
 Limits:
 
-- **The jail sees only toolchains under `/usr`.** If yours is elsewhere (Go in `~/.local/go`), add it to [`sandbox.toolchain_paths`](reference.md). Without it the agent cannot run the tests, and a cline run spent its turn looking for Go and trying to install it (SP-030).
+- **The jail finds only programs in `/usr/bin` and `/bin`.** If your toolchain is elsewhere (Go in `~/.local/go` or `/usr/local/go`), add its directory to [`sandbox.toolchain_paths`](reference.md). Without it the agent cannot run the tests, and a cline run spent its turn looking for Go and trying to install it (SP-030).
 - **Cline may refresh its token** into the run's copy, which is removed with the run. agentd never writes it back: see [Cline token refresh](#cline-token-refresh).
 - **Cold start is per call:** every call starts a new agent process and copies the login and seed files (about 11 MB for opencode).
 - **The daemon's MCP socket** lives in `$TMPDIR/agentd-mcp-*` until the daemon shuts the ACP runtime down, and the cleanup removes the directory with it.

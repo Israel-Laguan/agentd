@@ -120,10 +120,17 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 	return passed, failures
 }
 
-// liveContext lets board writes finish after ctx is cancelled, for at most 15s.
+// lateEnd is the context key for when the time a run gets after its deadline ends.
+type lateEnd struct{}
+
+// liveContext lets board writes finish after ctx is cancelled, for at most 15s,
+// or until the end pastDeadline set.
 // Callers must call the returned cancel.
 func liveContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx.Err() != nil {
+		if end, ok := ctx.Value(lateEnd{}).(time.Time); ok {
+			return context.WithDeadline(context.WithoutCancel(ctx), end)
+		}
 		return context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 	}
 	return ctx, func() {}
@@ -131,13 +138,20 @@ func liveContext(ctx context.Context) (context.Context, context.CancelFunc) {
 
 // pastDeadline is liveContext for a run that hit its task deadline: the attempt
 // failed and the board must say so, or the task is run again uncounted (B-126).
+// The run gets 15s in all: 10s first, and a call after those are used up gets the
+// rest, so a slow step cannot take the time to record its own failure.
 // A cancelled run stays dead: a daemon stop or a human comment is not a failure.
 // Callers must call the returned cancel.
 func pastDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
-	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return ctx, func() {}
+	}
+	if ctx.Value(lateEnd{}) != nil {
 		return liveContext(ctx)
 	}
-	return ctx, func() {}
+	end := time.Now().Add(15 * time.Second)
+	ctx = context.WithValue(context.WithoutCancel(ctx), lateEnd{}, end)
+	return context.WithDeadline(ctx, end.Add(-5*time.Second))
 }
 
 func nextGoldenCycle(previous goldenCycle, passed int, failures []string) goldenCycle {

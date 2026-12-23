@@ -41,7 +41,7 @@ With the default `stale_after` of 2m, the task was still `RUNNING` two minutes a
 
 ## Fix (2026-12-22)
 
-A run that hit its deadline gets a live context, for at most 15 s, to record the failure (`pastDeadline`). A run cancelled by a daemon stop or a human comment is still not counted. Red first:
+A run that hit its deadline gets a live context, for at most 15 s in all, to record the failure (`pastDeadline`). The last 5 s are kept for the write after a slow step, such as the healing split's model call. A run cancelled by a daemon stop or a human comment is still not counted. Red first:
 
 ```text
 --- FAIL: TestAnAttemptThatHitsTheDeadlineIsCounted/retries_left

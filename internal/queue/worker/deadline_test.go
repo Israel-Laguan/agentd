@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"agentd/internal/agent/acp/fakeagent"
@@ -86,4 +87,34 @@ func TestFailHardAfterTheDeadlineReachesTheBoard(t *testing.T) {
 	if err != nil || got.State != models.TaskStateFailed {
 		t.Fatalf("task = %+v, %v; want FAILED", got, err)
 	}
+}
+
+// The time a late failure gets is one budget, however many steps ask for it, and
+// a step that uses up its part leaves some for the write that follows.
+func TestTheTimeAfterTheDeadlineIsNotRenewed(t *testing.T) {
+	t.Parallel()
+	synctest.Test(t, func(t *testing.T) {
+		ctx, cancel := context.WithDeadline(t.Context(), time.Now().Add(-time.Second))
+		defer cancel()
+		start := time.Now()
+		first, stop := pastDeadline(ctx)
+		defer stop()
+		<-first.Done() // a split's model call that never answers
+		last, stop := pastDeadline(first)
+		defer stop()
+		if last.Err() != nil {
+			t.Fatal("no time left to record the failure")
+		}
+		<-last.Done()
+		if spent := time.Since(start); spent != 15*time.Second {
+			t.Fatalf("spent %s after the deadline, want 15s", spent)
+		}
+		for name, renew := range map[string]func(context.Context) (context.Context, context.CancelFunc){"pastDeadline": pastDeadline, "liveContext": liveContext} {
+			again, stop := renew(last)
+			defer stop()
+			if again.Err() == nil {
+				t.Errorf("%s renewed a spent budget", name)
+			}
+		}
+	})
 }

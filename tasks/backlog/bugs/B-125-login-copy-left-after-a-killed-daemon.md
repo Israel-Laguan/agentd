@@ -17,7 +17,7 @@
 
 1. Start a task on opencode.
 2. Kill the daemon with SIGKILL while the task runs, and start it again.
-3. Look in `$TMPDIR/agentd-acp-*` after the task has completed.
+3. Look in `${TMPDIR:-/tmp}/agentd-acp-*` after the task has completed.
 
 ## Expected
 
