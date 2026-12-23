@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"agentd/internal/agent/acp"
 	"agentd/internal/gateway/spec"
@@ -38,6 +39,10 @@ type ACPAgent struct {
 	MCPURL   string
 	// Permit answers the agent's permission requests (ACPPermitter).
 	Permit acp.Permitter
+	// Workspace is the directory the run works in, and Since is when the task's
+	// first attempt started: a flagged task must have changed a file there.
+	Workspace string
+	Since     time.Time
 	// Timeline, when set, records the session's updates (T-061).
 	Timeline *timelineRecorder
 }
@@ -69,6 +74,7 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 		onUpdate = func(u acpsdk.SessionUpdate) { evidence.record(u); a.Timeline.OnUpdate(u) }
 		onRefusal = a.Timeline.Verdict
 	}
+	watch := a.watch(req)
 	run, err := a.Driver.Call(ctx, acp.Request{
 		Prompt:      pack + "\n\n" + outcomePrompt,
 		MCPServers:  []acpsdk.McpServer{{Http: &acpsdk.McpServerHttpInline{Name: "agentd", Type: "http", Url: a.MCPURL + path, Headers: []acpsdk.HttpHeader{}}}},
@@ -100,13 +106,21 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 	if err != nil {
 		return res, err
 	}
-	flagged := req.Attrs.RequiresWorkspaceChange != nil && *req.Attrs.RequiresWorkspaceChange
-	// As the builtin's gate, only a run that could write is held to it.
-	if res.Outcome == stage.OutcomeCompleted && flagged && req.Access == stage.AccessWrite && run.Evidence == 0 {
+	if res.Outcome == stage.OutcomeCompleted && watch != nil && run.Evidence == 0 && !watch.changed() {
 		res.Outcome = ""
 		return res, stage.ErrUnverifiedCompletion
 	}
 	return res, nil
+}
+
+// watch watches the workspace of a run that must change it, or is nil. As the
+// builtin's gate, only a run that could write is held to it.
+func (a ACPAgent) watch(req stage.StageRequest) *workspaceWatch {
+	flagged := req.Attrs.RequiresWorkspaceChange
+	if flagged == nil || !*flagged || req.Access != stage.AccessWrite {
+		return nil
+	}
+	return watchWorkspace(a.Workspace, a.Since)
 }
 
 // renderContext is the context pack as plain text: cline takes no other prompt.

@@ -112,7 +112,7 @@ var ErrHumanHandoffFailed = errors.New("stage: human handoff failed")
 // task that must change the workspace, with no evidence of work behind it:
 // UNVERIFIED_COMPLETION, the builtin's B-082 gate. The task goes to a human,
 // never to COMPLETED.
-var ErrUnverifiedCompletion = errors.New("stage: UNVERIFIED_COMPLETION: completed without a workspace change or a command")
+var ErrUnverifiedCompletion = errors.New("stage: UNVERIFIED_COMPLETION: completed without a workspace change")
 
 // Agent runs a stage. A ModelAgent is one gateway call; other kinds may use
 // tools and the workspace.

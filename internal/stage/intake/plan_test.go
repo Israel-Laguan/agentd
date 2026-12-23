@@ -80,7 +80,8 @@ func TestPlanningPromptAsksForRequiresWorkspaceChange(t *testing.T) {
 	t.Parallel()
 	got := phasePlanningPrompt(0)
 	for _, want := range []string{
-		"Set requires_workspace_change to true on every task that must create or change a file, or run a command, in the project workspace.",
+		"Set requires_workspace_change to true on every task that must create, change or delete a file in the project workspace.",
+		"Leave it out on a task that only runs commands, such as tests or a build",
 		"Set it to false on a task that only reasons or writes text",
 		"When unsure whether a task changes the workspace, leave it out: an omitted value keeps write access, while an explicit false is read-only.",
 	} {

@@ -46,14 +46,13 @@ type session struct {
 	noted chan struct{}
 }
 
-// evidenceKinds are the tool kinds whose completed call is evidence of work:
-// a write, or a command, the builtin gate's file written and command passed.
-// shortcut: a completed command is not known to have passed (ACP reports no exit code); diff the workspace (PR 08's seed check) if an agent misreports.
+// evidenceKinds are the tool kinds whose completed call is evidence of work.
+// A command is not: `go test` completes too, so the caller looks at the
+// workspace for what a command changed (B-123).
 var evidenceKinds = map[acpsdk.ToolKind]bool{
-	acpsdk.ToolKindExecute: true,
-	acpsdk.ToolKindEdit:    true,
-	acpsdk.ToolKindDelete:  true,
-	acpsdk.ToolKindMove:    true,
+	acpsdk.ToolKindEdit:   true,
+	acpsdk.ToolKindDelete: true,
+	acpsdk.ToolKindMove:   true,
 }
 
 func (c *client) open(ctx context.Context, id acpsdk.SessionId, req Request) *session {

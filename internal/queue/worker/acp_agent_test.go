@@ -76,15 +76,16 @@ func fakeACPAgentFor(t *testing.T, permit acp.Permitter, access stage.WorkspaceA
 	sessions := &agentmcp.SessionMux{}
 	srv := httptest.NewServer(sessions)
 	t.Cleanup(srv.Close)
+	dir := t.TempDir()
 	d := acp.NewDriver(acp.Config{
-		Cwd:      t.TempDir(),
+		Cwd:      dir,
 		ReadOnly: access != stage.AccessWrite,
 		Command: func(ctx context.Context, _ string, _ []acpsdk.McpServer) (*exec.Cmd, error) {
 			return exec.CommandContext(ctx, os.Args[0], fakeagent.Arg), nil
 		},
 	})
 	t.Cleanup(func() { _ = d.Close() })
-	return ACPAgent{Driver: d, Store: testutil.NewFakeStore(), ProjectID: "p1", Sessions: sessions, MCPURL: srv.URL, Permit: permit}
+	return ACPAgent{Driver: d, Store: testutil.NewFakeStore(), ProjectID: "p1", Sessions: sessions, MCPURL: srv.URL, Permit: permit, Workspace: dir, Since: time.Now()}
 }
 
 // runACPStage runs one stage whose context pack is the fake agent's script.

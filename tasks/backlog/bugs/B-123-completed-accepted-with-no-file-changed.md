@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | review |
 | Priority | P1 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | major |
@@ -32,3 +32,18 @@ An agent reports a task as done, agentd accepts it, and the workspace is the sam
 - The comment on `evidenceKinds` names the way out: "diff the workspace (PR 08's seed check) if an agent misreports".
 - A build output is a new file, so "something changed" is not enough either. Decide what counts: for example, a changed or added text file.
 - The model reported completed without asking, although cline's rules file tells it to ask. On another model that file worked in 10 of 10 runs (SP-026); here it failed in 2 of 2 completed runs. The second was an evaluation run, which is read-only, so this check did not apply to it.
+
+## Fix (2026-12-22)
+
+- A finished command is no longer evidence. Without a completed edit, agentd looks for a file added, changed or removed (`workspace_change.go`). Compiled programs, tool caches and `.git/index` do not count.
+- What an earlier attempt of the task wrote counts, so a retry that finds the work done is accepted.
+- The plan prompt no longer flags a task that only runs commands, or each one would go to a human. **The new wording is not measured on a real model yet.**
+- Red first: a flagged run with only a finished command was accepted (`TestACommandIsEvidenceOnlyWithAChangedFile`).
+- On a real daemon, normal tasks on cline and opencode still completed. In the repeat of the task above cline asked, so the refusal itself is shown by the Go tests only.
+
+Known limits:
+
+- Work by another task running in the same workspace counts.
+- A build that writes other files than programs counts.
+- A file that an earlier attempt only removed or renamed by command does not count. That task goes to a human.
+- A plan that still flags a command-only task, or a task whose only output is a compiled program, goes to a human.
