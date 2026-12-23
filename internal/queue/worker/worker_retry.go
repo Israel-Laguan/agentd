@@ -167,6 +167,8 @@ func (w *Worker) evict(ctx context.Context, task models.Task, payload string) {
 }
 
 func (w *Worker) FailHard(ctx context.Context, task models.Task, err error) {
+	ctx, cancel := pastDeadline(ctx)
+	defer cancel()
 	_, updateErr := w.updateTaskResult(ctx, task, models.TaskResult{
 		Success: false,
 		Payload: truncate(err.Error(), 1000),

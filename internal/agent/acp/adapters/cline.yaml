@@ -21,7 +21,7 @@ login:
   entries: [cline, cline-pass]
   selected_field: lastUsedProvider
 files:
-  # No autoApprove: cline's ACP mode asks before every tool regardless, and the
+  # No autoApprove: cline's ACP mode asks regardless (not for web_search, B-124), and the
   # driver allows agentd's own.
   - path: .cline/data/settings/cline_mcp_settings.json
     json: { mcpServers: { agentd: { type: streamableHttp, url: "{{mcp_url}}", disabled: false } } }

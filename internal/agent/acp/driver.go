@@ -90,8 +90,7 @@ type Request struct {
 // Result is how the call ended. Text is the agent's streamed message, over
 // every turn. Usage is the agent's own count, summed over the turns, when it
 // reports one (opencode does, cline not). Evidence counts the tool calls that
-// completed and changed the workspace or ran a command, as the agent reported
-// them.
+// completed and changed the workspace, as the agent reported them.
 type Result struct {
 	SessionID  string
 	Text       string

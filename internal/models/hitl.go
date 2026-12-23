@@ -34,6 +34,26 @@ func IsSelfHealingHandoffTask(t Task) bool {
 		strings.HasPrefix(t.Title, HITLSubtaskTitleManualReview)
 }
 
+// IsHumanDecision reports a HUMAN subtask whose answer resumes the blocked
+// parent: a question, a review or a tool approval. A human comment on it is the
+// answer, never a change request for intake (B-122).
+func (t Task) IsHumanDecision() bool {
+	return t.Assignee == TaskAssigneeHuman &&
+		(strings.HasPrefix(t.Title, HITLSubtaskTitleClarification) ||
+			strings.HasPrefix(t.Title, HITLSubtaskTitleReview) ||
+			strings.HasPrefix(t.Title, HITLSubtaskTitleApproveTool))
+}
+
+// CanMoveTo is State.CanTransitionTo, plus what a human decision allows: nobody
+// runs it, so the human completes it without it ever being RUNNING.
+func (t Task) CanMoveTo(next TaskState) bool {
+	if next == TaskStateCompleted && t.IsHumanDecision() &&
+		(t.State == TaskStateReady || t.State == TaskStateInConsideration) {
+		return true
+	}
+	return t.State.CanTransitionTo(next)
+}
+
 // IsHITLSubtaskTitle reports whether title was created by a HITL handoff or gate.
 func IsHITLSubtaskTitle(title string) bool {
 	for _, prefix := range HITLSubtaskTitlePrefixes {

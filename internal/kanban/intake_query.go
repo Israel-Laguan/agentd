@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
@@ -64,12 +65,8 @@ func (s *Store) MarkCommentProcessed(ctx context.Context, taskID, commentEventID
 		return err
 	}
 	now := utcNow()
-	_, err = s.db.ExecContext(ctx, `
-		INSERT INTO events (id, project_id, task_id, type, payload, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		uuid.NewString(), task.ProjectID, taskID, models.EventTypeCommentIntake, commentEventID, formatTime(now), formatTime(now))
-	if err != nil {
-		return fmt.Errorf("mark comment processed: %w", err)
+	if err := insertCommentProcessed(ctx, s.db, taskID, task.ProjectID, commentEventID, now); err != nil {
+		return err
 	}
 	if _, err := s.db.ExecContext(ctx, `
 		UPDATE tasks
@@ -77,6 +74,19 @@ func (s *Store) MarkCommentProcessed(ctx context.Context, taskID, commentEventID
 		WHERE id = ?`,
 		models.TaskAssigneeSystem, formatTime(now), taskID); err != nil {
 		return fmt.Errorf("release comment task to system: %w", err)
+	}
+	return nil
+}
+
+// insertCommentProcessed records that intake is done with a comment.
+func insertCommentProcessed(ctx context.Context, q interface {
+	ExecContext(context.Context, string, ...any) (sql.Result, error)
+}, taskID, projectID, commentEventID string, now time.Time) error {
+	if _, err := q.ExecContext(ctx, `
+		INSERT INTO events (id, project_id, task_id, type, payload, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		uuid.NewString(), projectID, taskID, models.EventTypeCommentIntake, commentEventID, formatTime(now), formatTime(now)); err != nil {
+		return fmt.Errorf("mark comment processed: %w", err)
 	}
 	return nil
 }

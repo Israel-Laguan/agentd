@@ -57,6 +57,9 @@ func (w *Worker) createProviderExhaustedHandoff(ctx context.Context, task models
 }
 
 func (w *Worker) createHealingHandoff(ctx context.Context, task models.Task, action planning.HealingAction, payload string) {
+	// The split step's model call may have used up the time a late failure gets.
+	ctx, cancel := pastDeadline(ctx)
+	defer cancel()
 	if w.healingTaskCapReached(ctx, task) {
 		w.failTerminal(ctx, task, fmt.Errorf("max_healing_tasks cap reached: %s", action.Reason), models.TaskStateFailed)
 		w.Emit(ctx, task, "HEALING_HANDOFF", "max_healing_tasks cap reached; task failed: "+truncate(payload, 500))

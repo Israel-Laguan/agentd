@@ -21,7 +21,7 @@ const draftPlanSchemaHint = `The JSON object must have exactly this shape:
       "depends_on": [string] (optional, ref_id values of earlier tasks),
       "success_criteria": [string] (optional),
       "golden_criteria": [{"criterion": string, "check_command": string}] (optional; criterion must exactly match a success_criteria entry; the controller runs the command in the workspace),
-      "requires_workspace_change": boolean (optional; true when the task must create or change files or run commands in the workspace, false for a text-only task, omit it when unsure so the task keeps write access)
+      "requires_workspace_change": boolean (optional; true when the task must create, change or delete files in the workspace, false for a text-only task, omit it for a task that only runs commands or when unsure, so the task keeps write access)
     }
   ]
 }

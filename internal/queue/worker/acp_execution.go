@@ -19,6 +19,16 @@ type acpExecution struct {
 	Summary string `json:"summary"`
 }
 
+// UnmarshalJSON also takes plain text as the summary: the summary is all this
+// result holds, and cline sends it that way however often it is refused (B-116).
+func (e *acpExecution) UnmarshalJSON(b []byte) error {
+	if json.Unmarshal(b, &e.Summary) == nil {
+		return nil
+	}
+	type object acpExecution
+	return json.Unmarshal(b, (*object)(e))
+}
+
 // SchemaHint describes the acp execution contract's expected output.
 func (acpExecution) SchemaHint() string {
 	const intro = "A JSON object whose summary is committed as the task's result: "
@@ -100,6 +110,8 @@ func (w *Worker) runACPExecution(ctx context.Context, task models.Task, project 
 		return
 	}
 	res, err := w.callACP(ctx, task, project, profile, resolved.route, resolved.agent, req, taskHooks, true)
+	ctx, stop := pastDeadline(ctx)
+	defer stop()
 	w.RecordTaskTokenUsage(ctx, task, res.TokenUsage, res.UsageDetails)
 	if !w.saveACPHandoff(ctx, task, project, res, err) {
 		return

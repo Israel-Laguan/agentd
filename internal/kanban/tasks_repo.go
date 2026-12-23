@@ -162,7 +162,7 @@ func (s *Store) UpdateTaskState(
 		if err != nil {
 			return nil, err
 		}
-		if !current.State.CanTransitionTo(next) {
+		if !current.CanMoveTo(next) {
 			return nil, fmt.Errorf("%w: %s -> %s", models.ErrInvalidStateTransition, current.State, next)
 		}
 		tx, err := beginImmediate(ctx, s.db)

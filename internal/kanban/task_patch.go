@@ -30,7 +30,7 @@ func (s *Store) UpdateTaskPatch(
 		if !current.UpdatedAt.Equal(expectedUpdatedAt) {
 			return nil, models.ErrStateConflict
 		}
-		if state != nil && !current.State.CanTransitionTo(*state) {
+		if state != nil && !current.CanMoveTo(*state) {
 			return nil, fmt.Errorf("%w: %s -> %s", models.ErrInvalidStateTransition, current.State, *state)
 		}
 

@@ -36,34 +36,33 @@ func (s *Store) AddComment(ctx context.Context, c models.Comment) error {
 		if author != models.CommentAuthorUser {
 			return commitTx(tx, "add comment")
 		}
-		if task.State.Terminal() {
-			// A comment on a finished task leaves it finished: yanking it
-			// into IN_CONSIDERATION made intake re-execute the parent and
-			// gate its own follow-ups behind that re-run (B-041). The
-			// assignee flip still lets intake discover the comment.
-			if _, err := tx.ExecContext(ctx, `
-			UPDATE tasks
-			SET assignee = ?, updated_at = ?
-			WHERE id = ?`,
-				models.TaskAssigneeHuman, formatTime(now), c.TaskID); err != nil {
-				return fmt.Errorf("flag finished task for intake: %w", err)
+		if task.IsHumanDecision() {
+			// The answer to agentd's own question: intake must not plan from it,
+			// and the subtask stays with the human, who completes it (B-122).
+			if err := insertCommentProcessed(ctx, tx, c.TaskID, task.ProjectID, c.ID, now); err != nil {
+				return err
 			}
-			if err := tx.Commit(); err != nil {
-				return fmt.Errorf("commit add comment: %w", err)
-			}
-			return nil
+			return commitTx(tx, "add answer")
+		}
+		// A comment on a finished task leaves it finished: yanking it into
+		// IN_CONSIDERATION made intake re-execute the parent and gate its own
+		// follow-ups behind that re-run (B-041). The assignee flip still lets
+		// intake discover the comment.
+		next, live := task.State, !task.State.Terminal()
+		if live {
+			next = models.TaskStateInConsideration
 		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE tasks
 			SET state = ?, assignee = ?, updated_at = ?
 			WHERE id = ?`,
-			models.TaskStateInConsideration, models.TaskAssigneeHuman, formatTime(now), c.TaskID); err != nil {
-			return fmt.Errorf("move task into consideration: %w", err)
+			next, models.TaskAssigneeHuman, formatTime(now), c.TaskID); err != nil {
+			return fmt.Errorf("flag task for intake: %w", err)
 		}
 		if err := tx.Commit(); err != nil {
 			return fmt.Errorf("commit add comment: %w", err)
 		}
-		if s.canceller != nil {
+		if live && s.canceller != nil {
 			s.canceller.Cancel(c.TaskID)
 		}
 		return nil

@@ -9,12 +9,12 @@ name: CI (PR size)
 # not GitHub's aggregated additions+deletions totals, so deletion-heavy PRs
 # (dependency drops, lockfile regeneration) aren't punished one-for-one.
 #
-# Uses pull_request_target so the gate runs from trusted, base-controlled code:
-# the counting + exclusion logic lives only in tools/ci/pr_size.sh. The checkout
-# is the trusted base commit; the PR head (possibly from a fork) is fetched as
-# Git data only and never checked out, so no PR-controlled code runs here.
+# Uses pull_request: GitHub blocks pull_request_target on public repositories by
+# default, and the gate then never starts. The counting + exclusion logic still
+# comes from the trusted base commit (tools/ci/pr_size.sh); the PR head is
+# fetched as Git data only. A PR can edit this file, so look at such a change.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
 concurrency:

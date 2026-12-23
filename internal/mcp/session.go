@@ -100,6 +100,13 @@ func (s *Session) registerReportOutcome() {
 		case in.Outcome != "completed":
 			return s.reportError(fmt.Errorf("outcome must be completed or failed, not %q", in.Outcome)), nil, nil
 		case in.Result == nil:
+			// Models leave it out, as the schema marks it optional. The summary
+			// will do where the contract takes plain text (B-129).
+			raw, _ := json.Marshal(in.Summary)
+			if raw, err := s.cfg.Contract.Check(raw); err == nil {
+				s.result, s.failed = &stage.StageResult{Outcome: stage.OutcomeCompleted, Output: raw}, false
+				return textResult(map[string]any{"status": "recorded"}), nil, nil
+			}
 			return s.reportError(errors.New("result is required when completed")), nil, nil
 		}
 		// cline on a free model sent the result JSON-encoded as a string

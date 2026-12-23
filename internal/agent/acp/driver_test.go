@@ -294,15 +294,15 @@ func TestEvidenceUsesTheLatestToolKind(t *testing.T) {
 	}
 }
 
-// Evidence counts the tool calls that completed and changed the workspace or
-// ran a command, the B-082 gate's passed commands and written files.
+// Evidence counts the tool calls that completed and changed the workspace, not
+// a command, which may have changed nothing (B-123).
 func TestCompletedWorkIsEvidence(t *testing.T) {
 	t.Parallel()
 	r, err := call(t, fakeDriver(t, Config{}), Request{},
 		fakeagent.Step{Did: acpsdk.ToolKindEdit}, fakeagent.Step{Did: acpsdk.ToolKindExecute},
 		fakeagent.Step{Did: acpsdk.ToolKindRead}, fakeagent.Step{Did: acpsdk.ToolKindSearch})
-	if err != nil || r.Evidence != 2 {
-		t.Fatalf("err = %v, evidence = %d; want the edit and the command", err, r.Evidence)
+	if err != nil || r.Evidence != 1 {
+		t.Fatalf("err = %v, evidence = %d; want the edit", err, r.Evidence)
 	}
 }
 
