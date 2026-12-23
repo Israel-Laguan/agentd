@@ -181,7 +181,7 @@ An ACP agent never gets the daemon-wide server above. Each stage call (`worker.A
 
 | Tool | What it does |
 | --- | --- |
-| `report_outcome` | `outcome` (`completed` or `failed`), `summary`, and `result`, which must satisfy the stage's contract (`stage.Contract.Check`). An invalid report comes back to the agent as a tool error; contracts with a schema hint include that hint, and nothing is recorded. A later report replaces an earlier one |
+| `report_outcome` | `outcome` (`completed` or `failed`), `summary`, and `result`, which must satisfy the stage's contract (`stage.Contract.Check`). An invalid report comes back to the agent as a tool error; contracts with a schema hint include that hint, and nothing is recorded. If the `result` object only lacks a `summary`, the report's own `summary` fills it, followed by the `result` as sent. A later report replaces an earlier one |
 | `ask_human` | The builtin's arguments. The stage returns `needs_human` with the question and options in its output, which `handOffNeedsHuman` handles once the stage is wired (PR 07). It is final: a second question or a `report_outcome` after it is refused |
 | `get_context` | The context pack agentd built, the same text the prompt carries |
 | `remember` | Append 1 to 5 one-line project lessons (max 200 characters each) to agentd's curated project memory, capped at 4,000 characters (oldest entries drop whole) |
@@ -191,6 +191,7 @@ No board-write tool is offered. `remember` writes project memory and, like the o
 
 - **No outcome:** a session that ends with neither tool gets one repair prompt in the same session. If it still reports nothing, the call fails with `mcp.ErrNoOutcome`.
 - **Completed is checked:** on a task flagged `requires_workspace_change`, in a stage that may write, a `completed` report needs a changed workspace: a tool call that completed and edited, deleted or moved a file, as the agent reported it in `session/update`, or a file added, modified or removed since the task's first attempt started. A command that ran is not enough, and neither is a compiled program, a tool cache or `.git/index` (B-123). Without a change the call fails with `stage.ErrUnverifiedCompletion` (`UNVERIFIED_COMPLETION`), the builtin's B-082 gate; task-level routing to a human is deferred to PR 07.
+- **The run must end well:** a `completed` report does not count if the prompt then ends with any stop reason but `end_turn` (a limit, a refusal, a cut reply), or if an answer's `_meta` has `agenth/unverified`, where agenth says why its work is not verified. The call fails with `stage.ErrUnfinishedCompletion`, which also reads `UNVERIFIED_COMPLETION`, and an execution task goes to a human with the reason.
 - **Read-only stages:** the driver refuses every write permission before the hooks, and `AgentCommand(..., readOnly)` binds the workspace read-only for the agent's own tools.
 - **Planning stages:** a stage that asks no access (`create.split_task`, `create.elicit`, `create.next_phase`, `exec.work_plan`) runs read-only when it is routed to an acp agent: it may read the workspace, which is why a code task is routed to one, and every write is refused. `AccessNone` (refuse every workspace permission request, reads included) is left for a driver call made with no task workspace.
 

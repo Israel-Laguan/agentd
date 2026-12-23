@@ -121,6 +121,7 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		steps = []Step{{Message: "ok"}}
 	}
 	var usage *acp.Usage
+	var meta map[string]any
 	for _, step := range steps {
 		if step.Echo != "" {
 			step = echoStep(step.Echo, text)
@@ -128,11 +129,14 @@ func (a *agent) Prompt(ctx context.Context, p acp.PromptRequest) (acp.PromptResp
 		if step.Usage != nil {
 			usage = step.Usage
 		}
+		if step.Unverified != "" {
+			meta = map[string]any{"agenth/unverified": step.Unverified}
+		}
 		if stop, err := a.run(ctx, p.SessionId, step); stop != "" || err != nil {
 			return acp.PromptResponse{StopReason: stop, Usage: usage}, err
 		}
 	}
-	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: usage}, nil
+	return acp.PromptResponse{StopReason: acp.StopReasonEndTurn, Usage: usage, Meta: meta}, nil
 }
 
 // sideEffects does a step's stderr line and marker file, which a step can carry

@@ -43,6 +43,9 @@ type Step struct {
 	Did acp.ToolKind `json:"did,omitempty"`
 	// Usage reports this turn's token counts, as an agent's PromptResponse does.
 	Usage *acp.Usage `json:"usage,omitempty"`
+	// Unverified ends the turn normally, but says in _meta why the work is not
+	// verified, as agenth does after a failed command.
+	Unverified string `json:"unverified,omitempty"`
 	// SleepMS waits this many milliseconds, or until the prompt is cancelled,
 	// so a task stays RUNNING long enough for a journey to interrupt it.
 	SleepMS int `json:"sleep_ms,omitempty"`

@@ -39,7 +39,7 @@ func (acpExecution) SchemaHint() string {
 // Validate checks the acp execution's reported summary.
 func (e acpExecution) Validate() error {
 	if strings.TrimSpace(e.Summary) == "" {
-		return errors.New("summary is required")
+		return errors.New("result.summary is required")
 	}
 	return nil
 }
@@ -129,7 +129,7 @@ func (w *Worker) applyACPExecutionResult(ctx context.Context, task models.Task, 
 		// An approval gate blocked the task on a human; it runs again once answered.
 		audit.suspended = true
 		return false
-	case errors.Is(err, stage.ErrUnverifiedCompletion):
+	case errors.Is(err, stage.ErrUnverifiedCompletion), errors.Is(err, stage.ErrUnfinishedCompletion):
 		w.failTerminal(ctx, task, err, models.TaskStateFailedRequiresHuman)
 	case err != nil:
 		w.HandleGatewayError(ctx, task, err)

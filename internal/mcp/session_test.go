@@ -163,6 +163,43 @@ func TestReportOutcomeWithAnInvalidResultIsASchemaErrorToTheAgent(t *testing.T) 
 	}
 }
 
+// A contract with a summary takes the report's own when the result has none, and
+// keeps the result's fields in it.
+func TestReportOutcomeFillsAMissingSummary(t *testing.T) {
+	t.Parallel()
+	s := &Session{cfg: SessionConfig{Contract: stage.NewContract[summaryOut]()}}
+	for _, tc := range []struct {
+		result  any
+		summary string
+		want    string // "" means refused
+	}{
+		{map[string]any{"summary": "mine"}, "report", "mine"},
+		{map[string]any{"file": "a.go"}, "report", "report\n\n{\"file\":\"a.go\"}"},
+		{map[string]any{"summary": ""}, "report", "report"},
+		{map[string]any{"file": "a.go"}, " ", ""},
+		{map[string]any{"summary": 3}, "report", ""},
+		{[]any{"a.go"}, "report", ""},
+	} {
+		raw, err := s.checkResult(tc.result, tc.summary)
+		var got summaryOut
+		_ = json.Unmarshal(raw, &got)
+		if got.Summary != tc.want || (err == nil) != (tc.want != "") {
+			t.Errorf("checkResult(%v, %q) = %s, %v; want %q", tc.result, tc.summary, raw, err, tc.want)
+		}
+	}
+}
+
+type summaryOut struct {
+	Summary string `json:"summary"`
+}
+
+func (o summaryOut) Validate() error {
+	if o.Summary == "" {
+		return errors.New("result.summary is required")
+	}
+	return nil
+}
+
 func TestReportOutcomeFailedIsAnError(t *testing.T) {
 	t.Parallel()
 	s, cs := newTestSession(t, testutil.NewFakeStore(), "p1")

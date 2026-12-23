@@ -180,6 +180,27 @@ func TestACPAgentUnevidencedCompletionOfAFlaggedTaskIsUnverified(t *testing.T) {
 	}
 }
 
+// A completed report does not count when the run was stopped, or when the agent
+// says its work is not verified, also in the turn before the repair prompt.
+func TestACPAgentCompletionOfAnUnfinishedRunIsRefused(t *testing.T) {
+	t.Parallel()
+	const why = "the last command failed"
+	for name, tc := range map[string]struct {
+		steps []fakeagent.Step
+		want  string
+	}{
+		"limit":         {[]fakeagent.Step{validReport, {Stop: acpsdk.StopReasonMaxTurnRequests}}, "max_turn_requests"},
+		"refusal":       {[]fakeagent.Step{validReport, {Stop: acpsdk.StopReasonRefusal}}, "refusal"},
+		"unverified":    {[]fakeagent.Step{validReport, {Unverified: why}}, why},
+		"before repair": {[]fakeagent.Step{{Unverified: why}, {Next: []fakeagent.Step{validReport}}}, why},
+	} {
+		res, err := runACPStage(t, fakeACPAgent(t, nil), stage.AccessWrite, false, tc.steps...)
+		if !errors.Is(err, stage.ErrUnfinishedCompletion) || !strings.Contains(err.Error(), tc.want) || res.Outcome == stage.OutcomeCompleted {
+			t.Errorf("%s: result = %q, %v; want ErrUnfinishedCompletion naming %q", name, res.Outcome, err, tc.want)
+		}
+	}
+}
+
 // The real ACPPermitter refuses a sudo command through the whole ACP driver:
 // the agent sees reject_once, not allow_once, and the turn ends on that refusal.
 func TestACPAgentRefusesSudoThroughTheRealPermitter(t *testing.T) {

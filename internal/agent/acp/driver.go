@@ -97,6 +97,10 @@ type Result struct {
 	StopReason acpsdk.StopReason
 	Usage      *acpsdk.Usage
 	Evidence   int
+	// Unverified is why the agent itself says its work is not verified, in the
+	// "agenth/unverified" field of an answer's _meta. A later turn that is fine
+	// does not clear it, as agentd's follow-up asks only for a report.
+	Unverified string
 }
 
 // Driver keeps one agent process warm and opens a session on it per Call.
