@@ -110,6 +110,8 @@ func (w *Worker) runACPExecution(ctx context.Context, task models.Task, project 
 		return
 	}
 	res, err := w.callACP(ctx, task, project, profile, resolved.route, resolved.agent, req, taskHooks, true)
+	ctx, stop := pastDeadline(ctx)
+	defer stop()
 	w.RecordTaskTokenUsage(ctx, task, res.TokenUsage, res.UsageDetails)
 	if !w.saveACPHandoff(ctx, task, project, res, err) {
 		return

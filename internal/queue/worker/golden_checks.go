@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -124,6 +125,17 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 func liveContext(ctx context.Context) (context.Context, context.CancelFunc) {
 	if ctx.Err() != nil {
 		return context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	}
+	return ctx, func() {}
+}
+
+// pastDeadline is liveContext for a run that hit its task deadline: the attempt
+// failed and the board must say so, or the task is run again uncounted (B-126).
+// A cancelled run stays dead: a daemon stop or a human comment is not a failure.
+// Callers must call the returned cancel.
+func pastDeadline(ctx context.Context) (context.Context, context.CancelFunc) {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		return liveContext(ctx)
 	}
 	return ctx, func() {}
 }

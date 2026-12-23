@@ -42,6 +42,8 @@ func FormatForHuman(msg HITLMessage) string {
 }
 
 func (w *Worker) HandleGatewayError(ctx context.Context, task models.Task, err error) {
+	ctx, cancel := pastDeadline(ctx)
+	defer cancel()
 	if safety.ClassifiesAsBreakerFailure(err) {
 		if errors.Is(err, models.ErrLLMQuotaExceeded) {
 			if w.providerBreakers != nil {
