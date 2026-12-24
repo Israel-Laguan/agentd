@@ -33,6 +33,9 @@ func (p *process) turn(ctx context.Context, s *session, prompt string, result *R
 	turn, err := p.conn.Prompt(s.ctx, acpsdk.PromptRequest{SessionId: s.id, Prompt: []acpsdk.ContentBlock{acpsdk.TextBlock(prompt)}})
 	result.Text, result.Evidence, result.StopReason = s.message(), s.evidence(), turn.StopReason
 	result.Usage = addUsage(result.Usage, turn.Usage)
+	if why, _ := turn.Meta["agenth/unverified"].(string); why != "" {
+		result.Unverified = why
+	}
 	if reason := s.suspended(); reason != "" {
 		return fmt.Errorf("%w: %s", ErrSuspended, reason)
 	}

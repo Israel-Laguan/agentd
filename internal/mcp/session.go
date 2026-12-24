@@ -114,16 +114,47 @@ func (s *Session) registerReportOutcome() {
 		if text, ok := in.Result.(string); ok && json.Valid([]byte(text)) && strings.ContainsAny(strings.TrimSpace(text)[:1], "{[") {
 			in.Result = json.RawMessage(text)
 		}
-		raw, err := json.Marshal(in.Result)
-		if err == nil {
-			raw, err = s.cfg.Contract.Check(raw)
-		}
+		raw, err := s.checkResult(in.Result, in.Summary)
 		if err != nil {
 			return s.reportError(err), nil, nil
 		}
 		s.result, s.failed = &stage.StageResult{Outcome: stage.OutcomeCompleted, Output: raw}, false
 		return textResult(map[string]any{"status": "recorded"}), nil, nil
 	})
+}
+
+// checkResult holds a completed report's result to the contract. When it only
+// lacks a summary, the report's own summary fills it in, with the result behind
+// it so that no answer is lost: free models kept resending such a report.
+func (s *Session) checkResult(result any, summary string) (json.RawMessage, error) {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return nil, err
+	}
+	checked, err := s.cfg.Contract.Check(raw)
+	if err == nil {
+		return checked, nil
+	}
+	var fields map[string]any
+	if json.Unmarshal(raw, &fields) != nil || fields == nil || strings.TrimSpace(summary) == "" {
+		return nil, err
+	}
+	if own := fields["summary"]; own != nil {
+		if text, ok := own.(string); !ok || strings.TrimSpace(text) != "" {
+			return nil, err
+		}
+	}
+	delete(fields, "summary")
+	if len(fields) > 0 {
+		summary += "\n\n" + string(raw)
+	}
+	fields["summary"] = summary
+	if raw, marshalErr := json.Marshal(fields); marshalErr == nil {
+		if filled, fillErr := s.cfg.Contract.Check(raw); fillErr == nil {
+			return filled, nil
+		}
+	}
+	return nil, err // about the result as the agent sent it
 }
 
 // reportError tells the agent why its report was refused, with the shape a

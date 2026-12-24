@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 
@@ -106,11 +107,30 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 	if err != nil {
 		return res, err
 	}
-	if res.Outcome == stage.OutcomeCompleted && watch != nil && run.Evidence == 0 && !watch.changed() {
-		res.Outcome = ""
-		return res, stage.ErrUnverifiedCompletion
+	if res.Outcome == stage.OutcomeCompleted {
+		if err := checkCompleted(req.Stage, run, watch); err != nil {
+			res.Outcome = ""
+			return res, err
+		}
 	}
 	return res, nil
+}
+
+// checkCompleted is why a run's completed report does not count, or nil: the
+// agent was stopped, by a limit or a refusal, it says its work is not verified,
+// or nothing changed in a workspace that is watched. Only execution leaves work
+// to verify: a plan or a question is all in the report.
+func checkCompleted(st stage.Stage, run acp.Result, watch *workspaceWatch) error {
+	executing := st == stage.StageExecution
+	switch {
+	case executing && run.StopReason != acpsdk.StopReasonEndTurn:
+		return fmt.Errorf("%w: the agent stopped with %q", stage.ErrUnfinishedCompletion, run.StopReason)
+	case executing && run.Unverified != "":
+		return fmt.Errorf("%w: %s", stage.ErrUnfinishedCompletion, run.Unverified)
+	case watch != nil && run.Evidence == 0 && !watch.changed():
+		return stage.ErrUnverifiedCompletion
+	}
+	return nil
 }
 
 // watch watches the workspace of a run that must change it, or is nil. As the

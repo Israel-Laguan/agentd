@@ -180,6 +180,46 @@ func TestACPAgentUnevidencedCompletionOfAFlaggedTaskIsUnverified(t *testing.T) {
 	}
 }
 
+// A completed report does not count when the run was stopped, or when the agent
+// says its work is not verified, also in the turn before the repair prompt.
+func TestACPAgentCompletionOfAnUnfinishedRunIsRefused(t *testing.T) {
+	t.Parallel()
+	const why = "the last command failed"
+	for name, tc := range map[string]struct {
+		steps []fakeagent.Step
+		want  string
+	}{
+		"limit":         {[]fakeagent.Step{validReport, {Stop: acpsdk.StopReasonMaxTurnRequests}}, "max_turn_requests"},
+		"refusal":       {[]fakeagent.Step{validReport, {Stop: acpsdk.StopReasonRefusal}}, "refusal"},
+		"unverified":    {[]fakeagent.Step{validReport, {Unverified: why}}, why},
+		"before repair": {[]fakeagent.Step{{Unverified: why}, {Next: []fakeagent.Step{validReport}}}, why},
+	} {
+		res, err := runACPStage(t, fakeACPAgent(t, nil), stage.AccessWrite, false, tc.steps...)
+		if !errors.Is(err, stage.ErrUnfinishedCompletion) || !strings.Contains(err.Error(), tc.want) || res.Outcome == stage.OutcomeCompleted {
+			t.Errorf("%s: result = %q, %v; want ErrUnfinishedCompletion naming %q", name, res.Outcome, err, tc.want)
+		}
+	}
+}
+
+// A planning stage's report is its whole result, such as questions that must
+// still reach a human, so how the run ended does not matter.
+func TestCheckCompletedLeavesPlanningAlone(t *testing.T) {
+	t.Parallel()
+	for _, run := range []acp.Result{
+		{StopReason: acpsdk.StopReasonMaxTurnRequests},
+		{StopReason: acpsdk.StopReasonEndTurn, Unverified: "the last command failed"},
+	} {
+		for _, st := range []stage.Stage{stage.StageIntake, stage.StageTaskCreation} {
+			if err := checkCompleted(st, run, nil); err != nil {
+				t.Errorf("%s, %+v: %v; want it accepted", st, run, err)
+			}
+		}
+		if err := checkCompleted(stage.StageExecution, run, nil); !errors.Is(err, stage.ErrUnfinishedCompletion) {
+			t.Errorf("execution, %+v: %v; want ErrUnfinishedCompletion", run, err)
+		}
+	}
+}
+
 // The real ACPPermitter refuses a sudo command through the whole ACP driver:
 // the agent sees reject_once, not allow_once, and the turn ends on that refusal.
 func TestACPAgentRefusesSudoThroughTheRealPermitter(t *testing.T) {

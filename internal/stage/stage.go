@@ -114,6 +114,11 @@ var ErrHumanHandoffFailed = errors.New("stage: human handoff failed")
 // never to COMPLETED.
 var ErrUnverifiedCompletion = errors.New("stage: UNVERIFIED_COMPLETION: completed without a workspace change")
 
+// ErrUnfinishedCompletion is returned when an agent reported Completed, but its
+// run was stopped or it says itself that the work is not verified. The task goes
+// to a human too.
+var ErrUnfinishedCompletion = errors.New("stage: UNVERIFIED_COMPLETION: reported completed, but the run did not end well")
+
 // Agent runs a stage. A ModelAgent is one gateway call; other kinds may use
 // tools and the workspace.
 type Agent interface {
