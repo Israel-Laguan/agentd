@@ -209,8 +209,10 @@ func TestCheckCompletedLeavesPlanningAlone(t *testing.T) {
 		{StopReason: acpsdk.StopReasonMaxTurnRequests},
 		{StopReason: acpsdk.StopReasonEndTurn, Unverified: "the last command failed"},
 	} {
-		if err := checkCompleted(stage.StageIntake, run, nil); err != nil {
-			t.Errorf("planning, %+v: %v; want it accepted", run, err)
+		for _, st := range []stage.Stage{stage.StageIntake, stage.StageTaskCreation} {
+			if err := checkCompleted(st, run, nil); err != nil {
+				t.Errorf("%s, %+v: %v; want it accepted", st, run, err)
+			}
 		}
 		if err := checkCompleted(stage.StageExecution, run, nil); !errors.Is(err, stage.ErrUnfinishedCompletion) {
 			t.Errorf("execution, %+v: %v; want ErrUnfinishedCompletion", run, err)

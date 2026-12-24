@@ -124,7 +124,7 @@ func checkCompleted(st stage.Stage, run acp.Result, watch *workspaceWatch) error
 	executing := st == stage.StageExecution
 	switch {
 	case executing && run.StopReason != acpsdk.StopReasonEndTurn:
-		return fmt.Errorf("%w: the agent stopped with %s", stage.ErrUnfinishedCompletion, run.StopReason)
+		return fmt.Errorf("%w: the agent stopped with %q", stage.ErrUnfinishedCompletion, run.StopReason)
 	case executing && run.Unverified != "":
 		return fmt.Errorf("%w: %s", stage.ErrUnfinishedCompletion, run.Unverified)
 	case watch != nil && run.Evidence == 0 && !watch.changed():

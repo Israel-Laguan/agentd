@@ -139,8 +139,10 @@ func (s *Session) checkResult(result any, summary string) (json.RawMessage, erro
 	if json.Unmarshal(raw, &fields) != nil || fields == nil || strings.TrimSpace(summary) == "" {
 		return nil, err
 	}
-	if own, ok := fields["summary"]; ok && own != "" && own != nil {
-		return nil, err
+	if own := fields["summary"]; own != nil {
+		if text, ok := own.(string); !ok || strings.TrimSpace(text) != "" {
+			return nil, err
+		}
 	}
 	delete(fields, "summary")
 	if len(fields) > 0 {

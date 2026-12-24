@@ -36,7 +36,10 @@ func TestExecutionResultTakesTheReportsSummary(t *testing.T) {
 		"object":         {map[string]any{"function": "Reserve"}, models.TaskStateCompleted},
 		"object as text": {`{"function":"Reserve"}`, models.TaskStateCompleted},
 		"empty":          {map[string]any{}, models.TaskStateCompleted},
-		"needs a human":  {map[string]any{"needs_human": true, "question": "Which?"}, models.TaskStateReady},
+		"blank summary":  {map[string]any{"summary": " "}, models.TaskStateCompleted},
+		"number summary": {map[string]any{"summary": 3}, models.TaskStateReady},
+		// Refused, as a question must come through ask_human, so the attempt is retried.
+		"needs a human": {map[string]any{"needs_human": true, "question": "Which?"}, models.TaskStateReady},
 	} {
 		script := fakeagent.Script(fakeagent.Step{Tool: &fakeagent.Tool{Name: "report_outcome", Args: map[string]any{"outcome": "completed", "summary": "Found it", "result": tc.result}}})
 		w, store, task, project, profile, _, _ := acpFixture(t, script, false)
