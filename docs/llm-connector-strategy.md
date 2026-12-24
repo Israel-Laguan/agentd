@@ -11,7 +11,7 @@ Later milestones own the code for cache, observability, wire-contract, and provi
 See also: [`provider-tool-calling.md`](provider-tool-calling.md) (capability
 matrix), [`openai-compatible-providers.md`](openai-compatible-providers.md)
 (named vendor + LiteLLM recipes), [agentic harness roadmap](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md)
-(phased roadmap + status).
+(historical: the builtin loop, since removed).
 
 ## The two topologies
 

@@ -2,7 +2,7 @@
 
 **Status:** draft from competitive positioning review (2026-09-14)  
 **Scope:** make the governance + durability edge visible; do not chase “best coding agent.”  
-**Related:** [README](../README.md), [architecture](architecture.md), [agentic harness](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness.md), [agentic harness roadmap](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md) (inner loop — largely complete), [tasks/ sprint board](../tasks/README.md).
+**Related:** [README](../README.md), [architecture](architecture.md), [agentic harness](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness.md), [agentic harness roadmap](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md) (historical: the builtin inner loop, since removed), [tasks/ sprint board](../tasks/README.md).
 
 ---
 
@@ -140,7 +140,7 @@ Prioritize work that reinforces the edge; deprioritize “better single-session 
 - Primary KPI = SWE-bench
 - Features that make the transcript the source of truth again
 
-Inner agentic loop work is documented in the [harness repository](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md) (MVP complete). New coding-loop work should stay opt-in and subordinate to board invariants.
+The builtin inner loop has left agentd ([harness-extraction.md](harness-extraction.md)); its [old roadmap](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md) is a historical snapshot. New coding-loop work should stay opt-in and subordinate to board invariants.
 
 ---
 
