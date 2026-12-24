@@ -11,7 +11,7 @@ per entry via `capabilities.chat_tools` in config.
 
 The **router** (`*routing.Router`) is the single source of truth for per-provider
 `SupportsChatTools` via [`ProviderSupportsChatTools`](../internal/gateway/routing/router.go).
-The worker gate calls `gateway.ProviderSupportsChatTools(gw, name)`, which delegates to
+The startup check calls `gateway.ProviderSupportsChatTools(gw, name)`, which delegates to
 the router's backend registry; there is no separate static string switch. At startup,
 agentd logs `provider supports chat tools` for every provider in the order list whose
 backend returns `SupportsChatTools: true`.
@@ -117,10 +117,9 @@ gateway:
 
 OpenAI-compatible responses can include `tool_calls`; some templates and generic
 handlers may have partial behavior, and parallel calls are opt-in. Without a
-verified setup, leave `SupportsChatTools` at its `false` default — `AgenticMode:
-true` is refused on create and patch, and its tasks fail (see the
-AgenticMode Gate
-below). Use `tools/diag/llm-smoke.sh` (M16) to certify a given `llama-server` +
+verified setup, leave `SupportsChatTools` at its `false` default. A profile that names
+the provider is then refused on create and patch (see the AgenticMode Gate below).
+Use `tools/diag/llm-smoke.sh` (M16) to certify a given `llama-server` +
 model combination before enabling `chat_tools`/`probe_tools`.
 
 ### AI Horde
@@ -138,31 +137,35 @@ provider switches to a tested proxy with an explicit contract.
 
 ## AgenticMode Gate
 
-`SupportsChatTools` controls two independent gates:
+`SupportsChatTools` is checked in two independent places:
 
 **Path A — Router (frontdesk tool calls):** When a client sends `tools` on
 `POST /v1/chat/completions`, the router checks `ProviderSupportsChatTools` to decide whether
 to forward tool definitions to the provider. This is the only gate for the Frontdesk planning
 flow.
 
-**Path B — Worker (agentic inner loop):** When `AgentProfile.AgenticMode: true`, the worker
-calls `providerSupportsAgentic` in
-[`internal/queue/worker/worker_support.go`](../internal/queue/worker/worker_support.go),
-which wraps `gateway.ProviderSupportsChatTools` before entering `processAgentic`. If the
-resolved provider returns `SupportsChatTools: false`, the task fails with
-`agentic profile's provider cannot call tools`. The worker no longer falls back to the legacy
-single-shot JSON path, because that path reported success without any tool work.
+**Path B — Agent profiles:** The API sets `AgenticMode: true` on every new profile and refuses `false`.
 
-So any provider listed as `SupportsChatTools: false` in the Capability Matrix above cannot
-carry an agentic profile. The API rejects such a profile on create and patch, and at startup
-`agentd start` logs an error for each stored profile that it cannot serve.
+- **On create and patch,** the API rejects a profile whose provider returns
+  `SupportsChatTools: false`, with `agentic profile's provider cannot call tools`. A profile
+  without a provider uses the gateway cascade, and passes when any backend in it supports tools.
+- **At startup,** `agentd start` logs an error for each stored profile that would be rejected.
+  It does not stop.
+
+So no provider listed as `SupportsChatTools: false` in the Capability Matrix above can be named
+in a new or changed profile.
+
+The worker does not check this when it runs a task. It hands the task to the external agent that
+the `exec.turn` route names (see [acp-presets.md](acp-presets.md)), and that agent calls its own
+model. A task that needs an agent and has no such route goes to `FAILED_REQUIRES_HUMAN` with
+`no ACP route for exec.turn`.
 
 > ⚠️ **Note on Anthropic.** The native `anthropic` adapter returns `SupportsChatTools: true`,
-> so `AgenticMode: true` enters `processAgentic` — but its **multi-turn** tool round-trip is
-> broken (see §[Provider Deltas — Anthropic](#anthropic)). It can complete at most a single
-> tool turn; a second turn cannot carry `tool_result` back. For a working agentic loop on
-> Anthropic-family models, route through LiteLLM / Portkey / OpenRouter with `adapter: openai`
-> (the **managed path** — see [LLM connector strategy](llm-connector-strategy.md)).
+> so a profile may name it, but its **multi-turn** tool round-trip is broken (see
+> §[Provider Deltas — Anthropic](#anthropic)): it cannot carry a `tool_result` back. A caller
+> that needs more than one tool turn through the gateway must use LiteLLM / Portkey / OpenRouter
+> with `adapter: openai` (the **managed path** — see
+> [LLM connector strategy](llm-connector-strategy.md)).
 
 agentd no longer has the builtin inner loop: it drives external agents, as described in
 [harness-extraction.md](harness-extraction.md). The [old harness page](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness.md)
