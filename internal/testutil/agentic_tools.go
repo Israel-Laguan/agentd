@@ -2,7 +2,6 @@ package testutil
 
 import (
 	"encoding/json"
-	"strings"
 
 	"agentd/internal/gateway/spec"
 )
@@ -30,12 +29,4 @@ func ReadToolCall(id, path string) spec.ToolCall {
 		Type:     "function",
 		Function: spec.ToolCallFunction{Name: "read", Arguments: string(args)},
 	}
-}
-
-// ProviderSupportsChatTools is the answer a test gateway gives for
-// ProviderSupportsChatTools: any named provider can call tools. Fakes that
-// exercise the agentic loop delegate to it so their fixtures are not
-// refused for lack of tool support.
-func ProviderSupportsChatTools(provider string) bool {
-	return strings.TrimSpace(provider) != ""
 }

@@ -119,7 +119,6 @@ internal/queue/worker/instructions.go (*UserPreferences).IsEmpty
 internal/queue/worker/instructions.go NewSystemPromptBuilder
 internal/queue/worker/worker_retry.go (*Worker).commit
 internal/queue/worker/worker_support.go NewCancelRegistry
-internal/queue/worker/worker_support.go (*Worker).providerSupportsAgentic
 internal/queue/worker/worker_support.go (*Worker).SetSandbox
 internal/sandbox/executor.go containsSudo
 internal/sandbox/interface.go (EnvironmentAdapter).CleanupZombie

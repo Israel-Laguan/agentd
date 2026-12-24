@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
 )
@@ -204,12 +203,6 @@ func (w *Worker) loadContext(
 	}
 	profile, err := w.store.GetAgentProfile(ctx, task.AgentID)
 	return project, profile, err
-}
-
-// providerSupportsAgentic returns true if the provider supports agentic mode
-// (tool round-tripping with message accumulation).
-func (w *Worker) providerSupportsAgentic(profile models.AgentProfile) bool {
-	return gateway.ProviderSupportsChatTools(w.gateway, profile.Provider)
 }
 
 // SetSandbox swaps the executor used by integration tests that replace the sandbox.

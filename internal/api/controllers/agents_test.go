@@ -468,7 +468,7 @@ func TestAgentHandler_CreateDefaultsToAgentic(t *testing.T) {
 	}
 }
 
-// The API refuses agentic_mode false: every profile runs the agentic loop, and
+// The API refuses agentic_mode false: there is no other mode, and
 // a refused profile is not stored.
 func TestAgentHandler_CreateExplicitFalseIsRefused(t *testing.T) {
 	h := agentTestHandler()
