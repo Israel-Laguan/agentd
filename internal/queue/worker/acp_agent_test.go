@@ -201,6 +201,23 @@ func TestACPAgentCompletionOfAnUnfinishedRunIsRefused(t *testing.T) {
 	}
 }
 
+// A planning stage's report is its whole result, such as questions that must
+// still reach a human, so how the run ended does not matter.
+func TestCheckCompletedLeavesPlanningAlone(t *testing.T) {
+	t.Parallel()
+	for _, run := range []acp.Result{
+		{StopReason: acpsdk.StopReasonMaxTurnRequests},
+		{StopReason: acpsdk.StopReasonEndTurn, Unverified: "the last command failed"},
+	} {
+		if err := checkCompleted(stage.StageIntake, run, nil); err != nil {
+			t.Errorf("planning, %+v: %v; want it accepted", run, err)
+		}
+		if err := checkCompleted(stage.StageExecution, run, nil); !errors.Is(err, stage.ErrUnfinishedCompletion) {
+			t.Errorf("execution, %+v: %v; want ErrUnfinishedCompletion", run, err)
+		}
+	}
+}
+
 // The real ACPPermitter refuses a sudo command through the whole ACP driver:
 // the agent sees reject_once, not allow_once, and the turn ends on that refusal.
 func TestACPAgentRefusesSudoThroughTheRealPermitter(t *testing.T) {
