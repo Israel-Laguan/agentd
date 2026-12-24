@@ -8,7 +8,6 @@ import (
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 	"agentd/internal/sandbox"
-	"agentd/internal/testutil"
 )
 
 type queueGateway struct {
@@ -24,10 +23,6 @@ func (g *queueGateway) Generate(_ context.Context, req gateway.AIRequest) (gatew
 		return gateway.AIResponse{ToolCalls: g.toolCalls}, g.err
 	}
 	return gateway.AIResponse{Content: g.content}, g.err
-}
-
-func (g *queueGateway) ProviderSupportsChatTools(provider string) bool {
-	return testutil.ProviderSupportsChatTools(provider)
 }
 
 func lastMessageIsToolResult(req gateway.AIRequest) bool {

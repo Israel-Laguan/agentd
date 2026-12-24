@@ -23,6 +23,9 @@ func TestRouterProviderSupportsChatTools_CustomNameOpenAIAdapter(t *testing.T) {
 	if !r.ProviderSupportsChatTools("poolside") {
 		t.Fatal("ProviderSupportsChatTools(poolside) = false, want true")
 	}
+	if !r.ProviderSupportsChatTools("POOLSIDE") {
+		t.Fatal("ProviderSupportsChatTools(POOLSIDE) = false, want true, as case does not matter")
+	}
 	if r.ProviderSupportsChatTools("openai") {
 		t.Fatal("ProviderSupportsChatTools(openai) = true, want false when only poolside is configured")
 	}

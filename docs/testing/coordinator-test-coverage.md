@@ -17,7 +17,7 @@ builtin harness. File names below are in `internal/queue/worker`.
 | `worker_tiered_verify_test.go` | Directly drives tiered verification via test helpers. |
 | `worker_batch_test.go` | The builtin text gateway is retained only for request/response unit coverage. `worker_batch_acp_test.go` checks individual ACP routes; coordinator dispatch no longer uses the text gateway. |
 | `worker_batch_breaker_test.go` | Removed; provider-probe admission and release for the removed builtin batch path. ACP execution deliberately does not report success to the global provider breaker. |
-| `worker_routing_test.go` | Removed; coordinator execution no longer uses the legacy provider-capability route. The retained tiered harness still covers that path in `worker_routing_provider_test.go`. `acp_routing_test.go` and `execution_missing_route_test.go` cover ACP selection and missing routes. |
+| `worker_routing_test.go` | Removed; coordinator execution no longer uses the legacy provider-capability route. `internal/gateway/capability_matrix_test.go` and `internal/gateway/routing/router_provider_capabilities_test.go` cover the providers' tool support. `acp_routing_test.go` and `execution_missing_route_test.go` cover ACP selection and missing routes. |
 | `worker_postcondition_test.go` | Coordinator postconditions are checked through ACP completion and separate postcondition tests. |
 | `host_report_agentic_test.go` | The coordinator's host-report rendering and batch behavior remain covered. |
 | `worker_batch_log_test.go` | Coordinator batch logging remains covered. |

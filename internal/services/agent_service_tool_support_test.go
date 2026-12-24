@@ -53,7 +53,7 @@ func TestAgentServiceCreateRejectsAgenticProfileOnToolLessProvider(t *testing.T)
 	}
 }
 
-// Every profile runs the agentic loop, so the tool check ignores the flag. The
+// The tool check ignores the flag. The
 // message must not suggest agentic_mode false, which the API refuses.
 func TestAgentServiceCreateRejectsToolLessProviderWhenFlagFalse(t *testing.T) {
 	svc := services.NewAgentService(testutil.NewFakeStore(), nil)

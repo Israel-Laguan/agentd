@@ -146,10 +146,10 @@ type AgentProfile struct {
 	SystemPrompt sql.NullString
 	Role         string
 	MaxTokens    int
-	// AgenticMode is kept for the API and the startup check. Every task runs the
-	// agentic loop (tool round-tripping), so Provider must name a tool-capable
-	// backend (openai or anthropic today), or stay empty when a backend in
-	// gateway.order can call tools. The API refuses false.
+	// AgenticMode is kept for the API, the startup check, and the choice of tasks
+	// for a shared batch. The API refuses a profile that sets it to false, and one
+	// whose Provider cannot call tools. An empty Provider passes when a backend in
+	// gateway.order can call tools. Tasks run on an external agent.
 	AgenticMode bool
 	// InstructionsPath overrides the default project instructions file path
 	// (e.g., ".agentd/AGENTS.md"). When empty, the loader uses the config default.

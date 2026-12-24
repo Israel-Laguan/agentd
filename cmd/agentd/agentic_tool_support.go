@@ -10,7 +10,9 @@ import (
 )
 
 // agenticProfilesWithoutTools returns the IDs of agentic profiles whose provider
-// cannot call tools. Their tasks fail at dispatch, so startup names them.
+// cannot call tools. The API refuses to save such a profile, so startup names those
+// stored before. Their tasks do not depend on it: the external agent that the exec.turn
+// route names, which every such task needs, calls its own model.
 func agenticProfilesWithoutTools(ctx context.Context, store models.KanbanStore, toolCapable func(provider string) bool) ([]string, error) {
 	profiles, err := store.ListAgentProfiles(ctx)
 	if err != nil {
@@ -36,7 +38,7 @@ func warnAgenticProfilesWithoutTools(ctx context.Context, store models.KanbanSto
 		return err
 	}
 	for _, id := range ids {
-		slog.Error("agentic profile's provider cannot call tools; its tasks will fail until it is patched to a tool-capable provider",
+		slog.Error("agentic profile's provider cannot call tools; the API refuses changes to the profile until it names a tool-capable provider, or none if a provider in gateway.order can call tools",
 			"agent_id", id)
 	}
 	return nil
