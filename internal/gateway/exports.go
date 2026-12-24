@@ -99,9 +99,6 @@ var (
 // configured router. Returns false if the gateway is not a *Router or does not
 // implement chatToolsChecker, or if the provider is not registered. The router
 // (or any type that satisfies chatToolsChecker) is the single source of truth.
-//
-// Test doubles that exercise the agentic path must implement ProviderSupportsChatTools
-// so that providerSupportsAgentic in the worker package returns the correct value.
 type chatToolsChecker interface {
 	ProviderSupportsChatTools(string) bool
 }

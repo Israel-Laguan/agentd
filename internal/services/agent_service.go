@@ -193,8 +193,8 @@ func (s *AgentService) validateProviderExists(provider string) error {
 	return &models.ProviderNotConfiguredError{Provider: provider, Available: names}
 }
 
-// validateToolSupport refuses a profile whose provider cannot call tools. Every
-// profile runs the agentic loop, so its tasks would otherwise fail at dispatch.
+// validateToolSupport refuses a profile whose provider cannot call tools. Tasks do
+// not depend on it: they run on an external agent, which calls its own model.
 // A lister that cannot report tool support is not checked. An empty provider is
 // the gateway cascade, which passes when any backend supports tools.
 func (s *AgentService) validateToolSupport(p models.AgentProfile) error {
