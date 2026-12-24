@@ -2,7 +2,7 @@
 
 **Status:** draft from competitive positioning review (2026-09-14)  
 **Scope:** make the governance + durability edge visible; do not chase “best coding agent.”  
-**Related:** [README](../README.md), [architecture](architecture.md), [agentic harness](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness.md), [agentic harness roadmap](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md) (historical: the builtin inner loop, since removed), [tasks/ sprint board](../tasks/README.md).
+**Related:** [README](../README.md), [architecture](architecture.md), [agentic harness](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness.md), [agentic harness roadmap](https://github.com/Israel-Laguan/agenth/blob/dd8b152/docs/agentic-harness-roadmap.md) (both historical: the builtin inner loop, since removed), [tasks/ sprint board](../tasks/README.md).
 
 ---
 
