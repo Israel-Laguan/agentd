@@ -175,6 +175,8 @@ func TestTimelineRedactsWhatTheCredentialHookRefuses(t *testing.T) {
 		"gho_" + body, "github_pat_" + body, "xoxs-" + body,
 		"-----BEGIN RSA PRIVATE KEY-----\n" + body + "\n" + body + "\n-----END RSA PRIVATE KEY-----",
 		"-----BEGIN PRIVATE KEY-----\n" + body, // cut short
+		"-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-256-CBC," + body + "\n\n" + body + "\n-----END RSA PRIVATE KEY-----",
+		"export 'API_KEY'='two words " + body + "'",
 		"SK-" + body, "bearer " + body, "passwd=" + body, "Credential: " + body,
 		`{"password": "` + body + `", "path": "a.go"}`, `{"token":"two words ` + body + `"}`,
 	} {
