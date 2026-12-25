@@ -32,21 +32,30 @@ type EgressRun struct {
 // executable (the agent's binary). endpoint, when set, is the one host:port on
 // the host's loopback the jail reaches, at JailModelAddr.
 func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, executable, endpoint string) (EgressRun, error) {
-	dir, err := os.MkdirTemp("", "agentd-acp-")
+	dir, err := os.MkdirTemp("", egressRunPrefix)
 	if err != nil {
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
+	}
+	lock, err := lockRunDir(dir)
+	if err != nil {
+		_ = os.RemoveAll(dir)
+		return EgressRun{}, fmt.Errorf("egress run: %w", err)
+	}
+	remove := func() {
+		_ = os.RemoveAll(dir)
+		_ = lock.Close()
 	}
 	home := filepath.Join(dir, "home")
 	socket := filepath.Join(dir, "egress.sock")
 	ln, err := listenRun(home, socket)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		remove()
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
 	modelSocket, closeModel, err := serveModel(dir, endpoint)
 	if err != nil {
 		_ = ln.Close()
-		_ = os.RemoveAll(dir)
+		remove()
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
 	proxy := &egress.Proxy{Allow: allow}
@@ -57,7 +66,7 @@ func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, exec
 		_ = proxy.Close()
 		_ = ln.Close()
 		closeModel()
-		_ = os.RemoveAll(dir)
+		remove()
 	})}, nil
 }
 

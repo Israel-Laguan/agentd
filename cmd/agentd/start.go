@@ -41,6 +41,7 @@ func runStartCommand(cmd *cobra.Command, opts *rootOptions, startOpts *startOpti
 	defer cleanup()
 
 	slog.Log(cmd.Context(), sandbox.BackendStartupLevel(cfg.Sandbox.Backend), sandbox.BackendStartupLine(cfg.Sandbox.Backend))
+	sandbox.SweepEgressRuns()
 	if err := seedAndValidateStartup(cmd.Context(), store, cfg); err != nil {
 		return err
 	}

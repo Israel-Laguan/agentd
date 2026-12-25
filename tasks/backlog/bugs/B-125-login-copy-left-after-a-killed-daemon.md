@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | done |
 | Priority | P2 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | minor |
@@ -31,3 +31,10 @@ The directory stays: 73 MB, with `auth.json` (mode 0600). The agent process itse
 
 - `docs/acp-presets.md` lists this as a limit. On a machine where `/tmp` is not cleared at boot, the copy outlives the login it was made from.
 - A sweep at start must not touch the directories of another running agentd. They need an owner mark, such as a held lock or a pid.
+
+## Resolution
+
+Done on `feat/s24-pr03`. Each run holds a lock on a file in its directory, and the kernel frees the lock when the daemon dies. `agentd start` removes every `agentd-acp-*` directory whose lock is free.
+
+- A directory without a lock file is kept, because an older agentd may still use it. Those left by earlier versions must be removed by hand, once.
+- Checked with a child process killed by SIGKILL, not with a whole daemon.
