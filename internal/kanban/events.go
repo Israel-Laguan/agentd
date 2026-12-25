@@ -63,7 +63,7 @@ func (s *Store) AddComment(ctx context.Context, c models.Comment) error {
 			return fmt.Errorf("commit add comment: %w", err)
 		}
 		if live && s.canceller != nil {
-			s.canceller.Cancel(c.TaskID)
+			s.canceller.Cancel(c.TaskID, task.RunID)
 		}
 		return nil
 	})

@@ -9,10 +9,11 @@ import (
 
 type spyCanceller struct {
 	calls []string
+	run   int
 }
 
-func (s *spyCanceller) Cancel(taskID string) bool {
-	s.calls = append(s.calls, taskID)
+func (s *spyCanceller) Cancel(taskID string, runID int) bool {
+	s.calls, s.run = append(s.calls, taskID), runID
 	return true
 }
 
@@ -75,5 +76,69 @@ func TestAddComment_NilCancellerDoesNotPanic(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("AddComment: %v", err)
+	}
+}
+
+// B-138: each claim is a new run, and a comment stops the run it found.
+func TestAClaimNumbersTheRunACommentStops(t *testing.T) {
+	ctx := context.Background()
+	spy := &spyCanceller{}
+	store := newTestStore(t).WithCanceller(spy)
+	id := seedTestTask(t, store, "runs", models.TaskStateReady).ID
+	for want := 1; want <= 2; want++ {
+		claimed, err := store.ClaimNextReadyTasks(ctx, 1)
+		if err != nil || len(claimed) != 1 {
+			t.Fatalf("claim = %v, %v", claimed, err)
+		}
+		running, err := store.MarkTaskRunning(ctx, id, claimed[0].UpdatedAt, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if claimed[0].RunID != want || running.RunID != want {
+			t.Fatalf("run = %d claimed, %d running, want %d", claimed[0].RunID, running.RunID, want)
+		}
+		if want == 1 {
+			if _, err := store.UpdateTaskState(ctx, id, running.UpdatedAt, models.TaskStateReady); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if err := store.AddComment(ctx, models.Comment{TaskID: id, Author: "Human", Body: "stop"}); err != nil {
+		t.Fatal(err)
+	}
+	if spy.run != 2 {
+		t.Fatalf("the comment stopped run %d, want 2", spy.run)
+	}
+}
+
+// B-138: the row a run starts with is its own, however fast it is stopped and
+// claimed again; with the next run's row it could write over that run.
+func TestMarkTaskRunningReturnsItsOwnRun(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	id := seedTestTask(t, store, "own-run", models.TaskStateReady).ID
+	stopped := make(chan struct{})
+	for range 100 {
+		claimed, err := store.ClaimNextReadyTasks(ctx, 1)
+		if err != nil || len(claimed) != 1 {
+			t.Fatalf("claim = %v, %v", claimed, err)
+		}
+		go func() { // a person stops the run as soon as it is RUNNING
+			defer func() { stopped <- struct{}{} }()
+			for {
+				if row, err := store.GetTask(ctx, id); err == nil && row.State == models.TaskStateRunning {
+					_, _ = store.UpdateTaskState(ctx, id, row.UpdatedAt, models.TaskStateReady)
+					return
+				}
+			}
+		}()
+		running, err := store.MarkTaskRunning(ctx, id, claimed[0].UpdatedAt, 1)
+		<-stopped
+		if err != nil {
+			t.Fatal(err)
+		}
+		if running.State != models.TaskStateRunning {
+			t.Fatalf("MarkTaskRunning returned a %s row", running.State)
+		}
 	}
 }

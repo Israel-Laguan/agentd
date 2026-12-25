@@ -37,7 +37,7 @@ func (w *Worker) reblockTaskForPendingHITL(ctx context.Context, task models.Task
 		if fresh == nil {
 			return task, fmt.Errorf("refresh task for re-block: %w", models.ErrTaskNotFound)
 		}
-		if fresh.State == models.TaskStateBlocked {
+		if fresh.State == models.TaskStateBlocked || fresh.RunID != task.RunID { // or the next run has it (B-138)
 			return *fresh, nil
 		}
 		updated, retryErr := w.store.UpdateTaskState(ctx, fresh.ID, fresh.UpdatedAt, models.TaskStateBlocked)

@@ -58,10 +58,13 @@ func TestTaskService_PatchTask_TaskNotFound(t *testing.T) {
 	}
 }
 
-type spyCanceller struct{ ids []string }
+type spyCanceller struct {
+	ids []string
+	run int
+}
 
-func (c *spyCanceller) Cancel(id string) bool {
-	c.ids = append(c.ids, id)
+func (c *spyCanceller) Cancel(id string, run int) bool {
+	c.ids, c.run = append(c.ids, id), run
 	return true
 }
 
@@ -98,7 +101,7 @@ func TestTaskService_StopsTheRunOfATaskMovedOutOfRunning(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, full := newStore()
-			store.getTask = &models.Task{BaseEntity: models.BaseEntity{ID: "task-1", UpdatedAt: time.Now().UTC()}, State: tc.from}
+			store.getTask = &models.Task{BaseEntity: models.BaseEntity{ID: "task-1", UpdatedAt: time.Now().UTC()}, State: tc.from, RunID: 3}
 			store.splitErr = tc.refuse
 			spy := &spyCanceller{}
 			svc := services.NewTaskService(full, nil)
@@ -106,8 +109,8 @@ func TestTaskService_StopsTheRunOfATaskMovedOutOfRunning(t *testing.T) {
 			if err := tc.do(svc); !errors.Is(err, tc.refuse) {
 				t.Fatalf("error = %v, want %v", err, tc.refuse)
 			}
-			if len(spy.ids) != tc.want || tc.want == 1 && spy.ids[0] != "task-1" {
-				t.Fatalf("cancelled = %v, want %d", spy.ids, tc.want)
+			if len(spy.ids) != tc.want || tc.want == 1 && (spy.ids[0] != "task-1" || spy.run != 3) {
+				t.Fatalf("cancelled = %v (run %d), want %d of run 3", spy.ids, spy.run, tc.want)
 			}
 		})
 	}

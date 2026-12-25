@@ -173,13 +173,16 @@ func (w *Worker) tryFinalizeApprovedReview(ctx context.Context, task models.Task
 	if isReviewConsumed(comments, review.ID) {
 		return false, nil
 	}
-	draft, ok := findLatestDraftReview(comments)
-	if !ok || strings.TrimSpace(draft) == "" {
+	draft, _ := findLatestDraftReview(comments)
+	if strings.TrimSpace(draft) == "" {
 		return false, nil
 	}
 	fresh, err := w.store.GetTask(ctx, task.ID)
 	if err != nil {
 		return false, fmt.Errorf("refresh task for approved review commit: %w", err)
+	}
+	if fresh.RunID != task.RunID {
+		return true, nil // the task's next run finalizes it (B-138)
 	}
 	if w.runNeedsContextInterceptor(ctx, *fresh, draft) {
 		if err := markReviewUsed(ctx, w.store, task.ID, review.ID); err != nil {

@@ -128,7 +128,7 @@ func TestACancelledRunEndsItsAgent(t *testing.T) {
 	if _, err := store.UpdateTaskState(context.Background(), task.ID, mustGetTask(t, store, task.ID).UpdatedAt, models.TaskStateFailed); err != nil {
 		t.Fatal(err)
 	}
-	if !registry.Cancel(task.ID) {
+	if !registry.Cancel(task.ID, task.RunID) {
 		t.Fatal("the run is not registered")
 	}
 	select {

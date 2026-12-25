@@ -173,7 +173,7 @@ func (w *Worker) FailHard(ctx context.Context, task models.Task, err error) {
 // failTerminal records a failed result and moves the task to a terminal state so
 // it is not picked up again (used when healing handoffs are disabled or capped).
 func (w *Worker) failTerminal(ctx context.Context, task models.Task, err error, state models.TaskState) {
-	_, updateErr := w.updateTaskResult(ctx, task, models.TaskResult{
+	updated, updateErr := w.updateTaskResult(ctx, task, models.TaskResult{
 		Success: false,
 		Payload: truncate(err.Error(), 1000),
 	})
@@ -186,12 +186,7 @@ func (w *Worker) failTerminal(ctx context.Context, task models.Task, err error, 
 	if state == models.TaskStateFailed {
 		return
 	}
-	current, getErr := w.store.GetTask(ctx, task.ID)
-	if getErr != nil {
-		w.Emit(ctx, task, "ERROR", getErr.Error())
-		return
-	}
-	if _, stateErr := w.store.UpdateTaskState(ctx, current.ID, current.UpdatedAt, state); stateErr != nil {
+	if _, stateErr := w.store.UpdateTaskState(ctx, updated.ID, updated.UpdatedAt, state); stateErr != nil {
 		w.Emit(ctx, task, "ERROR", stateErr.Error())
 	}
 }

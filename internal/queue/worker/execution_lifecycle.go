@@ -6,11 +6,10 @@ import (
 	"errors"
 )
 
-// registerRunCancel makes a task run cancellable by its task ID until done is
-// called.
-func (w *Worker) registerRunCancel(ctx context.Context, taskID string) (context.Context, context.CancelFunc, func()) {
+// registerRunCancel makes task's run cancellable until done is called.
+func (w *Worker) registerRunCancel(ctx context.Context, task models.Task) (context.Context, context.CancelFunc, func()) {
 	cancelCtx, cancel := context.WithCancel(ctx)
-	deregister := w.canceller.Register(taskID, cancel)
+	deregister := w.canceller.Register(task.ID, task.RunID, cancel)
 	return cancelCtx, cancel, func() {
 		cancel()
 		deregister()

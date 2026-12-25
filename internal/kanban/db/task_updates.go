@@ -10,8 +10,8 @@ import (
 )
 
 // QueueReadyTaskIDs transitions a set of READY tasks to QUEUED inside a
-// transaction, and drops their waits, which are over: the scheduler would take
-// a claimed task back for one.
+// transaction, which starts each one's next run (B-138), and drops their waits,
+// which are over: the scheduler would take a claimed task back for one.
 func QueueReadyTaskIDs(ctx context.Context, tx *ImmediateTx, ids []string, now time.Time) error {
 	if len(ids) == 0 {
 		return nil
@@ -20,7 +20,7 @@ func QueueReadyTaskIDs(ctx context.Context, tx *ImmediateTx, ids []string, now t
 	args = append(args, TaskIDsAsAny(ids)...)
 	result, err := tx.ExecContext(ctx, `
 		UPDATE tasks
-		SET state = ?, updated_at = ?
+		SET state = ?, run_id = run_id + 1, updated_at = ?
 		WHERE state = ? AND id IN (`+Placeholders(len(ids))+`)`, args...)
 	if err != nil {
 		return fmt.Errorf("queue ready tasks: %w", err)

@@ -63,8 +63,8 @@ func (w *Worker) executionAccess(ctx context.Context, task models.Task, profile 
 		slog.ErrorContext(ctx, "task state unknown, agent not started", "task_id", task.ID, "error", err)
 		return stage.AccessNone, false
 	}
-	if fresh.State != models.TaskStateRunning {
-		return stage.AccessNone, false // a person stopped it before this run could be cancelled (B-135)
+	if fresh.State != models.TaskStateRunning || fresh.RunID != task.RunID {
+		return stage.AccessNone, false // a person stopped it before this run could be cancelled (B-135, B-138)
 	}
 	if profile.WorkspaceReadonly && task.RequiresWorkspaceChange {
 		w.failTerminal(ctx, task, stage.ErrUnverifiedCompletion, models.TaskStateFailedRequiresHuman)
@@ -85,7 +85,7 @@ func (w *Worker) runACPExecution(ctx context.Context, task models.Task, project 
 	attemptOf(ctx).agent = resolved.route.Agent
 	audit := w.beginTaskAudit(task, project, route.KindACP)
 	succeeded := false
-	ctx, cancel, done := w.registerRunCancel(ctx, task.ID)
+	ctx, cancel, done := w.registerRunCancel(ctx, task)
 	defer cancel()
 	defer done()
 	defer func() {

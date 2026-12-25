@@ -302,10 +302,13 @@ func TestServer_ListProjects(t *testing.T) {
 	require.Equal(t, project.WorkspacePath, projects[0].WorkspacePath)
 }
 
-type spyCanceller struct{ ids []string }
+type spyCanceller struct {
+	ids []string
+	run int
+}
 
-func (c *spyCanceller) Cancel(id string) bool {
-	c.ids = append(c.ids, id)
+func (c *spyCanceller) Cancel(id string, run int) bool {
+	c.ids, c.run = append(c.ids, id), run
 	return true
 }
 
@@ -316,6 +319,8 @@ func TestServer_UpdateTaskState_StopsTheRun(t *testing.T) {
 	spy := &spyCanceller{}
 	s.Canceller = spy
 	_, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "p", Tasks: []models.DraftTask{{Title: "task-1", AgentID: "default"}}})
+	require.NoError(t, err)
+	_, err = store.ClaimNextReadyTasks(ctx, 1)
 	require.NoError(t, err)
 	running, err := store.MarkTaskRunning(ctx, tasks[0].ID, tasks[0].UpdatedAt, 1)
 	require.NoError(t, err)
@@ -334,4 +339,5 @@ func TestServer_UpdateTaskState_StopsTheRun(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, res.IsError)
 	assert.Equal(t, []string{running.ID}, spy.ids)
+	assert.Equal(t, 1, spy.run)
 }

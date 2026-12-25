@@ -27,7 +27,8 @@ type RequeueStore interface {
 // has now. The store checks the transition before the version, so a row moved
 // somewhere READY is unreachable from fails with ErrInvalidStateTransition
 // instead; it takes the same re-read path. A row that is no longer in one of the from states has been moved by
-// someone else (a reconcile, an operator, a finished run) and is left alone.
+// someone else (a reconcile, an operator, a finished run) and is left alone, and
+// so is one a later run has claimed (B-138).
 func RequeueTask(ctx context.Context, store RequeueStore, task models.Task, from ...models.TaskState) error {
 	expected := task.UpdatedAt
 	for attempt := 0; attempt < requeueAttempts; attempt++ {
@@ -39,7 +40,7 @@ func RequeueTask(ctx context.Context, store RequeueStore, task models.Task, from
 		if getErr != nil {
 			return fmt.Errorf("requeue: refresh after lost lock: %w", getErr)
 		}
-		if !stateIn(current.State, from) {
+		if current.RunID != task.RunID || !stateIn(current.State, from) {
 			return nil
 		}
 		expected = current.UpdatedAt

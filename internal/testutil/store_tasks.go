@@ -44,6 +44,7 @@ func (s *FakeKanbanStore) ClaimNextReadyTasks(_ context.Context, limit int) ([]m
 		}
 		if t.State == models.TaskStateReady {
 			t.State = models.TaskStateQueued
+			t.RunID++
 			t.UpdatedAt = now()
 			s.tasks[id] = t
 			delete(s.scheduled, "defer:"+id)

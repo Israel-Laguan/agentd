@@ -15,21 +15,37 @@ func (s *Store) MarkTaskRunning(
 	expectedUpdatedAt time.Time,
 	pid int,
 ) (*models.Task, error) {
+	now := kdb.FormatTime(kdb.UTCNow())
+	return s.updateTaskRow(ctx, "mark task running", id, `
+		UPDATE tasks
+		SET state = ?, os_process_id = ?, started_at = ?, completed_at = NULL, last_heartbeat = ?, updated_at = ?
+		WHERE id = ? AND updated_at = ? AND state = ?`,
+		models.TaskStateRunning, pid, now, now, now,
+		id, kdb.FormatTime(expectedUpdatedAt), models.TaskStateQueued)
+}
+
+// updateTaskRow runs an update of one task and returns the row it wrote. The
+// read is in the write's transaction, so a run never gets the version of a later
+// run and with it the means to write over that run (B-138).
+func (s *Store) updateTaskRow(ctx context.Context, op, id, query string, args ...any) (*models.Task, error) {
 	return s.notifyTask(retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
-		now := kdb.UTCNow()
-		result, err := s.db.ExecContext(ctx, `
-			UPDATE tasks
-			SET state = ?, os_process_id = ?, started_at = ?, completed_at = NULL, last_heartbeat = ?, updated_at = ?
-			WHERE id = ? AND updated_at = ? AND state = ?`,
-			models.TaskStateRunning, pid, kdb.FormatTime(now), kdb.FormatTime(now), kdb.FormatTime(now),
-			id, kdb.FormatTime(expectedUpdatedAt), models.TaskStateQueued)
+		tx, err := beginImmediate(ctx, s.db)
 		if err != nil {
-			return nil, fmt.Errorf("mark task running: %w", err)
+			return nil, fmt.Errorf("begin %s: %w", op, err)
+		}
+		defer func() { _ = tx.Rollback() }()
+		result, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", op, err)
 		}
 		if err := kdb.RequireRowsAffected(result, 1, models.ErrStateConflict); err != nil {
 			return nil, err
 		}
-		return s.GetTask(ctx, id)
+		task, err := selectTaskByID(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		return task, commitTx(tx, op)
 	}))
 }
 

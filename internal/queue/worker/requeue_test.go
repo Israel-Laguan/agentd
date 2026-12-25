@@ -107,3 +107,56 @@ func TestRequeueTaskStopsChasingAHotRow(t *testing.T) {
 		t.Fatalf("attempts = %d, want exactly 3", got)
 	}
 }
+
+// nextRun stops task's run and starts its next one, as a person's move to READY
+// and a dispatch do.
+func nextRun(t *testing.T, store *testutil.FakeKanbanStore, task models.Task) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := store.UpdateTaskState(ctx, task.ID, task.UpdatedAt, models.TaskStateReady); err != nil {
+		t.Fatal(err)
+	}
+	claimed, err := store.ClaimNextReadyTasks(ctx, 1)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim = %v, %v", claimed, err)
+	}
+	if _, err := store.MarkTaskRunning(ctx, task.ID, claimed[0].UpdatedAt, 1); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// B-138: a run that was stopped may still settle its task. Each of its writes
+// that looks at the row again finds the next run there and must leave it alone.
+func TestAStoppedRunLeavesTheNextRunAlone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, settle := range map[string]func(*Worker, models.Task){
+		"requeue":        func(w *Worker, old models.Task) { w.requeue(ctx, old, "golden checks failed") },
+		"review handoff": func(w *Worker, old models.Task) { w.createReviewHandoff(ctx, old, "draft") },
+		"re-block":       func(w *Worker, old models.Task) { _, _ = w.reblockTaskForPendingHITL(ctx, old) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fake := testutil.NewFakeStore()
+			old := runningTask(t, fake)
+			nextRun(t, fake, old)
+			// The first write loses the lock, as the old run's version does in SQLite.
+			w := NewWorker(testutil.NewContendedStateStore(fake, 1), nil, nil, nil, &mockEventSink{}, WorkerOptions{})
+			settle(w, old)
+			if got := mustGetTask(t, fake, old.ID); got.State != models.TaskStateRunning {
+				t.Fatalf("task = %s, want the next run left RUNNING", got.State)
+			}
+		})
+	}
+}
+
+// B-138: an old run that comes late to its start must not start an agent.
+func TestAStoppedRunDoesNotStartItsAgent(t *testing.T) {
+	t.Parallel()
+	w, store, old, project, profile, _, log := acpFixture(t, "work", false)
+	nextRun(t, store, old)
+	w.dispatchProcess(context.Background(), old, project, profile)
+	if starts, _ := log.runs(); len(starts) != 0 {
+		t.Fatalf("agent runs = %v, want none: the task's next run has it", starts)
+	}
+}

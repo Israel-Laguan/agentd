@@ -148,7 +148,7 @@ func (s *Server) registerUpdateTaskState() {
 			return errorResult(err), nil, nil
 		}
 		if s.Canceller != nil && before == models.TaskStateRunning && updated.State != models.TaskStateRunning {
-			s.Canceller.Cancel(updated.ID)
+			s.Canceller.Cancel(updated.ID, updated.RunID)
 		}
 		out := map[string]any{"status": "ok", "task_id": updated.ID, "state": string(updated.State)}
 		return textResult(out), out, nil

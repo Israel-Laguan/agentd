@@ -149,7 +149,7 @@ func (d *Daemon) failDispatchPanic(ctx context.Context, task models.Task, panicM
 		slog.Error("dispatch panic: get task failed", "task_id", task.ID, "error", err)
 		return
 	}
-	if current.State != models.TaskStateRunning && current.State != models.TaskStateQueued {
+	if current.RunID != task.RunID || (current.State != models.TaskStateRunning && current.State != models.TaskStateQueued) {
 		return
 	}
 	if _, updateErr := d.store.UpdateTaskState(ctx, task.ID, current.UpdatedAt, models.TaskStateFailed); updateErr != nil {
@@ -175,7 +175,7 @@ func (d *Daemon) requeueClaimedTask(ctx context.Context, task models.Task) {
 		slog.Error("requeue claimed task: get task failed", "task_id", task.ID, "error", err)
 		return
 	}
-	if current.State != models.TaskStateQueued {
+	if current.RunID != task.RunID || current.State != models.TaskStateQueued {
 		return
 	}
 	if err := qw.RequeueTask(ctx, d.store, *current, models.TaskStateQueued); err != nil {

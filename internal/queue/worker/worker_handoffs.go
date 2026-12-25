@@ -130,6 +130,9 @@ func (w *Worker) createReviewHandoff(ctx context.Context, task models.Task, draf
 	if fresh, err := w.store.GetTask(ctx, task.ID); err != nil {
 		slog.Warn("failed to refresh task version for review handoff", "task_id", task.ID, "error", err)
 	} else if fresh != nil {
+		if fresh.RunID != task.RunID {
+			return false // the task's next run has it (B-138)
+		}
 		task = *fresh
 	}
 	if err := persistDraftReviewComment(ctx, w.store, task.ID, draftOutput); err != nil {
