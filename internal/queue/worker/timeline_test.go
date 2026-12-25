@@ -183,7 +183,7 @@ func TestTimelineRedactsWhatTheCredentialHookRefuses(t *testing.T) {
 		sink := &lockedSink{}
 		newTestRecorder(sink, "t1").OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{
 			ToolCallId: "c1", RawInput: map[string]any{"content": "key: " + secret}}})
-		if payload := sink.events[0].Payload; strings.Contains(payload, body) || !strings.Contains(payload, "[REDACTED]") {
+		if payload := sink.events[0].Payload; strings.Contains(payload, body) || strings.Contains(payload, "Proc-Type") || strings.Contains(payload, "DEK-Info") || !strings.Contains(payload, "[REDACTED]") {
 			t.Errorf("stored payload leaks a secret: %s", payload)
 		}
 	}
