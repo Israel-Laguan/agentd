@@ -50,7 +50,7 @@ func TestJ05_MaterializeEdgeCases(t *testing.T) {
 		ProjectName: UniqueProjectName("j05-locked"),
 		Description: "J05: no workspace intent, so tasks start PENDING",
 		Tasks: []DraftTask{
-			{Title: "J05 locked task", Description: "Must stay PENDING until the workspace is ready."},
+			{Title: "J05 locked task", Description: "Must stay PENDING until the workspace is ready.", Assignee: "HUMAN"},
 		},
 	})
 	for _, task := range locked.Tasks {

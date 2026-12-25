@@ -91,6 +91,9 @@ type DraftTask struct {
 	RequiresWorkspaceChange *bool `json:"requires_workspace_change,omitempty"`
 	// AgentID pre-assigns the task to an agent profile at creation.
 	AgentID string `json:"agent_id,omitempty"`
+	// Assignee HUMAN keeps a READY task from being claimed, for a journey that
+	// reads its state back: a SYSTEM task starts at once.
+	Assignee string `json:"assignee,omitempty"`
 }
 
 // MaterializeResult is the response body of POST /api/v1/projects/materialize.

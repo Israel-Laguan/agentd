@@ -56,8 +56,8 @@ func TestJ15_MCPBoardExport(t *testing.T) {
 		Description:         "J15: MCP board export sees this project and its tasks",
 		StartEmptyWorkspace: true,
 		Tasks: []DraftTask{
-			fakeTask("J15 export task A", "J15: exported via board.list_tasks"),
-			fakeTask("J15 export task B", "J15: exported via board.list_tasks"),
+			{Title: "J15 export task A", Description: "J15: exported via board.list_tasks", Assignee: "HUMAN"},
+			{Title: "J15 export task B", Description: "J15: exported via board.list_tasks", Assignee: "HUMAN"},
 		},
 	})
 
