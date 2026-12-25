@@ -75,7 +75,7 @@ it("drops the last reply's panels when a new intake empties the chat", async () 
   sendChat.mockResolvedValueOnce(reply);
   render(<Page />);
 
-  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  fireEvent.keyDown(screen.getByLabelText("Chat input"), { key: "Enter" });
   await screen.findByText("Payments");
   fireEvent.click(screen.getByText("new intake"));
 
@@ -87,7 +87,7 @@ it("drops a reply that arrives after a new intake", async () => {
   sendChat.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
   render(<Page />);
 
-  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  fireEvent.keyDown(screen.getByLabelText("Chat input"), { key: "Enter" });
   fireEvent.click(screen.getByText("new intake"));
   await act(async () => answer(reply));
 
