@@ -55,9 +55,10 @@ const DefaultWorkerMaxRetries = qw.DefaultMaxRetries
 type HealingAction = planning.HealingAction
 
 const (
-	HealingActionTune  = planning.HealingActionTune
-	HealingActionSplit = planning.HealingActionSplit
-	HealingActionHuman = planning.HealingActionHuman
+	HealingActionRetry   = planning.HealingActionRetry
+	HealingActionUpgrade = planning.HealingActionUpgrade
+	HealingActionSplit   = planning.HealingActionSplit
+	HealingActionHuman   = planning.HealingActionHuman
 )
 
 var IsPhasePlanningTask = planning.IsPhasePlanningTask
@@ -68,12 +69,10 @@ var NextPhaseNumber = planning.NextPhaseNumber
 var RetitlePhaseContinuationTasks = planning.RetitlePhaseContinuationTasks
 
 const (
-	HealingStepLowerTemperature = planning.HealingStepLowerTemperature
-	HealingStepIncreaseContext  = planning.HealingStepIncreaseContext
-	HealingStepCompressContext  = planning.HealingStepCompressContext
-	HealingStepUpgradeModel     = planning.HealingStepUpgradeModel
-	HealingStepSplitTask        = planning.HealingStepSplitTask
-	HealingStepHumanHandoff     = planning.HealingStepHumanHandoff
+	HealingStepRetry        = planning.HealingStepRetry
+	HealingStepUpgradeModel = planning.HealingStepUpgradeModel
+	HealingStepSplitTask    = planning.HealingStepSplitTask
+	HealingStepHumanHandoff = planning.HealingStepHumanHandoff
 )
 
 var BuildSandboxEnv = sandbox.BuildSandboxEnv

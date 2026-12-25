@@ -15,6 +15,18 @@ type TaskService struct {
 	Store models.KanbanStore
 	Board models.KanbanBoardContract
 	Bus   TaskBus
+	// Canceller, when set, stops the run of a task a person moves out of RUNNING.
+	Canceller models.TaskCanceller
+}
+
+// stopRun cancels the run of a task that was RUNNING before a person's write and
+// no longer is: the agent would work on, and spend tokens, for nothing (B-135).
+// It lives here and not in the store, because a worker's own writes move its
+// task out of RUNNING too.
+func (s *TaskService) stopRun(before models.TaskState, after *models.Task) {
+	if s.Canceller != nil && before == models.TaskStateRunning && after.State != models.TaskStateRunning {
+		s.Canceller.Cancel(after.ID)
+	}
 }
 
 func (s *TaskService) UpdateTaskCriteria(ctx context.Context, id string, criteria *[]string, golden *[]models.GoldenCriterion) (*models.Task, error) {
@@ -106,7 +118,13 @@ func (s *TaskService) UpdateTaskState(ctx context.Context, taskID string, next m
 	if next == models.TaskStateCompleted && current.State == models.TaskStateRunning && len(current.GoldenCriteria) > 0 {
 		return nil, fmt.Errorf("%w: golden criteria must be verified before completing", models.ErrStateConflict)
 	}
-	return s.Store.UpdateTaskState(ctx, taskID, current.UpdatedAt, next)
+	before := current.State // GetTask may return a live pointer
+	updated, err := s.Store.UpdateTaskState(ctx, taskID, current.UpdatedAt, next)
+	if err != nil {
+		return nil, err
+	}
+	s.stopRun(before, updated)
+	return updated, nil
 }
 
 // UpdateTaskDescription updates task description metadata via the store's
@@ -134,7 +152,13 @@ func (s *TaskService) PatchTask(ctx context.Context, taskID string, state *model
 	if state != nil && *state == models.TaskStateCompleted && current.State == models.TaskStateRunning && len(current.GoldenCriteria) > 0 {
 		return nil, fmt.Errorf("%w: golden criteria must be verified before completing", models.ErrStateConflict)
 	}
-	return s.Store.UpdateTaskPatch(ctx, taskID, current.UpdatedAt, state, description)
+	before := current.State
+	updated, err := s.Store.UpdateTaskPatch(ctx, taskID, current.UpdatedAt, state, description)
+	if err != nil {
+		return nil, err
+	}
+	s.stopRun(before, updated)
+	return updated, nil
 }
 
 // ListByProject returns a paginated slice of tasks for a project, applying
@@ -202,10 +226,12 @@ func (s *TaskService) Split(ctx context.Context, taskID string, subtasks []model
 	if err != nil {
 		return nil, nil, err
 	}
+	before := current.State
 	parent, children, err := s.Store.BlockTaskWithSubtasks(ctx, taskID, current.UpdatedAt, subtasks)
 	if err != nil {
 		return nil, nil, err
 	}
+	s.stopRun(before, parent)
 	if s.Bus != nil {
 		s.Bus.PublishTaskSplit(ctx, *parent, children)
 	}

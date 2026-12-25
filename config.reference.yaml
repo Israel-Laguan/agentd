@@ -101,12 +101,9 @@ sandbox:
     cpu_seconds: 600
 healing:
   enabled: true
-  strategy: "increase_effort"
   steps: []
   max_adjustments: 0
   upgrade_model: ""
-  upgrade_provider: ""
-  context_multiplier: 2.0
   max_healing_tasks: 0
   outage_handoff_enabled: true
 breaker:

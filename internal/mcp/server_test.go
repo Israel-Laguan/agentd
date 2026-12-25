@@ -301,3 +301,37 @@ func TestServer_ListProjects(t *testing.T) {
 	require.Equal(t, project.ID, projects[0].ID)
 	require.Equal(t, project.WorkspacePath, projects[0].WorkspacePath)
 }
+
+type spyCanceller struct{ ids []string }
+
+func (c *spyCanceller) Cancel(id string) bool {
+	c.ids = append(c.ids, id)
+	return true
+}
+
+// B-135: moving a running task to another state here stops its run too.
+func TestServer_UpdateTaskState_StopsTheRun(t *testing.T) {
+	ctx := context.Background()
+	s, store := newTestServer(t)
+	spy := &spyCanceller{}
+	s.Canceller = spy
+	_, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "p", Tasks: []models.DraftTask{{Title: "task-1", AgentID: "default"}}})
+	require.NoError(t, err)
+	running, err := store.MarkTaskRunning(ctx, tasks[0].ID, tasks[0].UpdatedAt, 1)
+	require.NoError(t, err)
+
+	serverTransport, clientTransport := mcp.NewInMemoryTransports()
+	_, err = s.mcpServer.Connect(ctx, serverTransport, nil)
+	require.NoError(t, err)
+	session, err := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "0.1.0"}, nil).Connect(ctx, clientTransport, nil)
+	require.NoError(t, err)
+	defer func() { _ = session.Close() }()
+
+	res, err := session.CallTool(ctx, &mcp.CallToolParams{
+		Name:      "board.update_task_state",
+		Arguments: map[string]any{"task_id": running.ID, "state": "FAILED"},
+	})
+	require.NoError(t, err)
+	require.False(t, res.IsError)
+	assert.Equal(t, []string{running.ID}, spy.ids)
+}

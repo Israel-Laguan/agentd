@@ -26,6 +26,9 @@ func TestLoadRemovedHarnessKeys(t *testing.T) {
 		{"queue.agentic_context", "queue:\n  agentic_context: {anchor_budget: 100}\n"},
 		{"queue.agentic_unknown", "queue:\n  agentic_unknown: true\n"},
 		{"tiered", "tiered:\n  enabled: true\n"},
+		{"healing.strategy", "healing:\n  strategy: increase_effort\n"},
+		{"healing.upgrade_provider", "healing:\n  upgrade_provider: openai\n"},
+		{"healing.context_multiplier", "healing:\n  context_multiplier: 2.0\n"},
 		{"plugins", "plugins:\n  enabled: true\n"},
 	}
 	for _, tc := range cases {

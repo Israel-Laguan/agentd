@@ -10,10 +10,10 @@ import (
 // called.
 func (w *Worker) registerRunCancel(ctx context.Context, taskID string) (context.Context, context.CancelFunc, func()) {
 	cancelCtx, cancel := context.WithCancel(ctx)
-	w.RegisterCancel(taskID, cancel)
+	deregister := w.canceller.Register(taskID, cancel)
 	return cancelCtx, cancel, func() {
 		cancel()
-		w.DeregisterCancel(taskID)
+		deregister()
 	}
 }
 

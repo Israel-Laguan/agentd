@@ -79,7 +79,7 @@ External agents are then agentd's only executors, and each has quirks its ACP su
 
 No ACP equivalent exists for these; they leave with the harness:
 
-- healing's model tuning (`increase_effort`, `upgrade_model`); retry, split and the human handoff stay;
+- healing's model tuning (temperature, context size, compression); retry, split and the human handoff stay, and `healing.upgrade_model` now names a stronger ACP agent;
 - credential injection into the shell (`agentic.tool_credentials`);
 - one `ai_calls` row per turn: an ACP call records one row, with the agent's own token count (cline reports none);
 - the B-043 refusal of the last attempt's failing command; the handoff note (T-051) carries the failure instead;

@@ -40,7 +40,7 @@ func (w *Worker) buildBatchRequest(
 ) gateway.AIRequest {
 	system := strings.Replace(w.buildSystemPromptContent(tasks[0], project, profile), askHumanGuidance+"\n", "", 1) +
 		"\n\n" + batchTextSystemSuffix
-	req := gateway.AIRequest{
+	return gateway.AIRequest{
 		Purpose: gateway.PurposeExecBatch,
 		Messages: []gateway.PromptMessage{
 			{Role: "system", Content: system},
@@ -55,8 +55,6 @@ func (w *Worker) buildBatchRequest(
 		MaxTokens:   profile.MaxTokens,
 		Attrs:       spec.TaskAttrs{RequiresWorkspaceChange: batchRequiresWorkspaceChange(tasks)},
 	}
-	req = w.ApplyTuning(req, tasks[0], profile, 0)
-	return req
 }
 
 // batchRequiresWorkspaceChange is the requires_workspace_change fact of a

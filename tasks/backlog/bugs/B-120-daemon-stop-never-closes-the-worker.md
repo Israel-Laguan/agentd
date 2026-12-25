@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | done |
 | Priority | P3 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | minor |
@@ -31,3 +31,7 @@ It stays, once per start. Seen on every clean stop in the spike, with no task ru
 
 - `Daemon.Stop` calls `worker.Close`, which closes the MCP listener and removes the directory. Only `daemon_test.go` calls `Stop`.
 - The run's own directory (`agentd-acp-*`, with the login copy) was removed on SIGTERM.
+
+## Resolution
+
+Done on `feat/s24-pr02`. `agentd start` closes the worker on every way out once it is built.

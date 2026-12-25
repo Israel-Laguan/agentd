@@ -1,0 +1,31 @@
+# T-094: Fix what the first dependency scan found
+
+| Field | Value |
+| --- | --- |
+| Type | task |
+| Status | backlog |
+| Priority | P2 |
+| Sprint | none (found by T-093, S24) |
+| Parent | none |
+| Estimate | S |
+| Links | `go.mod`, `Makefile` (`GOTOOLCHAIN`), `web/package-lock.json`, `package-lock.json` |
+
+## Goal
+
+Fix the findings below, which the T-093 scans report as warnings that do not block CI. With none left, a new finding stands out.
+
+## Found on 2026-12-24
+
+- **Go:** `govulncheck` finds 28 vulnerabilities that the code can reach. All are in the standard library of Go 1.26.2, and the ones read name a fix in 1.26.3 to 1.26.6.
+- **`web`:** 1 high (`source-map-js`) and 1 moderate (`baseline-browser-mapping`).
+- **Root package** (Markdown linter only): 3 high, 1 moderate, 3 low.
+
+## Done when
+
+- [ ] Go is on a patch release with every fix, in each place that names the version.
+- [ ] `npm audit` is clean in both packages, and the web checks pass.
+- [ ] It is decided whether a finding should now block a pull request.
+
+## Notes
+
+- `npm audit` says that `npm audit fix` covers every npm finding.

@@ -76,31 +76,17 @@ func (w *Worker) commitSucceeded(ctx context.Context, task models.Task, result s
 }
 
 func (w *Worker) handleAgentFailure(ctx context.Context, task models.Task, payload string) {
+	if w.sandboxScrubber != nil { // it goes to events, the split stage's provider and human tasks
+		payload = w.sandboxScrubber.Scrub(payload)
+	}
 	retried, err := w.store.IncrementRetryCount(ctx, task.ID, task.UpdatedAt)
 	if err != nil {
 		w.Emit(ctx, task, "ERROR", err.Error())
 		return
 	}
 	if w.tuner != nil {
-		project, profile, err := w.loadContext(ctx, *retried)
-		if err != nil {
-			w.Emit(ctx, *retried, "ERROR", err.Error())
-			return
-		}
-		action := w.tuner.ForAttempt(retried.RetryCount, *profile)
-		switch action.Type {
-		case planning.HealingActionTune:
-			w.Emit(ctx, *retried, "TUNE", w.tunePayload(*profile, action, retried.RetryCount))
-			w.requeue(ctx, *retried, payload)
-			return
-		case planning.HealingActionSplit:
-			w.handleHealingSplit(ctx, *retried, *project, *profile)
-			return
-		case planning.HealingActionHuman:
-			w.createHealingHandoff(ctx, *retried, action, payload)
-			return
-		}
-		_ = project
+		w.heal(ctx, *retried, payload)
+		return
 	}
 	if retried.RetryCount < w.maxRetries {
 		w.requeue(ctx, *retried, payload)
@@ -109,27 +95,26 @@ func (w *Worker) handleAgentFailure(ctx context.Context, task models.Task, paylo
 	w.evict(ctx, *retried, payload)
 }
 
-func (w *Worker) tunePayload(profile models.AgentProfile, action planning.HealingAction, attempt int) string {
-	parts := []string{fmt.Sprintf("attempt=%d", attempt), "step=" + action.StepName}
-	if action.Overrides.Temperature != nil {
-		parts = append(parts, fmt.Sprintf("old_temp=%g new_temp=%g", profile.Temperature, *action.Overrides.Temperature))
+// heal takes the healing ladder's next step. TUNE marks a step that changes the
+// next attempt: execRoute sends that attempt to the upgrade agent.
+func (w *Worker) heal(ctx context.Context, task models.Task, payload string) {
+	action := w.tuner.ForAttempt(task.RetryCount)
+	switch action.Type {
+	case planning.HealingActionSplit:
+		project, profile, err := w.loadContext(ctx, task)
+		if err != nil {
+			w.Emit(ctx, task, "ERROR", err.Error())
+			return
+		}
+		w.handleHealingSplit(ctx, task, *project, *profile, payload)
+	case planning.HealingActionHuman:
+		w.createHealingHandoff(ctx, task, action, payload)
+	case planning.HealingActionUpgrade:
+		w.Emit(ctx, task, "TUNE", fmt.Sprintf("attempt=%d step=%s agent=%s reason=%s", task.RetryCount, action.StepName, action.Agent, action.Reason))
+		w.requeue(ctx, task, payload)
+	default:
+		w.requeue(ctx, task, payload)
 	}
-	if action.Overrides.MaxTokens != nil {
-		parts = append(parts, fmt.Sprintf("max_tokens=%d", *action.Overrides.MaxTokens))
-	}
-	if action.Overrides.Model != "" {
-		parts = append(parts, fmt.Sprintf("old_model=%s new_model=%s", profile.Model, action.Overrides.Model))
-	}
-	if action.Overrides.Provider != "" {
-		parts = append(parts, fmt.Sprintf("old_provider=%s new_provider=%s", profile.Provider, action.Overrides.Provider))
-	}
-	if action.Overrides.Compress {
-		parts = append(parts, "compress=true")
-	}
-	if action.Reason != "" {
-		parts = append(parts, "reason="+action.Reason)
-	}
-	return strings.Join(parts, " ")
 }
 
 func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) {

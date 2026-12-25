@@ -23,7 +23,7 @@ func TestHealingSplitIncludesProjectMemory(t *testing.T) {
 	store := &healingMemoryStore{healingSplitStore("task-memory")}
 	gw := &legacyContentGateway{content: `{"subtasks":[]}`}
 	w := NewWorker(store, gw, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
-	if _, err := w.splitTask(context.Background(), store.task, store.project, store.profile); err != nil {
+	if _, err := w.splitTask(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key"); err != nil {
 		t.Fatal(err)
 	}
 	if len(gw.requests) == 0 {
@@ -64,7 +64,7 @@ func TestHealingSplitRunsAsItsOwnStage(t *testing.T) {
 	gw := &legacyContentGateway{content: `{"subtasks":[{"title":"a","description":"1"},{"title":"b","description":"2"}]}`}
 	w := NewWorker(store, gw, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
 
-	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile)
+	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key")
 
 	if len(gw.requests) == 0 {
 		t.Fatal("no model call made")
@@ -88,7 +88,7 @@ func TestHealingSplitWithNoSubtasksHandsOff(t *testing.T) {
 	gw := &legacyContentGateway{content: `{"subtasks":[]}`}
 	w := NewWorker(store, gw, &routingTestSandbox{}, nil, sink, legacyCapOptions())
 
-	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile)
+	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key")
 
 	store.mu.Lock()
 	blocked := store.blocked
@@ -124,7 +124,7 @@ func TestHandleHealingSplit_SubtaskCap_EmitsHealingHandoff(t *testing.T) {
 	opts.Split.MaxSubtasks = 5
 	w := NewWorker(store, gw, &routingTestSandbox{}, nil, sink, opts)
 
-	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile)
+	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key")
 
 	store.mu.Lock()
 	blocked := store.blocked

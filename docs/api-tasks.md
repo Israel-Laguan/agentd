@@ -51,6 +51,8 @@ Update a task's state.
 
 **Valid States**: `PENDING`, `IN_CONSIDERATION`, `RUNNING`, `BLOCKED`, `FAILED`, `FAILED_REQUIRES_HUMAN`, `COMPLETED`
 
+Moving a `RUNNING` task to another state stops its agent. To stop a task for good, set it to `FAILED`. A comment also stops the run, but it is read as a change of plan and the task can start again.
+
 **Response**:
 
 ```json

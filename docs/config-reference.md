@@ -206,20 +206,18 @@ Config loading rejects these former builtin-harness settings in config files, en
 - `agentic.context_warning_threshold`, `agentic.tool_failure_streak`, `agentic.topic_guard`, `agentic.tool_rate_limits`, `agentic.review`, `agentic.skills`, `agentic.file_context`, `agentic.planning` and `agentic.tool_credentials`.
 - `queue.max_tool_iterations` and all `queue.agentic_*` settings, including `queue.agentic_truncator_max`, `queue.agentic_character_budget` and `queue.agentic_context`.
 - `tiered` and `plugins`, including their nested settings.
+- `healing.strategy`, `healing.upgrade_provider` and `healing.context_multiplier`.
 
 ## Healing
 
 | Key | Notes |
 | --- | --- |
 | `healing.enabled` | Self-healing ladder and provider-exhaustion HUMAN handoffs. When `false`, failures terminate without healing subtasks. |
-| `healing.strategy` | Built-in ladder: `increase_effort` or `minimize_variables`. |
-| `healing.steps` | Optional custom step list overriding the preset ladder. |
+| `healing.steps` | Steps after each failed attempt, in order: `retry`, `upgrade_model`, `split_task`, `human_handoff`. Empty means `retry`, `retry`, `upgrade_model` (only when `healing.upgrade_model` is set), `split_task`, `human_handoff`. |
 | `healing.max_adjustments` | Max healing steps before HUMAN handoff; `0` = full ladder. |
 | `healing.max_healing_tasks` | Max HUMAN handoff subtasks per parent before failing; `0` = unlimited. |
 | `healing.outage_handoff_enabled` | When `false`, skip `_system` "System Offline" tasks when the global breaker stays open. |
-| `healing.upgrade_model` | Model override for the upgrade healing step. |
-| `healing.upgrade_provider` | Provider override for the upgrade healing step. |
-| `healing.context_multiplier` | Multiplier for increasing retry context budget. |
+| `healing.upgrade_model` | Name of an ACP agent under `agents`. The attempt after the `upgrade_model` step runs on it, whatever agent the task is assigned to. |
 
 ## Channel
 

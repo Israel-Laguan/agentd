@@ -13,10 +13,11 @@ import (
 )
 
 // handleHealingSplit breaks a task that keeps failing into subtasks, or hands
-// it to a human when the split stage cannot.
-func (w *Worker) handleHealingSplit(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) {
+// it to a human when the split stage cannot. failure is the agent's last error:
+// the split stage and the human both see it (B-137).
+func (w *Worker) handleHealingSplit(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile, failure string) {
 	w.Emit(ctx, task, "HEALING_SPLIT", fmt.Sprintf("attempt=%d step=%s", task.RetryCount, planning.HealingStepSplitTask))
-	result, err := w.splitTask(ctx, task, project, profile)
+	result, err := w.splitTask(ctx, task, project, profile, failure)
 	if errors.Is(err, stage.ErrNeedsHuman) {
 		// The split stage's question is with a person; the task is blocked on it.
 		return
@@ -26,24 +27,24 @@ func (w *Worker) handleHealingSplit(ctx context.Context, task models.Task, proje
 			Type:     planning.HealingActionHuman,
 			StepName: planning.HealingStepHumanHandoff,
 			Reason:   "failed to ask model for task breakdown: " + err.Error(),
-		}, err.Error())
+		}, failure)
 		return
 	}
 	if len(result.Subtasks) == 0 {
 		w.createHealingHandoff(ctx, task, planning.HealingAction{
 			Type:     planning.HealingActionHuman,
 			StepName: planning.HealingStepHumanHandoff,
-			Reason:   "model could not split task after repeated failures",
-		}, "split stage returned no subtasks")
+			Reason:   "the split stage returned no subtasks",
+		}, failure)
 		return
 	}
-	w.applyBreakdown(ctx, task, result.Subtasks)
+	w.applyBreakdown(ctx, task, result.Subtasks, failure)
 }
 
 // splitTask is the split stage's one model call. Its context and contract come
 // from planning; the worker adds memories and failure feedback.
-func (w *Worker) splitTask(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) (planning.SplitResult, error) {
-	messages := planning.SplitMessages(task)
+func (w *Worker) splitTask(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile, failure string) (planning.SplitResult, error) {
+	messages := planning.SplitMessages(task, truncate(failure, 1500))
 	messages = w.appendMemoryLessons(ctx, task.Title+" "+task.Description, task.ProjectID, project.UserID, messages)
 	messages = w.appendProjectMemory(ctx, task.ProjectID, messages)
 	messages, _ = w.PrependReviewRejectionFeedback(ctx, task, messages)
