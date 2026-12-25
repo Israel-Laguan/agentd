@@ -202,7 +202,7 @@ sequenceDiagram
     end
 ```
 
-The execution cycle separates durable intent from active execution. SQLite records what should happen; the daemon and worker processes handle what is happening. The Board atomically transitions READY to QUEUED inside `ClaimNextReadyTasks`; the worker then transitions QUEUED to RUNNING via `MarkTaskRunning`. The circuit breaker trips to OPEN after `breaker.failure_threshold` consecutive **gateway-classified** LLM failures (default 3): only errors wrapping `models.ErrLLMUnreachable` or `models.ErrLLMQuotaExceeded` increment the breaker (see [`internal/queue/safety/breaker.go`](../internal/queue/safety/breaker.go)), not every HTTP 4xx/5xx from a provider. Each worker goroutine runs under a `queue.task_deadline` wall-clock timeout (default 10 min).
+The execution cycle separates durable intent from active execution. SQLite records what should happen; the daemon and worker processes handle what is happening. The Board atomically transitions READY to QUEUED inside `ClaimNextReadyTasks`; the worker then transitions QUEUED to RUNNING via `MarkTaskRunning`. The circuit breaker trips to OPEN after `breaker.failure_threshold` consecutive **gateway-classified** LLM failures (default 3): only errors wrapping `models.ErrLLMUnreachable` or `models.ErrLLMQuotaExceeded` increment the breaker (see [`internal/queue/safety/breaker.go`](../internal/queue/safety/breaker.go)), not every HTTP 4xx/5xx from a provider. An ACP agent's own provider does not count: its quota errors and outages make only that task wait ([details](acp-adapters.md#when-the-agents-provider-is-not-available)). Each worker goroutine runs under a `queue.task_deadline` wall-clock timeout (default 10 min).
 
 **Failure Analysis:**
 

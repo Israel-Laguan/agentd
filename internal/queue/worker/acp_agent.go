@@ -11,6 +11,7 @@ import (
 	"agentd/internal/gateway/spec"
 	agentmcp "agentd/internal/mcp"
 	"agentd/internal/models"
+	"agentd/internal/sandbox"
 	"agentd/internal/stage"
 
 	acpsdk "github.com/coder/acp-go-sdk"
@@ -20,6 +21,9 @@ import (
 // (SP-022); opencode calls it either way.
 const outcomePrompt = "When you are done, call the report_outcome tool from the agentd MCP server. " +
 	"If a detail the task needs is missing and the workspace cannot answer it, call its ask_human tool instead of guessing."
+
+// maxLastWords is how many bytes of an agent's text a failure quotes.
+const maxLastWords = 300
 
 // repairPrompt is the one follow-up a session that ended with no outcome gets.
 const repairPrompt = "You ended your turn without reporting an outcome. Call report_outcome from the agentd MCP server now " +
@@ -46,6 +50,8 @@ type ACPAgent struct {
 	Since     time.Time
 	// Timeline, when set, records the session's updates (T-061).
 	Timeline *timelineRecorder
+	// Scrub, when set, redacts the agent's text before a failure quotes it.
+	Scrub sandbox.Scrubber
 }
 
 var _ stage.Agent = ACPAgent{}
@@ -101,6 +107,7 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 		return stage.StageResult{TokenUsage: tokens, Progress: run.Text, FailedTools: facts.Failures, FilesTouched: facts.Files, Plan: facts.Plan}, err
 	}
 	res, err := session.Result()
+	err = a.withStopReason(err, run)
 	res.TokenUsage = tokens
 	res.Progress = run.Text
 	res.FailedTools, res.FilesTouched, res.Plan = facts.Failures, facts.Files, facts.Plan
@@ -114,6 +121,27 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 		}
 	}
 	return res, nil
+}
+
+// withStopReason adds why the agent stopped to an error for a missing outcome.
+func (a ACPAgent) withStopReason(err error, run acp.Result) error {
+	if !errors.Is(err, agentmcp.ErrNoOutcome) || run.StopReason == acpsdk.StopReasonEndTurn {
+		return err
+	}
+	text := run.Text
+	if a.Scrub != nil { // before the cut, which could split a secret
+		text = a.Scrub.Scrub(text)
+	}
+	return fmt.Errorf("%w: it stopped with %q: %s", err, run.StopReason, lastWords(text))
+}
+
+// lastWords is the end of an agent's text, where it says why it stopped.
+func lastWords(text string) string {
+	text = strings.TrimSpace(text)
+	if len(text) > maxLastWords {
+		text = "..." + strings.ToValidUTF8(text[len(text)-maxLastWords:], "")
+	}
+	return text
 }
 
 // checkCompleted is why a run's completed report does not count, or nil: the

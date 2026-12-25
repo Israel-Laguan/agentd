@@ -95,6 +95,22 @@ func (s *FakeKanbanStore) ScheduleDeferredRequeue(_ context.Context, taskID stri
 	})
 }
 
+func (s *FakeKanbanStore) FireDeferredRequeue(_ context.Context, wait models.ScheduledTask) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	row, ok := s.scheduled[wait.ID]
+	if !ok || row.RunAfter == nil || wait.RunAfter == nil || !row.RunAfter.Equal(*wait.RunAfter) {
+		return nil
+	}
+	delete(s.scheduled, wait.ID)
+	if t, ok := s.tasks[wait.TargetTaskID]; ok && t.State == models.TaskStateQueued {
+		t.State = models.TaskStateReady
+		t.UpdatedAt = now()
+		s.tasks[t.ID] = t
+	}
+	return nil
+}
+
 func (s *FakeKanbanStore) InsertReadyTask(_ context.Context, projectID string, draft models.DraftTask) (*models.Task, error) {
 	return s.insertReadyTask(projectID, draft, "", time.Time{})
 }

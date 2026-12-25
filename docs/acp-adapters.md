@@ -65,7 +65,7 @@ Only `command` is required. Paths are relative to the home directory and cannot 
 | `env` | The agent's variables; the jail clears all others. A value is a string, or a map that is sent as JSON |
 | `tools.separator` | What joins server and tool when the agent names an MCP tool: `_`, `__` (the default), `-`, `.`, `/` or `:` |
 | `tools.path_fields`, `tools.content_fields`, `tools.command_fields` | Input fields that hold a file path, a write's content or a shell command, besides the ones agentd knows |
-| `quota_errors` | Texts that mean the provider refused for quota, in any case, besides the ones agentd knows. The task is then deferred instead of failed |
+| `quota_errors` | Texts that mean the provider refused for quota, in any case, besides the ones agentd knows. The task then [waits](#when-the-agents-provider-is-not-available) instead of failing |
 
 String values in `args`, `files` and `env` can hold these placeholders. A value is filled in before JSON is encoded, so a model name cannot change the JSON around it.
 
@@ -144,3 +144,18 @@ The jail, the permission hooks, the package-install refusal, the evidence gate, 
 **Check that your agent asks before it acts**, with the [conformance run](agent-evaluation.md#check-a-new-agents-adapter). An agent that never asks for permission never reaches the hooks; only the jail then limits it. opencode is one until its `permission` setting is `ask`.
 
 A quirk no field covers needs a new operation in agentd's Go code (`internal/agent/acp`), not a script.
+
+## When the agent's provider is not available
+
+Two kinds of error make a task wait, with no retry spent:
+
+- **Quota or rate limit:** a `429`, "rate limit", "quota", or a text from `quota_errors`.
+- **Outage while the agent works on a prompt:** a `5xx` status, a refused or reset connection, a timeout, or a model that sends nothing. The same error while the agent starts its session is an ordinary failure and spends a retry.
+
+The task goes back to `READY` and is not started before its wait is over. The wait is stored, so a restart keeps it. The scheduler does not have to be enabled. Assigning the task to another agent ends the wait.
+
+- **Length:** 1 minute, doubled each time up to 30 minutes. If the error says how long to wait, such as `retry after 1h0m0s`, a longer time from there is used.
+- **End:** at the next such error after 8 waits in a row, about 2 hours, or when the error asks for more than 24 hours, the task is `BLOCKED` with a human task. With `healing.enabled: false` it is `FAILED`. A daemon restart starts the count again.
+- **Where to see it:** the `RETRY` event and the timeline's `retry` row hold the time and the error.
+
+These errors do not count for agentd's circuit breakers. Those watch the providers agentd calls itself, so one agent's provider cannot stop the tasks of the others.

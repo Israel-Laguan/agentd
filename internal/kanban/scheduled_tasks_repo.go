@@ -102,20 +102,6 @@ func (s *Store) UpdateScheduledTaskLastFired(ctx context.Context, id string, fir
 	return nil
 }
 
-func (s *Store) ScheduleDeferredRequeue(ctx context.Context, taskID string, runAfter time.Time) error {
-	id := "defer:" + taskID
-	if err := s.DeleteScheduledTask(ctx, id); err != nil {
-		return fmt.Errorf("reset deferred scheduled task %q: %w", id, err)
-	}
-	return s.UpsertScheduledTask(ctx, models.ScheduledTask{
-		ID:           id,
-		RunAfter:     &runAfter,
-		Kind:         models.ScheduledTaskKindRequeue,
-		TargetTaskID: taskID,
-		Enabled:      true,
-	})
-}
-
 func (s *Store) InsertReadyTask(ctx context.Context, projectID string, draft models.DraftTask) (*models.Task, error) {
 	return s.insertReadyTaskInTx(ctx, projectID, draft, "", time.Time{})
 }

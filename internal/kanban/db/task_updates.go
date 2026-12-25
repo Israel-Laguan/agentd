@@ -9,7 +9,9 @@ import (
 	"agentd/internal/models"
 )
 
-// QueueReadyTaskIDs transitions a set of READY tasks to QUEUED inside a transaction.
+// QueueReadyTaskIDs transitions a set of READY tasks to QUEUED inside a
+// transaction, and drops their waits, which are over: the scheduler would take
+// a claimed task back for one.
 func QueueReadyTaskIDs(ctx context.Context, tx *ImmediateTx, ids []string, now time.Time) error {
 	if len(ids) == 0 {
 		return nil
@@ -23,7 +25,15 @@ func QueueReadyTaskIDs(ctx context.Context, tx *ImmediateTx, ids []string, now t
 	if err != nil {
 		return fmt.Errorf("queue ready tasks: %w", err)
 	}
-	return RequireRowsAffected(result, int64(len(ids)), models.ErrStateConflict)
+	if err := RequireRowsAffected(result, int64(len(ids)), models.ErrStateConflict); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM scheduled_tasks
+		WHERE kind = 'requeue' AND target_task_id IN (`+Placeholders(len(ids))+`)`, TaskIDsAsAny(ids)...); err != nil {
+		return fmt.Errorf("drop the waits of queued tasks: %w", err)
+	}
+	return nil
 }
 
 // UpdateTaskResultState marks a RUNNING task as COMPLETED or FAILED.

@@ -245,6 +245,9 @@ func (s *FakeKanbanStore) AssignTaskAgent(
 	if task.State == models.TaskStateRunning {
 		return nil, models.ErrStateConflict
 	}
+	if task.State == models.TaskStateReady {
+		delete(s.scheduled, "defer:"+taskID)
+	}
 	task.AgentID = agentID
 	task.UpdatedAt = now()
 	s.tasks[taskID] = task

@@ -159,6 +159,7 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 		Driver: driver, Store: w.store, ProjectID: project.ID,
 		Sessions: w.acp.Sessions, MCPURL: w.acp.MCPURL,
 		Permit:   timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
+		Scrub:    w.sandboxScrubber,
 		Timeline: timeline, Workspace: project.WorkspacePath, Since: w.firstRunAt(ctx, task.ID),
 	}
 	started = time.Now()

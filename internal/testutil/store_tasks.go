@@ -39,10 +39,14 @@ func (s *FakeKanbanStore) ClaimNextReadyTasks(_ context.Context, limit int) ([]m
 		if len(claimed) >= limit {
 			break
 		}
+		if wait := s.scheduled["defer:"+id]; wait.RunAfter != nil && wait.RunAfter.After(now()) {
+			continue
+		}
 		if t.State == models.TaskStateReady {
 			t.State = models.TaskStateQueued
 			t.UpdatedAt = now()
 			s.tasks[id] = t
+			delete(s.scheduled, "defer:"+id)
 			claimed = append(claimed, t)
 		}
 	}

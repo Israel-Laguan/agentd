@@ -103,17 +103,16 @@ func TestWorkerAgenticModeHandlesToolExecutionError(t *testing.T) {
 	}
 }
 
-// TestWorkerQuotaExhaustedCreatesImmediateHandoff verifies that a single quota
-// failure (the agent reporting a 429, which the ACP driver maps to
-// ErrLLMQuotaExceeded) creates a PROVIDER_EXHAUSTED_HANDOFF immediately without
-// requeuing the task or incrementing the retry counter.
+// TestWorkerQuotaExhaustedCreatesImmediateHandoff: a quota failure from agentd's
+// own provider creates a PROVIDER_EXHAUSTED_HANDOFF at once. The task is not
+// requeued and its retry counter stays. A quota failure from an agent's provider
+// makes the task wait instead (worker/provider_wait.go).
 func TestWorkerQuotaExhaustedCreatesImmediateHandoff(t *testing.T) {
 	store := newACPWorkerStore(t)
-	scriptTask(store, fakeagent.Step{Error: "429 Too Many Requests"})
 	sink := &recordingSink{}
 	worker := newACPWorker(t, store, &fakeGateway{}, &fakeSandbox{}, sink, WorkerOptions{})
 
-	worker.Process(context.Background(), store.task)
+	worker.HandleGatewayError(context.Background(), store.task, models.ErrLLMQuotaExceeded)
 
 	if store.task.State != models.TaskStateBlocked {
 		t.Fatalf("state = %s, want BLOCKED", store.task.State)
@@ -139,12 +138,11 @@ func TestWorkerQuotaExhaustedCreatesImmediateHandoff(t *testing.T) {
 func TestWorkerPerProviderBreakerIsolation(t *testing.T) {
 	storeGemini := newACPWorkerStore(t)
 	storeGemini.profile.Provider = "gemini"
-	scriptTask(storeGemini, fakeagent.Step{Error: "429 Too Many Requests"})
 	pb := NewProviderBreakers()
 	workerGemini := newACPWorker(t, storeGemini, &fakeGateway{}, &fakeSandbox{}, nil,
 		WorkerOptions{ProviderBreakers: pb})
 
-	workerGemini.Process(context.Background(), storeGemini.task)
+	workerGemini.HandleGatewayError(context.Background(), storeGemini.task, models.ErrLLMQuotaExceeded)
 
 	geminiBreaker := pb.Get("gemini")
 	if geminiBreaker.FailureCount() == 0 {

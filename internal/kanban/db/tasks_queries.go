@@ -25,14 +25,21 @@ func SelectTaskSQL() string {
 		FROM tasks`
 }
 
-// SelectReadyTaskIDs returns READY tasks assigned to the system.
+// SelectReadyTaskIDs returns READY tasks assigned to the system, without those
+// that wait for a time still to come (Store.ScheduleDeferredRequeue).
 func SelectReadyTaskIDs(ctx context.Context, q SQLQueryer, limit int) ([]string, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT id
 		FROM tasks
 		WHERE state = ? AND assignee = ?
+		  AND NOT EXISTS (
+		    SELECT 1
+		    FROM scheduled_tasks waiting
+		    WHERE waiting.id = 'defer:' || tasks.id
+		      AND waiting.run_after > ?
+		  )
 		ORDER BY created_at
-		LIMIT ?`, models.TaskStateReady, models.TaskAssigneeSystem, limit)
+		LIMIT ?`, models.TaskStateReady, models.TaskAssigneeSystem, FormatTime(UTCNow()), limit)
 	if err != nil {
 		return nil, fmt.Errorf("select ready task ids: %w", err)
 	}
