@@ -77,6 +77,9 @@ export function ChatView({
     onMaterialized
   );
 
+  // NEW INTAKE empties the messages, but the session keeps the last reply's panels (B-141).
+  const started = messages.length > 0;
+
   return (
     <motion.div
         key="chat"
@@ -112,18 +115,18 @@ export function ChatView({
 
         {isTyping && <ChatTyping />}
 
-        {statusReport && (
+        {started && statusReport && (
           <ChatStatusReportView report={statusReport} onOpenTask={onOpenTask} />
         )}
 
-        {pendingScopeOptions.length > 0 && (
+        {started && pendingScopeOptions.length > 0 && (
           <ChatScopeClarificationPanel
             scopes={pendingScopeOptions}
             onSelect={(scope) => void handleScopeSelect(scope, setIsTyping)}
           />
         )}
 
-        {showIntentActions && (
+        {started && showIntentActions && (
           <ChatIntentClarificationPanel
             onStatusCheck={() => void sendSuggested("What's the status of my projects?", setIsTyping)}
             onPlanWork={() => void sendSuggested("I'd like to plan new work for my project", setIsTyping)}

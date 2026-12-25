@@ -1,6 +1,8 @@
 import { expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import type { ChatResponse } from "@/lib/types";
+import { useState } from "react";
+import type { ChatMessage, ChatResponse } from "@/lib/types";
+import { ChatView } from "./chat-view";
 import { useChatSession } from "./use-chat-session";
 import { ChatScopeClarificationPanel } from "./chat-clarification-panel";
 
@@ -42,4 +44,32 @@ it("sends the chosen scope's label with its id", async () => {
 
   await waitFor(() => expect(sendChat).toHaveBeenCalledTimes(2));
   expect(sendChat.mock.calls[1]).toEqual(["Build auth and payments", settings, ["scope-1"], "Auth service"]);
+});
+
+// B-141: the buttons of the old intake sent its message into the new one.
+it("drops the last reply's panels when a new intake empties the chat", async () => {
+  function Page() {
+    const [messages, setMessages] = useState<ChatMessage[]>([]);
+    return (
+      <>
+        <button onClick={() => setMessages([])}>new intake</button>
+        <ChatView
+          messages={messages} setMessages={setMessages} draftPlan={null} setDraftPlan={noop} setActiveTab={noop}
+          input="Build auth and payments" setInput={noop} isTyping={false} setIsTyping={noop}
+          chatSettings={settings} setChatSettings={noop}
+        />
+      </>
+    );
+  }
+  sendChat.mockResolvedValueOnce({
+    message: { id: "r", role: "assistant", content: "" },
+    scopeClarification: { message: "", scopes: [{ id: "scope-2", label: "Payments" }] },
+  });
+  render(<Page />);
+
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  await screen.findByText("Payments");
+  fireEvent.click(screen.getByText("new intake"));
+
+  expect(screen.queryByText("Payments")).toBeNull();
 });
