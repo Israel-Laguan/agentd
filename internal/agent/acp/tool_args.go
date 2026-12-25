@@ -128,6 +128,18 @@ func (n ToolNames) filesOf(raw any) []fileRef {
 	return nil
 }
 
+// Paths are the files a call's input names, for a caller that reports what a
+// call touched: cline gives the path only there.
+func (n ToolNames) Paths(input any) []string {
+	var paths []string
+	for _, f := range n.filesOf(input) {
+		if f.path != "" {
+			paths = append(paths, f.path)
+		}
+	}
+	return paths
+}
+
 func (n ToolNames) builtinFiles(v map[string]any) []fileRef {
 	for _, key := range []string{"files", "file_paths", "paths"} {
 		if list, ok := v[key]; ok {

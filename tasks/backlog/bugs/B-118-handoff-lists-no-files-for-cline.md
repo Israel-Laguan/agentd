@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | done |
 | Priority | P2 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | minor |
@@ -30,3 +30,7 @@ The files the attempt edited.
 
 - `appendTouchedFiles` reads paths only from a call's `locations` and diff content. cline puts the path in the call's input (`{"path": ..., "new_text": ...}`).
 - The permission check already reads the path from the input, with the adapter's field names. Reuse that.
+
+## Resolution
+
+Done on `feat/s24-pr03`. With no `locations` or diff, the paths come from the call's input, read with the adapter's field names.

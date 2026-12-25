@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"sync"
 
+	agentacp "agentd/internal/agent/acp"
+
 	acp "github.com/coder/acp-go-sdk"
 )
 
@@ -18,6 +20,7 @@ type acpAttemptCall struct {
 }
 
 type acpAttemptEvidence struct {
+	tools agentacp.ToolNames // how the agent names a file in a call's input
 	mu    sync.Mutex
 	calls map[acp.ToolCallId]*acpAttemptCall
 	order []acp.ToolCallId
@@ -97,12 +100,12 @@ func (e *acpAttemptEvidence) result() acpAttemptFacts {
 			content, _ := json.Marshal(c.content)
 			facts.Failures = append(facts.Failures, fmt.Sprintf("%s; input: %s; output: %s; content: %s", c.title, input, output, content))
 		}
-		facts.Files = appendTouchedFiles(facts.Files, seen, c)
+		facts.Files = e.appendTouchedFiles(facts.Files, seen, c)
 	}
 	return facts
 }
 
-func appendTouchedFiles(files []string, seen map[string]bool, c *acpAttemptCall) []string {
+func (e *acpAttemptEvidence) appendTouchedFiles(files []string, seen map[string]bool, c *acpAttemptCall) []string {
 	// An edit still in progress when the attempt stopped may have written.
 	if (c.status != acp.ToolCallStatusCompleted && c.status != acp.ToolCallStatusInProgress) || (c.kind != acp.ToolKindEdit && c.kind != acp.ToolKindDelete && c.kind != acp.ToolKindMove) {
 		return files
@@ -115,6 +118,9 @@ func appendTouchedFiles(files []string, seen map[string]bool, c *acpAttemptCall)
 		if content.Diff != nil {
 			paths = append(paths, content.Diff.Path)
 		}
+	}
+	if len(paths) == 0 {
+		paths = e.tools.Paths(c.input)
 	}
 	for _, path := range paths {
 		if path != "" && !seen[path] {
