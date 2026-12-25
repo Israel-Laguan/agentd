@@ -21,8 +21,12 @@ login:
   entries: [cline, cline-pass]
   selected_field: lastUsedProvider
 files:
-  # No autoApprove: cline's ACP mode asks regardless (not for web_search, B-124), and the
-  # driver allows agentd's own.
+  # The provider runs web_search inside the model call: cline never asks for it,
+  # and it leaves through an allowed host. This turns it off (B-124).
+  - path: .cline/data/settings/global-settings.json
+    json: { tools: { web_search: { enabled: false } } }
+  # No autoApprove: cline's ACP mode asks regardless, and the driver allows
+  # agentd's own.
   - path: .cline/data/settings/cline_mcp_settings.json
     json: { mcpServers: { agentd: { type: streamableHttp, url: "{{mcp_url}}", disabled: false } } }
   # Makes cline ask instead of guessing: without it 6 of 10 runs of an ambiguous

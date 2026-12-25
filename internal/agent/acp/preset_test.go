@@ -149,9 +149,14 @@ func TestClinePresetWritesItsSettingsAndRulesIntoTheHome(t *testing.T) {
 		t.Fatalf("preset = %+v", p)
 	}
 	got := files(t, home)
-	want := []string{".cline/data/settings/cline_mcp_settings.json", ".cline/data/settings/providers.json", ".cline/rules/agentd.md"}
+	want := []string{".cline/data/settings/cline_mcp_settings.json", ".cline/data/settings/global-settings.json", ".cline/data/settings/providers.json", ".cline/rules/agentd.md"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("home files = %q, want %q", got, want)
+	}
+	// B-124: no permission request covers the provider's web search, so it is off.
+	tools, _ := readJSON(t, filepath.Join(config, "data/settings/global-settings.json"))["tools"].(map[string]any)
+	if search, _ := tools["web_search"].(map[string]any); search["enabled"] != false {
+		t.Fatalf("global-settings.json tools = %v, want web_search off", tools)
 	}
 	server := readJSON(t, settings)["mcpServers"].(map[string]any)["agentd"].(map[string]any)
 	if server["type"] != "streamableHttp" || server["url"] != "http://127.0.0.1:3129/mcp/abc" {
