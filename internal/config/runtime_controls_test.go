@@ -105,7 +105,7 @@ func TestLoadHealingUpgradeModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
-	if !cfg.Healing.Enabled || cfg.Healing.UpgradeModel != "strong" || len(cfg.Healing.Steps) != 4 {
+	if !cfg.Healing.Enabled || cfg.Healing.UpgradeModel != "strong" || strings.Join(cfg.Healing.Steps, ",") != "retry,upgrade_model,split_task,human_handoff" {
 		t.Fatalf("healing = %+v", cfg.Healing)
 	}
 }

@@ -18,29 +18,31 @@ import (
 
 type CancelRegistry struct {
 	mu      sync.Mutex
-	cancels map[string]context.CancelFunc
+	cancels map[string]*context.CancelFunc
 }
 
 func NewCancelRegistry() *CancelRegistry {
-	return &CancelRegistry{cancels: make(map[string]context.CancelFunc)}
+	return &CancelRegistry{cancels: make(map[string]*context.CancelFunc)}
 }
 
-func (c *CancelRegistry) Register(taskID string, cancel context.CancelFunc) {
+// Register makes a run cancellable until the returned func is called. That func
+// removes only this run: a stopped agent takes time to exit, and the task's
+// next run may have registered by then.
+func (c *CancelRegistry) Register(taskID string, cancel context.CancelFunc) func() {
 	if c == nil || taskID == "" || cancel == nil {
-		return
+		return func() {}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.cancels[taskID] = cancel
-}
-
-func (c *CancelRegistry) Deregister(taskID string) {
-	if c == nil || taskID == "" {
-		return
+	run := &cancel
+	c.cancels[taskID] = run
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.cancels[taskID] == run {
+			delete(c.cancels, taskID)
+		}
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	delete(c.cancels, taskID)
 }
 
 func (c *CancelRegistry) Cancel(taskID string) bool {
@@ -51,7 +53,7 @@ func (c *CancelRegistry) Cancel(taskID string) bool {
 	cancel, ok := c.cancels[taskID]
 	c.mu.Unlock()
 	if ok {
-		cancel()
+		(*cancel)()
 	}
 	return ok
 }
@@ -178,18 +180,6 @@ func (w *Worker) heartbeatLoop(ctx context.Context, taskID string) {
 				slog.Error("task heartbeat update failed", "task_id", taskID, "error", err)
 			}
 		}
-	}
-}
-
-func (w *Worker) RegisterCancel(taskID string, cancel context.CancelFunc) {
-	if w.canceller != nil {
-		w.canceller.Register(taskID, cancel)
-	}
-}
-
-func (w *Worker) DeregisterCancel(taskID string) {
-	if w.canceller != nil {
-		w.canceller.Deregister(taskID)
 	}
 }
 

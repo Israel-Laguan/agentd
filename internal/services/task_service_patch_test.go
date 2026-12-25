@@ -76,31 +76,35 @@ func TestTaskService_StopsTheRunOfATaskMovedOutOfRunning(t *testing.T) {
 			return err
 		}
 	}
+	split := func(s *services.TaskService) error {
+		_, _, err := s.Split(ctx, "task-1", []models.DraftTask{{Title: "a"}})
+		return err
+	}
 	for name, tc := range map[string]struct {
-		from models.TaskState
-		do   func(*services.TaskService) error
-		want int
+		from   models.TaskState
+		do     func(*services.TaskService) error
+		want   int
+		refuse error
 	}{
-		"patch state": {models.TaskStateRunning, patch(&failed), 1},
+		"patch state": {models.TaskStateRunning, patch(&failed), 1, nil},
 		"update state": {models.TaskStateRunning, func(s *services.TaskService) error {
 			_, err := s.UpdateTaskState(ctx, "task-1", failed)
 			return err
-		}, 1},
-		"split": {models.TaskStateRunning, func(s *services.TaskService) error {
-			_, _, err := s.Split(ctx, "task-1", []models.DraftTask{{Title: "a"}})
-			return err
-		}, 1},
-		"description only": {models.TaskStateRunning, patch(nil), 0},
-		"not running":      {models.TaskStateReady, patch(&failed), 0},
+		}, 1, nil},
+		"split":            {models.TaskStateRunning, split, 1, nil},
+		"refused split":    {models.TaskStateRunning, split, 0, models.ErrStateConflict},
+		"description only": {models.TaskStateRunning, patch(nil), 0, nil},
+		"not running":      {models.TaskStateReady, patch(&failed), 0, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			store, full := newStore()
 			store.getTask = &models.Task{BaseEntity: models.BaseEntity{ID: "task-1", UpdatedAt: time.Now().UTC()}, State: tc.from}
+			store.splitErr = tc.refuse
 			spy := &spyCanceller{}
 			svc := services.NewTaskService(full, nil)
 			svc.Canceller = spy
-			if err := tc.do(svc); err != nil {
-				t.Fatal(err)
+			if err := tc.do(svc); !errors.Is(err, tc.refuse) {
+				t.Fatalf("error = %v, want %v", err, tc.refuse)
 			}
 			if len(spy.ids) != tc.want || tc.want == 1 && spy.ids[0] != "task-1" {
 				t.Fatalf("cancelled = %v, want %d", spy.ids, tc.want)

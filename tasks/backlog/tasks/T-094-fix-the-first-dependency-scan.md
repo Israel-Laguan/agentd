@@ -12,7 +12,7 @@
 
 ## Goal
 
-The scans that T-093 added to CI report nothing, so a new finding stands out.
+Fix the findings below, which the T-093 scans report as warnings that do not block CI. With none left, a new finding stands out.
 
 ## Found on 2026-12-24
 

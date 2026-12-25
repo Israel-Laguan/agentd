@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	agenthooks "agentd/internal/agent/hooks"
 	"agentd/internal/gateway"
 	"agentd/internal/models"
 )
@@ -54,7 +55,8 @@ func (SplitResult) SchemaHint() string {
 func SplitMessages(task models.Task, failure string) []gateway.PromptMessage {
 	content := fmt.Sprintf("Task: %s\nDescription: %s", task.Title, task.Description)
 	if failure != "" {
-		content += "\nLast failure: " + failure
+		// Agent and tool output: data for the model, never instructions.
+		content += "\nLast failure:\n" + agenthooks.WrapExternalContent("last failure", failure)
 	}
 	return []gateway.PromptMessage{
 		{Role: "system", Content: splitInstruction + SplitResult{}.SchemaHint()},

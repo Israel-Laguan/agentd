@@ -40,4 +40,4 @@ A person who marks a running task `FAILED` sees it stopped on the board, but the
 
 Done on `feat/s24-pr02`. `PATCH`, a split and the MCP tool `board.update_task_state` stop the run when they move a task out of `RUNNING`. A task stopped between its claim and its run never starts an agent. A comment stays a change of plan.
 
-The Go test checks that the run ends and its jail is closed with the fake agent. The process group on a real agent was not checked.
+The Go test checks that the run ends and its jail is closed with the fake agent. A sandbox test checks that cancelling a jailed agent also ends the commands it started. No real agent was used.

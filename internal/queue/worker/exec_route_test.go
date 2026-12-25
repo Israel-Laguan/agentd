@@ -2,6 +2,9 @@ package worker
 
 import (
 	"context"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +15,7 @@ import (
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
+	"agentd/internal/testutil"
 )
 
 // execRoute picks the upgrade agent, then the agent a profile is named after,
@@ -78,17 +82,44 @@ func TestAStoppedTaskNeverStartsItsAgent(t *testing.T) {
 	}
 }
 
+type unreadableStore struct{ *testutil.FakeKanbanStore }
+
+func (unreadableStore) GetTask(context.Context, string) (*models.Task, error) {
+	return nil, errors.New("database is locked")
+}
+
+// A task whose state cannot be read may have been stopped, so its agent does
+// not start. It keeps its state, for the stale sweep to requeue.
+func TestATaskThatCannotBeReadNeverStartsItsAgent(t *testing.T) {
+	t.Parallel()
+	w, store, task, project, profile, _, log := acpFixture(t, fakeagent.Script(report(map[string]any{"summary": "done"})), false)
+	w.store = unreadableStore{store}
+	w.dispatchProcess(context.Background(), task, project, profile)
+	if starts, _ := log.runs(); len(starts) != 0 {
+		t.Fatalf("agent runs = %v, want none", starts)
+	}
+	if got := mustGetTask(t, store, task.ID).State; got != models.TaskStateRunning {
+		t.Fatalf("state = %s, want RUNNING", got)
+	}
+}
+
 // Cancelling a run ends its agent and leaves the task as the person set it.
 func TestACancelledRunEndsItsAgent(t *testing.T) {
 	t.Parallel()
-	store, task, project, profile := acpTask(t, fakeagent.Script(fakeagent.Step{SleepMS: 60_000}), "hang", false)
+	store, task, project, profile := acpTask(t, fakeagent.Script(fakeagent.Step{Touch: "started", SleepMS: 60_000}), "hang", false)
+	if err := os.MkdirAll(project.WorkspacePath, 0o700); err != nil { // the fake store creates no workspace
+		t.Fatal(err)
+	}
 	rt, _, log := acpRuntime(t)
 	registry := NewCancelRegistry()
 	w := NewWorker(ctxWriteStore{store}, nil, &routingTestSandbox{}, nil, &mockEventSink{},
 		WorkerOptions{Routes: acpRoutes(), ACP: rt, Canceller: registry, MaxRetries: 3})
 	done := make(chan struct{})
 	go func() { defer close(done); w.dispatchProcess(context.Background(), task, project, profile) }()
-	for deadline := time.Now().Add(20 * time.Second); len(log.all()) == 0; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(filepath.Join(project.WorkspacePath, "started")); err == nil {
+			break // the agent is working on its prompt
+		}
 		if time.Now().After(deadline) {
 			t.Fatal("the agent never started")
 		}
