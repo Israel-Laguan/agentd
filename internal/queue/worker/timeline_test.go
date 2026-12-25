@@ -175,6 +175,8 @@ func TestTimelineRedactsWhatTheCredentialHookRefuses(t *testing.T) {
 		"gho_" + body, "github_pat_" + body, "xoxs-" + body,
 		"-----BEGIN RSA PRIVATE KEY-----\n" + body + "\n" + body + "\n-----END RSA PRIVATE KEY-----",
 		"-----BEGIN PRIVATE KEY-----\n" + body, // cut short
+		"SK-" + body, "bearer " + body, "passwd=" + body, "Credential: " + body,
+		`{"password": "` + body + `", "path": "a.go"}`, `{"token":"two words ` + body + `"}`,
 	} {
 		sink := &lockedSink{}
 		newTestRecorder(sink, "t1").OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{
@@ -357,6 +359,23 @@ func TestTimelineWithoutItsHistoryNeverRepeatsASeq(t *testing.T) {
 	}
 }
 
+func TestTimelineWritesAnInputWhoseFirstRowWasSkipped(t *testing.T) {
+	t.Parallel()
+	sink := &lockedSink{}
+	r := newTestRecorder(sink, "t1")
+	broken := &flakyTimelines{KanbanStore: testutil.NewFakeStore(), fail: true}
+	r.store = broken
+	update := acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", RawInput: map[string]any{"path": "a.go"}}}
+	r.OnUpdate(update)
+	broken.fail = false
+	r.OnUpdate(update)
+	r.OnUpdate(update)
+	got := sink.timeline(t, "t1")
+	if len(got) != 2 || !strings.Contains(got[0].Summary, "a.go") || strings.Contains(got[1].Summary, "a.go") {
+		t.Fatalf("timeline = %+v, want the input once, on the first row written", got)
+	}
+}
+
 // flakyTimelines fails ListTimelineByTask while fail is set.
 type flakyTimelines struct {
 	models.KanbanStore
@@ -377,16 +396,18 @@ func TestTimelineShowsAnInputThatArrivesLate(t *testing.T) {
 	r := newTestRecorder(sink, "t1")
 	running, done := acpsdk.ToolCallStatusInProgress, acpsdk.ToolCallStatusCompleted
 	input := map[string]any{"filePath": "main.go"}
+	locations := []acpsdk.ToolCallLocation{{Path: "/ws/new.go"}}
+	long := map[string]any{"path": "new.go", "content": strings.Repeat("y", 2*maxTimelineSummary)}
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{ToolCallId: "c1", Title: "read", Kind: acpsdk.ToolKindRead, Status: acpsdk.ToolCallStatusPending, RawInput: map[string]any{}}})
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &running, RawInput: input}})
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &done, RawInput: input, RawOutput: "ok"}})
-	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c2", Status: &running, Locations: []acpsdk.ToolCallLocation{{Path: "/ws/new.go"}},
-		RawInput: map[string]any{"path": "new.go", "content": strings.Repeat("y", 2*maxTimelineSummary)}}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c2", Status: &running, Locations: locations, RawInput: long}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{ToolCallId: "c3", Title: "w", Kind: acpsdk.ToolKindEdit, Status: running, Locations: locations, RawInput: long}})
 	got := sink.timeline(t, "t1")
-	if len(got) != 4 || got[1].Summary != `in_progress {"filePath":"main.go"} ` || got[2].Summary != `completed "ok"` {
+	if len(got) != 5 || got[1].Summary != `in_progress {"filePath":"main.go"} ` || got[2].Summary != `completed "ok"` {
 		t.Fatalf("timeline = %+v, want the input once, on the update that brought it", got)
 	}
-	if !strings.HasPrefix(got[3].Summary, `in_progress /ws/new.go {"content":"yyy`) {
-		t.Fatalf("row = %q, want the file named before a content too long for the row", got[3].Summary)
+	if !strings.HasPrefix(got[3].Summary, `in_progress /ws/new.go {"content":"yyy`) || !strings.HasPrefix(got[4].Summary, `w [edit] in_progress /ws/new.go {"content":"yyy`) {
+		t.Fatalf("rows = %q, %q, want the file named before a content too long for the row", got[3].Summary, got[4].Summary)
 	}
 }

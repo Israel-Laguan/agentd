@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -22,24 +23,35 @@ func (r *timelineRecorder) OnUpdate(u acpsdk.SessionUpdate) {
 		r.chunk("message", u.AgentMessageChunk.Content.Text.Text)
 	case u.ToolCall != nil:
 		c := u.ToolCall
-		r.newInput(c.ToolCallId, c.RawInput)
-		r.Add("tool_call", string(c.ToolCallId), fmt.Sprintf("%s [%s] %s %s", c.Title, c.Kind, c.Status, marshal(c.RawInput)))
+		input := marshal(c.RawInput)
+		if r.Add("tool_call", string(c.ToolCallId), fmt.Sprintf("%s [%s] %s%s %s", c.Title, c.Kind, c.Status, pathsOf(c.Locations), input)) {
+			r.wroteInput(c.ToolCallId, input)
+		}
 	case u.ToolCallUpdate != nil:
 		c := u.ToolCallUpdate
 		status := ""
 		if c.Status != nil {
 			status = string(*c.Status)
 		}
-		if input := r.newInput(c.ToolCallId, c.RawInput); input != "" {
-			for _, loc := range c.Locations { // first: a long content would push the path past the cut
-				status += " " + loc.Path
-			}
-			status += " " + input
+		input := r.newInput(c.ToolCallId, c.RawInput)
+		if input != "" {
+			status += pathsOf(c.Locations) + " " + input
 		}
-		r.Add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, toolOutput(c)))
+		if r.Add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, toolOutput(c))) && input != "" {
+			r.wroteInput(c.ToolCallId, input)
+		}
 	case u.Plan != nil:
 		r.Add("plan", "", marshal(u.Plan.Entries))
 	}
+}
+
+// pathsOf goes before a call's input: a long content would push the path past the cut.
+func pathsOf(locations []acpsdk.ToolCallLocation) string {
+	paths := ""
+	for _, loc := range locations {
+		paths += " " + loc.Path
+	}
+	return paths
 }
 
 // newInput is a call's input when it differs from the one last written, else
@@ -48,14 +60,21 @@ func (r *timelineRecorder) newInput(id acpsdk.ToolCallId, raw any) string {
 	input := marshal(raw)
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if input == "" || input == "{}" || input == r.inputs[id] {
+	if input == "" || input == "{}" || sha256.Sum256([]byte(input)) == r.inputs[id] {
 		return ""
 	}
-	if r.inputs == nil {
-		r.inputs = map[acpsdk.ToolCallId]string{}
-	}
-	r.inputs[id] = input
 	return input
+}
+
+// wroteInput is called once the row is recorded, so an input whose row was
+// skipped is written with the call's next update.
+func (r *timelineRecorder) wroteInput(id acpsdk.ToolCallId, input string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.inputs == nil {
+		r.inputs = map[acpsdk.ToolCallId][sha256.Size]byte{}
+	}
+	r.inputs[id] = sha256.Sum256([]byte(input))
 }
 
 // toolOutput is what a tool call returned. ACP makes rawOutput optional, and an

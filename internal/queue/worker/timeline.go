@@ -3,6 +3,7 @@ package worker
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"fmt"
@@ -55,7 +56,7 @@ type timelineRecorder struct {
 	capped    bool
 	resumed   bool // the attempt's stored rows were read, so seq continues them
 	pending   struct{ kind, text string }
-	inputs    map[acpsdk.ToolCallId]string // each call's input as last written
+	inputs    map[acpsdk.ToolCallId][sha256.Size]byte // the digest of each call's input as last written
 }
 
 // timelineOwnerKey marks a ctx as one dispatch's (*timelineDispatch), so
@@ -149,11 +150,12 @@ func (r *timelineRecorder) resume(ctx context.Context) {
 
 // Add records one row: an agentd decision (routing, a permission verdict, a golden
 // check, a retry, a handoff) or a tool call. correlation pairs rows of one call.
-func (r *timelineRecorder) Add(kind, correlation, summary string) {
+// It reports whether the row was recorded.
+func (r *timelineRecorder) Add(kind, correlation, summary string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.flush()
-	r.write(kind, correlation, summary)
+	return r.write(kind, correlation, summary)
 }
 
 // Flush writes the pending run, if any.
@@ -186,12 +188,12 @@ func (r *timelineRecorder) flush() {
 	r.write(kind, "", text)
 }
 
-func (r *timelineRecorder) write(kind, correlation, summary string) {
+func (r *timelineRecorder) write(kind, correlation, summary string) bool {
 	if !r.resumed {
 		r.resume(context.Background())
 	}
 	if r.capped || !r.resumed {
-		return
+		return false
 	}
 	if r.seq >= maxTimelineRows {
 		r.capped = true
@@ -200,6 +202,7 @@ func (r *timelineRecorder) write(kind, correlation, summary string) {
 	r.seq++
 	payload, _ := json.Marshal(TimelineEvent{Kind: kind, Attempt: r.attempt, Agent: r.agent, Seq: r.seq, Summary: r.clip(summary), CorrelationID: correlation})
 	r.emit(models.EventTypeTimeline, string(payload))
+	return !r.capped
 }
 
 // clip redacts, then caps, so a secret cut by the cap cannot survive it.

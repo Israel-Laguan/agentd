@@ -60,13 +60,16 @@ func (s regexScrubber) Scrub(value string) string {
 }
 
 var defaultScrubPatterns = []string{
-	`sk-[A-Za-z0-9]{20,}`,
+	`(?i)sk-[A-Za-z0-9]{20,}`,
 	`gh[pousr]_[A-Za-z0-9]{30,}`,
 	`github_pat_[A-Za-z0-9_]{20,}`,
 	`AKIA[0-9A-Z]{16}`,
 	`xox[abprs]-[A-Za-z0-9-]+`,
 	// A key inside JSON has escaped newlines, and a cut one has no END line.
 	`-----BEGIN [A-Z ]*PRIVATE KEY-----[A-Za-z0-9+/=\s\\]*(-----END [A-Z ]*PRIVATE KEY-----)?`,
-	`Bearer\s+[A-Za-z0-9._\-]+`,
-	`(?i)(api[_-]?key|secret|token|password)\s*[=:]\s*\S+`,
+	`Bearer\s+[A-Za-z0-9._~+/\-]+=*`,
+	`(?i)bearer\s+[A-Za-z0-9._~+/\-]{8,}=*`,
+	// A quoted key, as in JSON, itself quoted or not: only its value goes, not the fields after it.
+	`(?i)(api[_-]?key|secret|token|password|passwd|credential)[\\"']+\s*[=:]\s*(\\+".*?\\+"|"([^"\\]|\\.)*"|[\\"']*[^"',\s\\}]+)`,
+	`(?i)(api[_-]?key|secret|token|password|passwd|credential)\s*[=:]\s*\S+`,
 }
