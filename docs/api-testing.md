@@ -315,9 +315,9 @@ agentd adds these optional fields:
 
 | Field | Meaning |
 | --- | --- |
-| `approved_scopes` | The id of the one scope to plan, from a `scope_clarification` reply. Send the original message again with it. An id over 128 bytes, or more than one id, is refused with HTTP 400 |
+| `approved_scopes` | A list with the id of the one scope to plan, from a `scope_clarification` reply. Send the original message again with it. An id over 128 bytes, or more than one id, is refused: HTTP 400, or with `stream: true` HTTP 200 and the reason as assistant text |
 | `approved_scope_label` | That scope's label, from the same reply. Without it the planner knows only the id, so the plan may describe the whole message. Cut to 256 bytes |
-| `files` | Attached files: `name`, `path`, `content` |
+| `files` | Attached files: `name` and `content`. Send `path` only for a file already in the daemon's file stash; its `content` is then ignored |
 
 **Response**:
 

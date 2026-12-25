@@ -11,7 +11,6 @@ import (
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/stage"
-	"agentd/internal/stage/intake"
 	"agentd/internal/testutil"
 )
 
@@ -66,7 +65,7 @@ func assertSchemaReachedModel(t *testing.T, prov *recordingProvider) {
 func TestPlanApprovedScope_SendsDraftPlanSchema(t *testing.T) {
 	prov := &recordingProvider{responses: []string{wrongShapePlan, validPlan}}
 	p := &Planner{Agent: stage.NewModelAgent(routing.NewRouter(prov))}
-	out, err := p.planApprovedScope(context.Background(), "what os and hardware have this machine", intake.ScopeOption{}, nil)
+	out, err := p.planApprovedScope(context.Background(), "what os and hardware have this machine", "", nil)
 	if err != nil {
 		t.Fatalf("planApprovedScope() error = %v", err)
 	}
