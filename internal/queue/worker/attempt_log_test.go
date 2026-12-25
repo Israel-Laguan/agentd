@@ -181,6 +181,8 @@ func TestStderrLogHidesSecretsThatCrossLinesOrTheCap(t *testing.T) {
 		"key never ends":        {"-----BEGIN PRIVATE KEY-----\n" + strings.Repeat(body+"\n", 300), body, []string{"[REDACTED]"}},
 		"key after the buffer":  {strings.Repeat("x", maxStderrBuffer-10) + "-----BEGIN PRIVATE KEY-----\n" + body + "\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"(line over 65536 bytes left out)", "after."}},
 		"key after two buffers": {strings.Repeat("x", 2*maxStderrBuffer) + "-----BEGIN PRIVATE KEY-----" + strings.Repeat("x", 100) + "\n" + body + "\n", body, []string{"(line over 65536 bytes left out)"}},
+		"another key's end":     {"-----BEGIN PRIVATE KEY-----\n-----END RSA PRIVATE KEY-----\n" + body + "\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"[REDACTED]", "after."}},
+		"another key inside":    {"-----BEGIN PRIVATE KEY-----\n-----BEGIN RSA PRIVATE KEY-----\n-----END RSA PRIVATE KEY-----\n" + body + "\n", body, []string{"[REDACTED]"}},
 		"a certificate's end":   {"-----BEGIN PRIVATE KEY-----\n-----END CERTIFICATE-----\n" + body + "\n", body, []string{"[REDACTED]"}},
 		"secret over the cap":   {strings.Repeat("x", maxStderrLine-200) + long + "\n", "SECRET<s", nil},
 		"line too long":         {strings.Repeat("x", maxStderrBuffer-10) + long + "\nafter.\n", "SECRET<s", []string{"(line over 65536 bytes left out)", "after."}},
@@ -249,7 +251,6 @@ func TestAnApprovedReviewLogsItsAgent(t *testing.T) {
 
 // A person may answer, and the task be READY again, before the line is written.
 func TestAHandoffIsLoggedAsBlockedWhateverHappensNext(t *testing.T) {
-	t.Parallel()
 	for name, handOff := range map[string]func(context.Context, *Worker, models.Task){
 		"review":    func(ctx context.Context, w *Worker, task models.Task) { w.createReviewHandoff(ctx, task, "draft") },
 		"ask human": func(ctx context.Context, w *Worker, task models.Task) { _ = w.AskHuman(ctx, task, "Which?", nil) },
@@ -268,16 +269,22 @@ func TestAHandoffIsLoggedAsBlockedWhateverHappensNext(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			t.Parallel()
 			ctx := context.WithValue(context.Background(), attemptLogKey{}, &attemptLog{})
 			store := testutil.NewFakeStore()
 			task := runningTask(t, store)
-			handOff(ctx, NewWorker(store, nil, nil, nil, &mockEventSink{}, legacyCapOptions()), task)
-			if got := mustGetTask(t, store, task.ID); got.State != models.TaskStateBlocked {
-				t.Fatalf("task = %s, want BLOCKED", got.State)
+			w := NewWorker(store, nil, nil, nil, &mockEventSink{}, legacyCapOptions())
+			handOff(ctx, w, task)
+			blocked := mustGetTask(t, store, task.ID)
+			if blocked.State != models.TaskStateBlocked {
+				t.Fatalf("task = %s, want BLOCKED", blocked.State)
 			}
-			if got := attemptOf(ctx).result; got != attemptBlocked {
-				t.Fatalf("result = %q, want %q", got, attemptBlocked)
+			if _, err := store.UpdateTaskState(ctx, task.ID, blocked.UpdatedAt, models.TaskStateReady); err != nil {
+				t.Fatal(err)
+			}
+			lines := captureLog(t, slog.LevelInfo)
+			w.logAttempt(ctx, task, time.Now())
+			if line := lines.one(t, "task attempt ended"); line["result"] != attemptBlocked {
+				t.Fatalf("line = %v, want result %q", line, attemptBlocked)
 			}
 		})
 	}

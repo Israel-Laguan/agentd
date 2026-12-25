@@ -90,7 +90,7 @@ func scrubAndCap(scrub sandbox.Scrubber, s string, limit int) string {
 	return truncateToMax(s, limit)
 }
 
-var pemKeyMarker = regexp.MustCompile(`-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----`)
+var pemKeyMarker = regexp.MustCompile(`-----(BEGIN|END) ([A-Z ]*PRIVATE KEY)-----`)
 
 // stderrLog logs an agent's stderr line by line at debug level while it runs.
 type stderrLog struct {
@@ -98,9 +98,10 @@ type stderrLog struct {
 	scrub   sandbox.Scrubber
 	line    []byte
 	tooLong bool
-	// inKey is set from a private key's BEGIN to its END, or to the end of the
-	// output for a key that was cut. The scrubber sees one line at a time.
-	inKey bool
+	// inKey is the type of a private key from its BEGIN to the END of that type,
+	// or to the end of the output for a key that was cut. The scrubber sees one
+	// line at a time.
+	inKey string
 }
 
 func (l *stderrLog) Write(b []byte) (int, error) {
@@ -125,7 +126,7 @@ func (l *stderrLog) Write(b []byte) (int, error) {
 }
 
 func (l *stderrLog) flush() {
-	wasInKey := l.inKey
+	wasInKey := l.inKey != ""
 	l.trackKey()
 	line := bytes.TrimSpace(l.line)
 	switch {
@@ -139,7 +140,12 @@ func (l *stderrLog) flush() {
 
 // trackKey notes whether the text so far ends inside a private key.
 func (l *stderrLog) trackKey() {
-	if markers := pemKeyMarker.FindAllSubmatch(l.line, -1); len(markers) > 0 {
-		l.inKey = string(markers[len(markers)-1][1]) == "BEGIN"
+	for _, marker := range pemKeyMarker.FindAllSubmatch(l.line, -1) {
+		begins, keyType := string(marker[1]) == "BEGIN", string(marker[2])
+		if begins && l.inKey == "" {
+			l.inKey = keyType
+		} else if !begins && l.inKey == keyType {
+			l.inKey = ""
+		}
 	}
 }
