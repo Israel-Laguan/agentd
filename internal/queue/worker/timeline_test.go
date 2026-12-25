@@ -166,6 +166,25 @@ func TestTimelineRedactsSecretsBeforeStorage(t *testing.T) {
 	}
 }
 
+// The credential hook refuses a call with one of these, but the row with the
+// call's input is stored before the agent asks.
+func TestTimelineRedactsWhatTheCredentialHookRefuses(t *testing.T) {
+	t.Parallel()
+	body := strings.Repeat("Ab1", 12)
+	for _, secret := range []string{
+		"gho_" + body, "github_pat_" + body, "xoxs-" + body,
+		"-----BEGIN RSA PRIVATE KEY-----\n" + body + "\n" + body + "\n-----END RSA PRIVATE KEY-----",
+		"-----BEGIN PRIVATE KEY-----\n" + body, // cut short
+	} {
+		sink := &lockedSink{}
+		newTestRecorder(sink, "t1").OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{
+			ToolCallId: "c1", RawInput: map[string]any{"content": "key: " + secret}}})
+		if payload := sink.events[0].Payload; strings.Contains(payload, body) || !strings.Contains(payload, "[REDACTED]") {
+			t.Errorf("stored payload leaks a secret: %s", payload)
+		}
+	}
+}
+
 func TestTimelineCoalescesChunksAndCapsRows(t *testing.T) {
 	t.Parallel()
 	sink := &lockedSink{}
@@ -361,8 +380,13 @@ func TestTimelineShowsAnInputThatArrivesLate(t *testing.T) {
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{ToolCallId: "c1", Title: "read", Kind: acpsdk.ToolKindRead, Status: acpsdk.ToolCallStatusPending, RawInput: map[string]any{}}})
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &running, RawInput: input}})
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &done, RawInput: input, RawOutput: "ok"}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c2", Status: &running, Locations: []acpsdk.ToolCallLocation{{Path: "/ws/new.go"}},
+		RawInput: map[string]any{"path": "new.go", "content": strings.Repeat("y", 2*maxTimelineSummary)}}})
 	got := sink.timeline(t, "t1")
-	if len(got) != 3 || got[1].Summary != `in_progress {"filePath":"main.go"} ` || got[2].Summary != `completed "ok"` {
+	if len(got) != 4 || got[1].Summary != `in_progress {"filePath":"main.go"} ` || got[2].Summary != `completed "ok"` {
 		t.Fatalf("timeline = %+v, want the input once, on the update that brought it", got)
+	}
+	if !strings.HasPrefix(got[3].Summary, `in_progress /ws/new.go {"content":"yyy`) {
+		t.Fatalf("row = %q, want the file named before a content too long for the row", got[3].Summary)
 	}
 }

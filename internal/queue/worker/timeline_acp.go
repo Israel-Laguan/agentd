@@ -31,6 +31,9 @@ func (r *timelineRecorder) OnUpdate(u acpsdk.SessionUpdate) {
 			status = string(*c.Status)
 		}
 		if input := r.newInput(c.ToolCallId, c.RawInput); input != "" {
+			for _, loc := range c.Locations { // first: a long content would push the path past the cut
+				status += " " + loc.Path
+			}
 			status += " " + input
 		}
 		r.Add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, toolOutput(c)))
