@@ -32,7 +32,7 @@ func TestJ15_MCPBoardExportLargeBoard(t *testing.T) {
 	const taskCount = 150
 	drafts := make([]DraftTask, taskCount)
 	for i := range drafts {
-		drafts[i] = DraftTask{Title: fmt.Sprintf("J15 large board task %03d", i), Description: "Exported via board.list_tasks."}
+		drafts[i] = DraftTask{Title: fmt.Sprintf("J15 large board task %03d", i), Description: "Exported via board.list_tasks.", Assignee: "HUMAN"}
 	}
 	materialized := materializePlan(ctx, t, client, "J15-large", DraftPlan{
 		ProjectName:         UniqueProjectName("j15-large"),
@@ -40,9 +40,9 @@ func TestJ15_MCPBoardExportLargeBoard(t *testing.T) {
 		StartEmptyWorkspace: true,
 		Tasks:               drafts,
 	})
-	// The 150 tasks are only exported, never run. Left READY they would sit in
-	// the default profile's worker queue and starve every journey after this one
-	// (J15-state, J11), so retire them when the test ends.
+	// The 150 tasks are only exported, never run: they are a person's, so no
+	// worker claims them and their states hold still. Retire them when the test
+	// ends, so the shared board does not keep 150 open tasks.
 	t.Cleanup(func() { j15RetireProjectTasks(client, materialized.Project.ID) })
 
 	// Default board-wide call: the whole 150-task board, not a 100-task page.
