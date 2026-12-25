@@ -42,7 +42,7 @@ Limits:
 - **Cline may refresh its token** into the run's copy, which is removed with the run. agentd never writes it back: see [Cline token refresh](#cline-token-refresh).
 - **Cold start is per call:** every call starts a new agent process and copies the login and seed files (about 11 MB for opencode).
 - **The daemon's MCP socket** lives in `$TMPDIR/agentd-mcp-*` until the daemon shuts the ACP runtime down, and the cleanup removes the directory with it.
-- **A daemon that is killed** leaves its runs' directories, login copies included, in `$TMPDIR` (owner-only) until the next `agentd start` with the same `$TMPDIR` removes them (B-125). It knows them by a lock file that a running daemon holds. A directory with no lock file, left by an agentd older than this, stays: remove it by hand.
+- **A daemon that is killed** leaves its runs' directories, login copies included, in `$TMPDIR` (owner-only) until the next `agentd start` with the same `$TMPDIR` removes them (B-125). It knows them by a lock file that a running daemon holds. A directory with no lock file, left by an agentd older than this or on a file system without file locks, stays: remove it by hand.
 
 ## Cline token refresh
 

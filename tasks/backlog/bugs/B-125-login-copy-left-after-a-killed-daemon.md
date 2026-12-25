@@ -37,4 +37,6 @@ The directory stays: 73 MB, with `auth.json` (mode 0600). The agent process itse
 Done on `feat/s24-pr03`. Each run holds a lock on a file in its directory, and the kernel frees the lock when the daemon dies. `agentd start` removes every `agentd-acp-*` directory whose lock is free.
 
 - A directory without a lock file is kept, because an older agentd may still use it. Those left by earlier versions must be removed by hand, once.
-- Checked with a child process killed by SIGKILL, not with a whole daemon.
+- The login is removed before the lock file, so a removal that fails or is cut short is tried again at the next start.
+- Where `$TMPDIR` does not support file locks, a run starts with a warning and its directory is not swept.
+- Checked with two real daemons that shared a `$TMPDIR`, one killed by SIGKILL during a run and started again. Its `agentd-mcp-*` socket directory stays, but holds no login.

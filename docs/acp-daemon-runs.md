@@ -38,6 +38,6 @@ Time, over the nine completed "add a function or flag" turns read for each agent
 
 opencode's run was reported as failed by the test itself, on its last check: a second cline hub daemon was on the host. cline was running beside it at the time, so that is most likely the reason.
 
-The two problems in the "lacks a fact" row, B-122 and B-123, are fixed since these runs.
+The two problems in the "lacks a fact" row, B-122 and B-123, are fixed since these runs. So is the login copy left after SIGKILL (B-125): the next `agentd start` removes it.
 
 Limits: one or two runs per scenario; one model per agent, and not the same one, so the times compare these two setups and not the two agents. The two agents ran at the same time on one machine, partly beside the evaluation runs. The first opencode run used the code before the B-116 fix.

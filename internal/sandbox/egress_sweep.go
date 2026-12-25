@@ -13,6 +13,8 @@ const (
 	// egressRunLock is the file in a run's directory that its daemon holds
 	// locked while the run lasts.
 	egressRunLock = "lock"
+	// egressRunHome is the agent's home in it, with the login copy.
+	egressRunHome = "home"
 )
 
 // lockRunDir marks dir as in use until the returned file is closed or this
@@ -52,7 +54,12 @@ func SweepEgressRuns() {
 }
 
 func sweepRunDir(dir string) {
-	f, err := os.OpenFile(filepath.Join(dir, egressRunLock), os.O_RDWR, 0)
+	root, err := os.OpenRoot(dir) // follows no link out of dir, which another user may have planted
+	if err != nil {
+		return
+	}
+	defer root.Close() //nolint:errcheck // nothing was written
+	f, err := root.OpenFile(egressRunLock, os.O_RDWR, 0)
 	if err != nil {
 		return
 	}
@@ -60,7 +67,10 @@ func sweepRunDir(dir string) {
 	if tryLock(f) != nil {
 		return
 	}
-	if err := os.RemoveAll(dir); err != nil {
+	if err = root.RemoveAll(egressRunHome); err == nil { // the login first, as in StartEgressRun
+		err = os.RemoveAll(dir)
+	}
+	if err != nil {
 		slog.Warn("agent run directory of a stopped daemon not removed; it holds a login copy", "dir", dir, "error", err)
 		return
 	}

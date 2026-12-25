@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -37,15 +38,16 @@ func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, exec
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
 	lock, err := lockRunDir(dir)
-	if err != nil {
-		_ = os.RemoveAll(dir)
-		return EgressRun{}, fmt.Errorf("egress run: %w", err)
+	if err != nil { // the mark only serves a later start's sweep, so the run goes on
+		slog.Warn("agent run directory not marked; if this agentd is killed, remove it by hand", "dir", dir, "error", err)
 	}
+	home := filepath.Join(dir, egressRunHome)
 	remove := func() {
-		_ = os.RemoveAll(dir)
+		if os.RemoveAll(home) == nil { // the login first: while the mark is there, the next start tries again
+			_ = os.RemoveAll(dir)
+		}
 		_ = lock.Close()
 	}
-	home := filepath.Join(dir, "home")
 	socket := filepath.Join(dir, "egress.sock")
 	ln, err := listenRun(home, socket)
 	if err != nil {

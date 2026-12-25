@@ -25,9 +25,21 @@ func TestSweepHelperDaemon(t *testing.T) {
 	select {} // until killed
 }
 
+// shortTempDir becomes TMPDIR. t.TempDir is too long: the path of a unix socket
+// has a limit.
+func shortTempDir(t *testing.T) {
+	t.Helper()
+	dir, err := os.MkdirTemp("", "b125-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	t.Setenv("TMPDIR", dir)
+}
+
 // B-125: a start removes what a killed daemon left, and nothing of a live one.
 func TestSweepRemovesOnlyAKilledDaemonsRuns(t *testing.T) {
-	t.Setenv("TMPDIR", t.TempDir())
+	shortTempDir(t)
 	daemon := exec.Command(os.Args[0], "-test.run=^TestSweepHelperDaemon$")
 	daemon.Env = append(os.Environ(), "AGENTD_SWEEP_HELPER=1")
 	out, err := daemon.StdoutPipe()
@@ -42,14 +54,23 @@ func TestSweepRemovesOnlyAKilledDaemonsRuns(t *testing.T) {
 	for lines := bufio.NewScanner(out); home == "" && lines.Scan(); {
 		_, home, _ = strings.Cut(lines.Text(), "home=")
 	}
+	if home == "" {
+		t.Fatal("the child daemon started no run")
+	}
 	login := filepath.Join(home, "auth.json")
 
-	unmarked := filepath.Join(os.TempDir(), egressRunPrefix+"older")
-	if err := os.Mkdir(unmarked, 0o700); err != nil {
+	unmarked, planted := filepath.Join(os.TempDir(), egressRunPrefix+"older"), filepath.Join(os.TempDir(), egressRunPrefix+"planted")
+	for _, dir := range []string{unmarked, planted} {
+		if err := os.Mkdir(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Another user could plant this link in a shared TMPDIR, to any file.
+	if err := os.Symlink(login, filepath.Join(planted, egressRunLock)); err != nil {
 		t.Fatal(err)
 	}
 	SweepEgressRuns()
-	for _, path := range []string{login, unmarked} {
+	for _, path := range []string{login, unmarked, planted} {
 		if _, err := os.Stat(path); err != nil {
 			t.Fatalf("the sweep touched a directory that may be in use: %v", err)
 		}
@@ -60,5 +81,37 @@ func TestSweepRemovesOnlyAKilledDaemonsRuns(t *testing.T) {
 	SweepEgressRuns()
 	if _, err := os.Stat(filepath.Dir(home)); !os.IsNotExist(err) {
 		t.Fatalf("stat %s = %v, want the killed daemon's directory gone", filepath.Dir(home), err)
+	}
+}
+
+// An agent can leave a read-only directory in its home, which cannot be removed
+// as it is. The mark must outlive that failure, or no later start tries again.
+func TestSweepRetriesARunDirectoryItCouldNotRemove(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root removes a read-only directory")
+	}
+	shortTempDir(t)
+	run, err := (&BashExecutor{}).StartEgressRun(nil, "", "/opt/agentd", "/opt/agent", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stuck := filepath.Join(run.Home, "readonly")
+	if err := os.Mkdir(stuck, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stuck, "auth.json"), []byte("login"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(stuck, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	run.Close()
+	SweepEgressRuns()
+	if err := os.Chmod(stuck, 0o700); err != nil { //nolint:gosec // a directory needs its x bit
+		t.Fatal(err)
+	}
+	SweepEgressRuns()
+	if _, err := os.Stat(filepath.Dir(run.Home)); !os.IsNotExist(err) {
+		t.Fatalf("stat %s = %v, want the directory gone once it can be removed", filepath.Dir(run.Home), err)
 	}
 }
