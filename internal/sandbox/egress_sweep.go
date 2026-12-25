@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -77,12 +78,30 @@ func sweepRunDir(dir string, listed os.FileInfo) {
 	if tryLock(f) != nil {
 		return
 	}
-	if err = root.RemoveAll(egressRunHome); err == nil { // the login first, as in StartEgressRun
-		err = os.RemoveAll(dir)
+	if err = emptyRunDir(root); err == nil {
+		err = os.Remove(dir) // only ever an empty directory: dir may name another one by now
 	}
 	if err != nil {
 		slog.Warn("agent run directory of a stopped daemon not removed; it holds a login copy", "dir", dir, "error", err)
 		return
 	}
 	slog.Info("removed the agent run directory of a stopped daemon", "dir", dir)
+}
+
+// emptyRunDir removes what root holds, the mark last: while it is there, the
+// next start tries again.
+func emptyRunDir(root *os.Root) error {
+	entries, err := fs.ReadDir(root.FS(), ".")
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Name() == egressRunLock {
+			continue
+		}
+		if err := root.RemoveAll(entry.Name()); err != nil {
+			return err
+		}
+	}
+	return root.Remove(egressRunLock)
 }
