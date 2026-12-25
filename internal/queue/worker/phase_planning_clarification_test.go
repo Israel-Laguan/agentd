@@ -23,7 +23,11 @@ func TestPhasePlanningQuestionDoesNotCompleteThePhaseTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("materialize: %v", err)
 	}
-	running, err := store.MarkTaskRunning(ctx, tasks[0].ID, tasks[0].UpdatedAt, 1)
+	claimed, err := store.ClaimNextReadyTasks(ctx, 1)
+	if err != nil || len(claimed) != 1 {
+		t.Fatalf("claim = %v, %v", claimed, err)
+	}
+	running, err := store.MarkTaskRunning(ctx, claimed[0].ID, claimed[0].UpdatedAt, 1)
 	if err != nil {
 		t.Fatalf("start: %v", err)
 	}
