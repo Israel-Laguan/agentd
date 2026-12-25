@@ -54,8 +54,11 @@ func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, stat
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	call, known := s.calls[id]
-	if !known {
-		s.refused = "" // the agent carried on past the refusal (B-117)
+	// Another call after the refused one failed: the agent carried on (B-117).
+	// While it has not failed, opencode is only finishing the calls of the same
+	// answer, and then ends the turn on the refusal.
+	if !known && s.calls[s.refusedCall].status == acpsdk.ToolCallStatusFailed {
+		s.refused = ""
 	}
 	if kind != nil && *kind != "" {
 		call.kind = *kind

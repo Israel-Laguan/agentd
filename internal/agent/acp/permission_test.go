@@ -271,14 +271,32 @@ func TestTurnEndedAfterARefusalFails(t *testing.T) {
 	}
 }
 
-// A turn that ends after the agent made more calls did not end on the refusal (B-117).
-func TestTurnCancelledLongAfterARefusalIsNotBlamedOnIt(t *testing.T) {
+// Both orders are from the real agents (B-117). cline reports the refused call
+// failed and goes on, so a later stop is not the refusal's. opencode finishes the
+// answer's other calls first and reports the refused one failed as the turn ends.
+func TestARefusalIsForgottenOnlyOnceTheAgentCarriedOn(t *testing.T) {
 	t.Parallel()
-	hooks := &recorder{verdict: Verdict{Reason: "not allowed"}}
-	_, err := call(t, fakeDriver(t, Config{}), Request{Permit: hooks.permit}, askStep(acpsdk.ToolKindExecute, goTest),
-		fakeagent.Step{Did: acpsdk.ToolKindRead}, fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
-	if err == nil || errors.Is(err, ErrPermissionRefused) {
-		t.Fatalf("err = %v; want a plain cancelled turn", err)
+	next := acpsdk.StartToolCall("next", "read")
+	failed := acpsdk.UpdateToolCall("refused", acpsdk.WithUpdateStatus(acpsdk.ToolCallStatusFailed))
+	for agent, tc := range map[string]struct {
+		updates []acpsdk.SessionUpdate
+		want    string
+	}{
+		"cline":    {[]acpsdk.SessionUpdate{failed, next}, ""},
+		"opencode": {[]acpsdk.SessionUpdate{next, failed}, "not allowed"},
+	} {
+		c := &client{sessions: map[acpsdk.SessionId]*session{}}
+		s := c.open(context.Background(), "s", Request{Permit: (&recorder{verdict: Verdict{Reason: "not allowed"}}).permit})
+		ask := acpsdk.ToolCallUpdate{ToolCallId: "refused", Kind: acpsdk.Ptr(acpsdk.ToolKindExecute), RawInput: goTest}
+		if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: ask}); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range tc.updates {
+			_ = c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: u})
+		}
+		if got := s.refusal(); got != tc.want {
+			t.Errorf("%s: refusal = %q, want %q", agent, got, tc.want)
+		}
 	}
 }
 
