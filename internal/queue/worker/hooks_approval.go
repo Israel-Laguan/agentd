@@ -234,6 +234,7 @@ func (h *BlockingApprovalHandler) blockForApproval(ctx context.Context, req Appr
 	if err != nil {
 		return ApprovalResponse{}, fmt.Errorf("create approval subtask: %w", err)
 	}
+	attemptOf(ctx).result = attemptBlocked
 	if err := recordHITLExpiry(ctx, h.store, req.TaskID, time.Now().Add(timeout)); err != nil {
 		return ApprovalResponse{}, fmt.Errorf("record approval expiry: %w", err)
 	}

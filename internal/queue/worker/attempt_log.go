@@ -17,9 +17,9 @@ const (
 	attemptRetried   = "retried"
 	attemptFailed    = "failed"
 	attemptBlocked   = "blocked"
-	// attemptStopped is an attempt that ended with no result: a person or a
-	// daemon stop cancelled it, its next run took over, or its result could not
-	// be stored.
+	// attemptStopped is an attempt that ended without settling its task: a
+	// person or a daemon stop cancelled it, its next run took over, the task
+	// could not be read, or its result could not be stored.
 	attemptStopped = "stopped"
 
 	maxAttemptError = 500
@@ -28,9 +28,8 @@ const (
 	// maxStderrBuffer is the longest line that is scrubbed whole. A longer one is
 	// left out: a secret cut at the end of the buffer would not be recognized.
 	maxStderrBuffer = 64 << 10
-	// maxKeyLines is more than the longest private key has. It ends the search
-	// for the END line of a key that was cut.
-	maxKeyLines = 256
+	// maxKeyMarker is more than a private key's BEGIN or END marker takes.
+	maxKeyMarker = 128
 )
 
 type attemptLogKey struct{}
@@ -71,8 +70,8 @@ func (w *Worker) logAttempt(ctx context.Context, task models.Task, started time.
 	slog.Log(ctx, level, "task attempt ended", attrs...)
 }
 
-// unsettledResult tells a task that waits for a person or for subtasks from an
-// attempt that was stopped: neither passes through a result or a requeue.
+// unsettledResult tells an attempt that was stopped from one whose task was
+// blocked without the worker recording it.
 func (w *Worker) unsettledResult(ctx context.Context, task models.Task) string {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
@@ -91,7 +90,7 @@ func scrubAndCap(scrub sandbox.Scrubber, s string, limit int) string {
 	return truncateToMax(s, limit)
 }
 
-var pemKeyBegin = regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`)
+var pemKeyMarker = regexp.MustCompile(`-----(BEGIN|END) [A-Z ]*PRIVATE KEY-----`)
 
 // stderrLog logs an agent's stderr line by line at debug level while it runs.
 type stderrLog struct {
@@ -99,17 +98,24 @@ type stderrLog struct {
 	scrub   sandbox.Scrubber
 	line    []byte
 	tooLong bool
-	// keyLines is how many more lines may belong to a private key that began on
-	// an earlier line. The scrubber sees one line, so it cannot know them.
-	keyLines int
+	// inKey is set from a private key's BEGIN to its END, or to the end of the
+	// output for a key that was cut. The scrubber sees one line at a time.
+	inKey bool
 }
 
 func (l *stderrLog) Write(b []byte) (int, error) {
 	for rest := b; len(rest) > 0; {
 		part, after, ended := bytes.Cut(rest, []byte("\n"))
-		room := maxStderrBuffer - len(l.line)
-		l.tooLong = l.tooLong || len(part) > room
-		l.line = append(l.line, part[:min(len(part), room)]...)
+		for len(part) > 0 {
+			if len(l.line) == maxStderrBuffer {
+				l.tooLong = true
+				l.trackKey()
+				// The tail stays, for a marker that is only partly in the buffer.
+				l.line = append(l.line[:0], l.line[maxStderrBuffer-maxKeyMarker:]...)
+			}
+			n := min(len(part), maxStderrBuffer-len(l.line))
+			l.line, part = append(l.line, part[:n]...), part[n:]
+		}
 		if ended {
 			l.flush()
 		}
@@ -119,28 +125,21 @@ func (l *stderrLog) Write(b []byte) (int, error) {
 }
 
 func (l *stderrLog) flush() {
+	wasInKey := l.inKey
+	l.trackKey()
 	line := bytes.TrimSpace(l.line)
-	if inKey := l.trackKey(line); len(line) > 0 && !inKey {
-		text := fmt.Sprintf("(line over %d bytes left out)", maxStderrBuffer)
-		if !l.tooLong {
-			text = scrubAndCap(l.scrub, string(line), maxStderrLine)
-		}
-		l.log.Debug("agent stderr", "line", text)
+	switch {
+	case l.tooLong:
+		l.log.Debug("agent stderr", "line", fmt.Sprintf("(line over %d bytes left out)", maxStderrBuffer))
+	case len(line) > 0 && !wasInKey:
+		l.log.Debug("agent stderr", "line", scrubAndCap(l.scrub, string(line), maxStderrLine))
 	}
 	l.line, l.tooLong = l.line[:0], false
 }
 
-// trackKey reports whether line is inside a private key that began earlier.
-func (l *stderrLog) trackKey(line []byte) bool {
-	inKey := l.keyLines > 0
-	if inKey {
-		l.keyLines--
+// trackKey notes whether the text so far ends inside a private key.
+func (l *stderrLog) trackKey() {
+	if markers := pemKeyMarker.FindAllSubmatch(l.line, -1); len(markers) > 0 {
+		l.inKey = string(markers[len(markers)-1][1]) == "BEGIN"
 	}
-	if inKey && bytes.Contains(line, []byte("-----END")) {
-		l.keyLines = 0
-	}
-	if begins := pemKeyBegin.FindAllIndex(line, -1); len(begins) > 0 && !bytes.Contains(line[begins[len(begins)-1][1]:], []byte("-----END")) {
-		l.keyLines = maxKeyLines
-	}
-	return inKey
 }

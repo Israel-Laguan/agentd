@@ -43,7 +43,11 @@ func blockWithComments(
 	if !ok {
 		return nil, nil, fmt.Errorf("kanban store does not support a handoff with comments")
 	}
-	return atomicStore.BlockTaskWithSubtasksAndComments(ctx, taskID, expectedUpdatedAt, subtasks, comments)
+	blocked, children, err := atomicStore.BlockTaskWithSubtasksAndComments(ctx, taskID, expectedUpdatedAt, subtasks, comments)
+	if err == nil {
+		attemptOf(ctx).result = attemptBlocked
+	}
+	return blocked, children, err
 }
 
 func buildClarificationDetail(msg ClarificationMessage) string {

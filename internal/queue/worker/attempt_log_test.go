@@ -15,6 +15,7 @@ import (
 
 	"agentd/internal/agent/acp/fakeagent"
 	"agentd/internal/models"
+	"agentd/internal/queue/planning"
 	"agentd/internal/sandbox"
 	"agentd/internal/testutil"
 )
@@ -175,11 +176,14 @@ func TestStderrLogHidesSecretsThatCrossLinesOrTheCap(t *testing.T) {
 		in, hidden string
 		want       []string
 	}{
-		"key":                 {"before.\n-----BEGIN PRIVATE KEY-----\n" + body + "\n\n" + body + "\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"before.", "[REDACTED]", "after."}},
-		"key on a line":       {"-----BEGIN PRIVATE KEY-----\\n" + body + "\\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"[REDACTED]", "after."}},
-		"key never ends":      {"-----BEGIN PRIVATE KEY-----\n" + strings.Repeat(body+"\n", maxKeyLines) + "after.\n", body, []string{"[REDACTED]", "after."}},
-		"secret over the cap": {strings.Repeat("x", maxStderrLine-200) + long + "\n", "SECRET<s", nil},
-		"line too long":       {strings.Repeat("x", maxStderrBuffer-10) + long + "\nafter.\n", "SECRET<s", []string{"(line over 65536 bytes left out)", "after."}},
+		"key":                   {"before.\n-----BEGIN PRIVATE KEY-----\n" + body + "\n\n" + body + "\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"before.", "[REDACTED]", "after."}},
+		"key on a line":         {"-----BEGIN PRIVATE KEY-----\\n" + body + "\\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"[REDACTED]", "after."}},
+		"key never ends":        {"-----BEGIN PRIVATE KEY-----\n" + strings.Repeat(body+"\n", 300), body, []string{"[REDACTED]"}},
+		"key after the buffer":  {strings.Repeat("x", maxStderrBuffer-10) + "-----BEGIN PRIVATE KEY-----\n" + body + "\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"(line over 65536 bytes left out)", "after."}},
+		"key after two buffers": {strings.Repeat("x", 2*maxStderrBuffer) + "-----BEGIN PRIVATE KEY-----" + strings.Repeat("x", 100) + "\n" + body + "\n", body, []string{"(line over 65536 bytes left out)"}},
+		"a certificate's end":   {"-----BEGIN PRIVATE KEY-----\n-----END CERTIFICATE-----\n" + body + "\n", body, []string{"[REDACTED]"}},
+		"secret over the cap":   {strings.Repeat("x", maxStderrLine-200) + long + "\n", "SECRET<s", nil},
+		"line too long":         {strings.Repeat("x", maxStderrBuffer-10) + long + "\nafter.\n", "SECRET<s", []string{"(line over 65536 bytes left out)", "after."}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -240,5 +244,41 @@ func TestAnApprovedReviewLogsItsAgent(t *testing.T) {
 	w.Process(ctx, requeueParentTask(t, store, ctx, task.ID))
 	if line := lines.one(t, "task attempt ended"); line["agent"] != string(executionAgentReview) || line["result"] != attemptCompleted {
 		t.Fatalf("line = %v", line)
+	}
+}
+
+// A person may answer, and the task be READY again, before the line is written.
+func TestAHandoffIsLoggedAsBlockedWhateverHappensNext(t *testing.T) {
+	t.Parallel()
+	for name, handOff := range map[string]func(context.Context, *Worker, models.Task){
+		"review":    func(ctx context.Context, w *Worker, task models.Task) { w.createReviewHandoff(ctx, task, "draft") },
+		"ask human": func(ctx context.Context, w *Worker, task models.Task) { _ = w.AskHuman(ctx, task, "Which?", nil) },
+		"prompt":    func(ctx context.Context, w *Worker, task models.Task) { w.createPromptHandoff(ctx, task, "y/n") },
+		"breakdown": func(ctx context.Context, w *Worker, task models.Task) {
+			w.applyBreakdown(ctx, task, []planning.SplitSubtask{{Title: "part one", Description: "d"}, {Title: "part two", Description: "d"}}, "too big")
+		},
+		"healing": func(ctx context.Context, w *Worker, task models.Task) {
+			w.createHealingHandoff(ctx, task, planning.HealingAction{Type: planning.HealingActionHuman, StepName: planning.HealingStepHumanHandoff}, "failed")
+		},
+		"tool approval": func(ctx context.Context, w *Worker, task models.Task) {
+			_, _ = NewBlockingApprovalHandler(w.store).RequestApproval(ctx, ApprovalRequest{TaskID: task.ID, TaskUpdatedAt: task.UpdatedAt, ToolName: "bash"})
+		},
+		"provider": func(ctx context.Context, w *Worker, task models.Task) {
+			w.createProviderExhaustedHandoff(ctx, task, models.ErrLLMQuotaExceeded)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ctx := context.WithValue(context.Background(), attemptLogKey{}, &attemptLog{})
+			store := testutil.NewFakeStore()
+			task := runningTask(t, store)
+			handOff(ctx, NewWorker(store, nil, nil, nil, &mockEventSink{}, legacyCapOptions()), task)
+			if got := mustGetTask(t, store, task.ID); got.State != models.TaskStateBlocked {
+				t.Fatalf("task = %s, want BLOCKED", got.State)
+			}
+			if got := attemptOf(ctx).result; got != attemptBlocked {
+				t.Fatalf("result = %q, want %q", got, attemptBlocked)
+			}
+		})
 	}
 }

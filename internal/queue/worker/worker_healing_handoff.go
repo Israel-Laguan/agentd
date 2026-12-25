@@ -54,6 +54,7 @@ func (w *Worker) createProviderExhaustedHandoff(ctx context.Context, task models
 		w.Emit(ctx, task, "ERROR", blockErr.Error())
 		return
 	}
+	attemptOf(ctx).result = attemptBlocked
 	if !w.recordLegacyHandoffExpiry(ctx, task) {
 		return
 	}
@@ -83,6 +84,7 @@ func (w *Worker) createHealingHandoff(ctx context.Context, task models.Task, act
 		w.Emit(ctx, task, "ERROR", err.Error())
 		return
 	}
+	attemptOf(ctx).result = attemptBlocked
 	if !w.recordLegacyHandoffExpiry(ctx, task) {
 		return
 	}

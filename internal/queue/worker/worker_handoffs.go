@@ -117,6 +117,7 @@ func (w *Worker) createPromptHandoff(ctx context.Context, task models.Task, payl
 		w.Emit(ctx, task, "ERROR", err.Error())
 		return
 	}
+	attemptOf(ctx).result = attemptBlocked
 	if !w.recordLegacyHandoffExpiry(ctx, task) {
 		return
 	}
