@@ -3,6 +3,7 @@ package acp
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +20,10 @@ func newPermissions(call acpsdk.ToolCallUpdate, names ToolNames) []Permission {
 		return []Permission{p}
 	}
 	files := names.filesOf(call.RawInput)
+	patch := isPatch(call.Title)
+	if patch {
+		files = patchFiles(call.RawInput)
+	}
 	switch {
 	case len(files) > 0:
 	case p.Kind == string(acpsdk.ToolKindSearch):
@@ -31,7 +36,7 @@ func newPermissions(call acpsdk.ToolCallUpdate, names ToolNames) []Permission {
 	for i, f := range files {
 		perms[i] = p
 		perms[i].Args = names.fileArgs(p.Tool, f.path, f.entry, in)
-		perms[i].unknownPath = names.RequirePath && f.path == ""
+		perms[i].unknownPath = (names.RequirePath || patch) && f.path == ""
 	}
 	return perms
 }
@@ -128,11 +133,45 @@ func (n ToolNames) filesOf(raw any) []fileRef {
 	return nil
 }
 
+// isPatch reports a call to cline's apply_patch, by the title cline 3.0.77
+// gives it: "apply_patch: <arguments JSON>".
+func isPatch(title *string) bool {
+	if title == nil {
+		return false
+	}
+	name, _, _ := strings.Cut(*title, ": ")
+	return name == "apply_patch"
+}
+
+// patchHeader is a line of a patch that names a file. cline reads one only at
+// the start of a line, and trims the path.
+var patchHeader = regexp.MustCompile(`(?m)^\*\*\* (?:Add File|Update File|Delete File|Move to):(.*)$`)
+
+// patchFiles are the files a patch writes, each with the whole patch as its
+// content, so the hooks check all of it.
+func patchFiles(raw any) []fileRef {
+	if in, ok := raw.(map[string]any); ok {
+		raw = in["input"]
+	}
+	patch, _ := raw.(string)
+	var files []fileRef
+	for _, header := range patchHeader.FindAllStringSubmatch(patch, -1) {
+		// JavaScript's trim drops U+FEFF too, TrimSpace does not.
+		path := strings.TrimSpace(strings.ReplaceAll(header[1], "\ufeff", ""))
+		files = append(files, fileRef{path: path, entry: map[string]any{"content": patch}})
+	}
+	return files
+}
+
 // Paths are the files a call's input names, for a caller that reports what a
 // call touched: cline gives the path only there.
 func (n ToolNames) Paths(input any) []string {
+	files := patchFiles(input)
+	if len(files) == 0 {
+		files = n.filesOf(input)
+	}
 	var paths []string
-	for _, f := range n.filesOf(input) {
+	for _, f := range files {
 		if f.path != "" {
 			paths = append(paths, f.path)
 		}

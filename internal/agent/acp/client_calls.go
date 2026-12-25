@@ -79,6 +79,14 @@ func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, stat
 	}
 }
 
+// correctKind makes cline's apply_patch an edit: cline offers it in place of its
+// editor to a GPT or Codex model, and reports it as kind other (B-139).
+func correctKind(kind *acpsdk.ToolKind, title *string) {
+	if kind != nil && *kind == acpsdk.ToolKindOther && isPatch(title) {
+		*kind = acpsdk.ToolKindEdit
+	}
+}
+
 // correctStatus marks a call failed when its output says so: cline reports an
 // edit it could not make as completed, with success false.
 func correctStatus(call *acpsdk.SessionToolCallUpdate) {

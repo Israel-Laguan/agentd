@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -312,6 +313,45 @@ func TestAnEditThatFailedInsideACompletedCallIsNoEvidence(t *testing.T) {
 		_ = c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: done})
 		if seen != want || (s.evidence() == 1) != success {
 			t.Errorf("success %v: status = %q, evidence = %d; want %q, and evidence only for a success", success, seen, s.evidence(), want)
+		}
+	}
+}
+
+// cline 3.0.77 asks this way for a GPT model's edits (B-139).
+func TestAPatchIsCheckedAsAWriteOfEveryFileItNames(t *testing.T) {
+	t.Parallel()
+	patch := "*** Begin Patch\n*** Add File: new.txt\n+*** Add File: text.txt\n*** Update File: a.go\r\n*** Move to: ../b.go\n@@\n-x\n+y\n*** Delete File: c.go\n*** End Patch"
+	for _, tc := range []struct {
+		input    any
+		readOnly bool
+		paths    []string
+		refused  string
+	}{
+		{input: map[string]any{"input": patch}, paths: []string{"new.txt", "a.go", "../b.go", "c.go"}},
+		{input: patch, paths: []string{"new.txt", "a.go", "../b.go", "c.go"}},
+		{input: map[string]any{"input": patch}, readOnly: true, refused: "the session is read-only"},
+		{input: "*** Delete File: \ufeff/etc/x", paths: []string{"/etc/x"}},
+		{input: map[string]any{"input": "no header"}, refused: "the path is unknown"},
+		{input: "no header", refused: "the path is unknown"},
+		{input: map[string]any{"input": "*** Add File: a.go\n+x\n*** Add File: \n+y"}, paths: []string{"a.go"}, refused: "the path is unknown"},
+	} {
+		c := &client{sessions: map[acpsdk.SessionId]*session{}}
+		hooks := &recorder{verdict: Verdict{Allow: true}}
+		s := c.open(context.Background(), "s", Request{Permit: hooks.permit, ReadOnly: tc.readOnly})
+		ask := acpsdk.ToolCallUpdate{ToolCallId: "p", Kind: acpsdk.Ptr(acpsdk.ToolKindOther), Title: acpsdk.Ptr("apply_patch: {...}"), RawInput: tc.input}
+		if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: ask}); err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, p := range hooks.calls() {
+			var args struct{ Path, Content string }
+			if err := json.Unmarshal([]byte(p.Args), &args); err != nil || p.Tool != "write" || !strings.Contains(args.Content, "*** ") {
+				t.Errorf("hooks saw %+v (%v); want a write with the patch as its content", p, err)
+			}
+			paths = append(paths, args.Path)
+		}
+		if !slices.Equal(paths, tc.paths) || s.refusal() != tc.refused {
+			t.Errorf("%v: hooks checked %q, refusal %q; want %q, %q", tc.input, paths, s.refusal(), tc.paths, tc.refused)
 		}
 	}
 }
