@@ -53,7 +53,7 @@ func (w *Worker) commitSucceeded(ctx context.Context, task models.Task, result s
 		return false
 	}
 	if err != nil || !result.Success {
-		w.handleFailedSandboxResult(ctx, task, result, err)
+		w.handleAgentFailure(ctx, task, failurePayload(result, err))
 		return false
 	}
 	// An ACP task makes no provider request of its own, so its completion is not

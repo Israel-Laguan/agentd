@@ -49,7 +49,11 @@ func (w *Worker) HandleGatewayError(ctx context.Context, task models.Task, err e
 		w.waitForProvider(ctx, task, err)
 		return
 	}
-	w.providerWaits.Delete(task.ID) // the waits in a row end with another error
+	w.providerWaits.Delete(task.ID)                   // the waits in a row end with another error
+	if errors.Is(err, models.ErrSandboxUnavailable) { // no retry can fix a missing jail (B-142)
+		w.failTerminal(ctx, task, err, models.TaskStateFailed)
+		return
+	}
 	if safety.ClassifiesAsBreakerFailure(err) {
 		if errors.Is(err, models.ErrLLMQuotaExceeded) {
 			if w.providerBreakers != nil {
