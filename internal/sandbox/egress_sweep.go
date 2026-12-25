@@ -48,17 +48,23 @@ func SweepEgressRuns() {
 	}
 	for _, entry := range entries {
 		if entry.IsDir() && strings.HasPrefix(entry.Name(), egressRunPrefix) {
-			sweepRunDir(filepath.Join(os.TempDir(), entry.Name()))
+			sweepRunDir(filepath.Join(os.TempDir(), entry.Name()), entry)
 		}
 	}
 }
 
-func sweepRunDir(dir string) {
-	root, err := os.OpenRoot(dir) // follows no link out of dir, which another user may have planted
+func sweepRunDir(dir string, entry os.DirEntry) {
+	root, err := os.OpenRoot(dir) // follows no link inside dir, which another user may have planted
 	if err != nil {
 		return
 	}
 	defer root.Close() //nolint:errcheck // nothing was written
+	// OpenRoot does follow a link put in dir's own place since it was listed.
+	listed, listErr := entry.Info()
+	opened, err := root.Stat(".")
+	if listErr != nil || err != nil || !os.SameFile(listed, opened) {
+		return
+	}
 	f, err := root.OpenFile(egressRunLock, os.O_RDWR, 0)
 	if err != nil {
 		return
