@@ -3,6 +3,7 @@ package worker
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"sync"
 
 	agentacp "agentd/internal/agent/acp"
@@ -132,13 +133,23 @@ func (e *acpAttemptEvidence) appendTouchedFiles(files []string, seen map[string]
 }
 
 // ACP does not require an exit code; only treat an explicitly reported,
-// nonzero code as a failed completed command.
+// nonzero code as a failed completed command. cline lists one result per
+// command, with success; opencode puts the code in metadata.exit (B-140).
 func nonzeroExit(output any) bool {
+	if results, ok := output.([]any); ok {
+		return slices.ContainsFunc(results, func(result any) bool {
+			fields, _ := result.(map[string]any)
+			return fields["success"] == false
+		})
+	}
 	fields, ok := output.(map[string]any)
 	if !ok {
 		return false
 	}
-	for _, key := range []string{"exitCode", "exit_code"} {
+	if meta, ok := fields["metadata"].(map[string]any); ok && nonzeroExit(meta) {
+		return true
+	}
+	for _, key := range []string{"exitCode", "exit_code", "exit"} {
 		switch n := fields[key].(type) {
 		case float64:
 			return n != 0
