@@ -174,9 +174,10 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 	agent := ACPAgent{
 		Driver: driver, Tools: preset.Tools, Store: w.store, ProjectID: project.ID,
 		Sessions: w.acp.Sessions, MCPURL: w.acp.MCPURL,
-		Permit:   timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
-		Scrub:    w.sandboxScrubber,
-		Timeline: timeline, Workspace: project.WorkspacePath, Since: w.firstRunAt(ctx, task.ID),
+		Permit:     timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
+		Scrub:      w.sandboxScrubber,
+		OnToolCall: func(c acpToolCall) { w.recordToolCall(ctx, task, c) },
+		Timeline:   timeline, Workspace: project.WorkspacePath, Since: w.firstRunAt(ctx, task.ID),
 	}
 	started = time.Now()
 	res, err := agent.Call(ctx, req)

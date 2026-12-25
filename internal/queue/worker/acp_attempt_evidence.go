@@ -18,14 +18,17 @@ type acpAttemptCall struct {
 	input, output any
 	content       []acp.ToolCallContent
 	locations     []acp.ToolCallLocation
+	reported      bool
 }
 
 type acpAttemptEvidence struct {
 	tools agentacp.ToolNames // how the agent names a file in a call's input
-	mu    sync.Mutex
-	calls map[acp.ToolCallId]*acpAttemptCall
-	order []acp.ToolCallId
-	plan  string
+	// onCall, when set, gets each call once: when it ends, or from finish.
+	onCall func(acpToolCall)
+	mu     sync.Mutex
+	calls  map[acp.ToolCallId]*acpAttemptCall
+	order  []acp.ToolCallId
+	plan   string
 }
 
 type acpAttemptFacts struct {
@@ -33,7 +36,15 @@ type acpAttemptFacts struct {
 	Plan            string
 }
 
+// record keeps what an update says, and reports the call it ends.
 func (e *acpAttemptEvidence) record(u acp.SessionUpdate) {
+	if id := e.note(u); id != "" {
+		e.report(id, false)
+	}
+}
+
+// note returns the id of the call u is about, or "".
+func (e *acpAttemptEvidence) note(u acp.SessionUpdate) acp.ToolCallId {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if u.Plan != nil {
@@ -54,7 +65,7 @@ func (e *acpAttemptEvidence) record(u acp.SessionUpdate) {
 		id, kind, status, title = c.ToolCallId, c.Kind, c.Status, c.Title
 		input, output, content, locations = c.RawInput, c.RawOutput, c.Content, c.Locations
 	} else {
-		return
+		return ""
 	}
 	if e.calls == nil {
 		e.calls = make(map[acp.ToolCallId]*acpAttemptCall)
@@ -86,6 +97,7 @@ func (e *acpAttemptEvidence) record(u acp.SessionUpdate) {
 	if locations != nil {
 		c.locations = locations
 	}
+	return id
 }
 
 func (e *acpAttemptEvidence) result() acpAttemptFacts {
@@ -95,7 +107,7 @@ func (e *acpAttemptEvidence) result() acpAttemptFacts {
 	seen := map[string]bool{}
 	for _, id := range e.order {
 		c := e.calls[id]
-		if c.status == acp.ToolCallStatusFailed || (c.kind == acp.ToolKindExecute && c.status == acp.ToolCallStatusCompleted && nonzeroExit(c.output)) {
+		if c.failed() {
 			input, _ := json.Marshal(c.input)
 			output, _ := json.Marshal(c.output)
 			content, _ := json.Marshal(c.content)
@@ -111,6 +123,22 @@ func (e *acpAttemptEvidence) appendTouchedFiles(files []string, seen map[string]
 	if (c.status != acp.ToolCallStatusCompleted && c.status != acp.ToolCallStatusInProgress) || (c.kind != acp.ToolKindEdit && c.kind != acp.ToolKindDelete && c.kind != acp.ToolKindMove) {
 		return files
 	}
+	for _, path := range e.paths(c) {
+		if path != "" && !seen[path] {
+			seen[path] = true
+			files = append(files, path)
+		}
+	}
+	return files
+}
+
+// failed reports a call that failed, or a command that says it did.
+func (c *acpAttemptCall) failed() bool {
+	return c.status == acp.ToolCallStatusFailed || (c.kind == acp.ToolKindExecute && c.status == acp.ToolCallStatusCompleted && nonzeroExit(c.output))
+}
+
+// paths are the files a file call names.
+func (e *acpAttemptEvidence) paths(c *acpAttemptCall) []string {
 	var paths []string
 	for _, loc := range c.locations {
 		paths = append(paths, loc.Path)
@@ -123,13 +151,7 @@ func (e *acpAttemptEvidence) appendTouchedFiles(files []string, seen map[string]
 	if len(paths) == 0 {
 		paths = e.tools.Paths(c.input)
 	}
-	for _, path := range paths {
-		if path != "" && !seen[path] {
-			seen[path] = true
-			files = append(files, path)
-		}
-	}
-	return files
+	return paths
 }
 
 // ACP does not require an exit code; only treat an explicitly reported,

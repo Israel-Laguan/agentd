@@ -247,7 +247,7 @@ func NewWorker(
 		budgetTracker = gateway.NewBudgetTracker(opts.TokenBudget)
 	}
 	w := newWorkerCore(store, gw, sb, breaker, sink, scrubber, budgetTracker, opts)
-	w.hooks = buildCoreHooks(opts, sink, scrubber, store)
+	w.hooks = buildCoreHooks(opts, sink, scrubber)
 	w.batcher = NewTaskBatcher(opts.Batching, w)
 	w.batcher.manifest = planning.NewToolManifest(opts.ToolManifest)
 	w.batcher.capabilities = opts.Capabilities

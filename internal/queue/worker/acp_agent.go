@@ -52,6 +52,8 @@ type ACPAgent struct {
 	Since     time.Time
 	// Timeline, when set, records the session's updates (T-061).
 	Timeline *timelineRecorder
+	// OnToolCall, when set, gets each tool call the agent made, once.
+	OnToolCall func(acpToolCall)
 	// Scrub, when set, redacts the agent's text before a failure quotes it.
 	Scrub sandbox.Scrubber
 }
@@ -75,7 +77,7 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 	path, remove := a.Sessions.Add(session.HTTPHandler())
 	defer remove()
 	repaired := false
-	evidence := acpAttemptEvidence{tools: a.Tools}
+	evidence := acpAttemptEvidence{tools: a.Tools, onCall: a.OnToolCall}
 	onUpdate := evidence.record
 	var onRefusal func(acp.Permission, acp.Verdict)
 	if a.Timeline != nil {
@@ -100,6 +102,7 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 			return repairPrompt
 		},
 	})
+	evidence.finish()
 	tokens := 0
 	facts := evidence.result()
 	if run.Usage != nil {

@@ -41,6 +41,8 @@ type Step struct {
 	Tool *Tool `json:"tool,omitempty"`
 	// Did reports a tool call of this kind that ran and completed.
 	Did acp.ToolKind `json:"did,omitempty"`
+	// Call reports a tool call with its input, status and output.
+	Call *ToolCall `json:"call,omitempty"`
 	// Usage reports this turn's token counts, as an agent's PromptResponse does.
 	Usage *acp.Usage `json:"usage,omitempty"`
 	// Unverified ends the turn normally, but says in _meta why the work is not
@@ -62,6 +64,16 @@ type Step struct {
 type Tool struct {
 	Name string `json:"name"`
 	Args any    `json:"args,omitempty"`
+}
+
+// ToolCall is the tool call a Call step reports. With no Status it is started
+// and never finished, as when an agent is stopped in the middle of a call.
+type ToolCall struct {
+	Kind      acp.ToolKind       `json:"kind"`
+	Title     string             `json:"title,omitempty"`
+	RawInput  any                `json:"raw_input,omitempty"`
+	RawOutput any                `json:"raw_output,omitempty"`
+	Status    acp.ToolCallStatus `json:"status,omitempty"`
 }
 
 // Permission is the tool call a Permission step asks about.
