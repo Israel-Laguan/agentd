@@ -7,7 +7,9 @@ import (
 	"time"
 
 	agentacp "agentd/internal/agent/acp"
+	"agentd/internal/gateway/route"
 	"agentd/internal/models"
+	"agentd/internal/queue/runaudit"
 
 	acp "github.com/coder/acp-go-sdk"
 )
@@ -15,8 +17,10 @@ import (
 // acpToolCall is one tool call an ACP agent made, as its updates describe it.
 type acpToolCall struct {
 	id, tool, path string
+	args           string // the input as JSON, for the audit log's hash
 	status         string // "ok" or "failed"
 	resultBytes    int
+	elapsed        time.Duration
 }
 
 // toolCallRecorder is a store that keeps one row per tool call.
@@ -44,7 +48,7 @@ func (e *acpAttemptEvidence) report(id acp.ToolCallId, over bool) {
 		return
 	}
 	c.reported = true
-	call := acpToolCall{id: string(id), tool: agentacp.ToolName(c.kind, c.title), status: "ok", resultBytes: c.resultBytes()}
+	call := acpToolCall{id: string(id), tool: agentacp.ToolName(c.kind, c.title), args: marshal(c.input), status: "ok", resultBytes: c.resultBytes(), elapsed: time.Since(c.started)}
 	if c.status != acp.ToolCallStatusCompleted || c.failed() {
 		call.status = "failed"
 	}
@@ -63,12 +67,17 @@ func (c *acpAttemptCall) resultBytes() int {
 	return len(toolOutput(&acp.SessionToolCallUpdate{RawOutput: c.output, Content: c.content}))
 }
 
-// recordToolCall stores one row for the tool use report (B-119). It keeps no
-// arguments or output, and a row that cannot be stored does not fail the task.
-func (w *Worker) recordToolCall(ctx context.Context, task models.Task, c acpToolCall) {
+// recordToolCall stores one row for the tool use report (B-119) and one record
+// in the audit log (B-132). Neither holds arguments or output, and a write that
+// fails does not fail the task.
+func (w *Worker) recordToolCall(ctx context.Context, task models.Task, agent string, c acpToolCall) {
 	if w.sandboxScrubber != nil {
 		c.tool, c.path = w.sandboxScrubber.Scrub(c.tool), w.sandboxScrubber.Scrub(c.path)
 	}
+	w.auditLogger.RecordToolDispatch(runaudit.AuditRecord{
+		TaskID: task.ID, ProjectID: task.ProjectID, Provider: route.KindACP, Agent: agent, CallID: c.id,
+		ToolName: c.tool, Path: c.path, ArgsHash: runaudit.HashArgs(c.args), ResultStatus: c.status, ElapsedMs: c.elapsed.Milliseconds(),
+	})
 	rec, ok := w.store.(toolCallRecorder)
 	if !ok || task.ID == "" {
 		return

@@ -76,6 +76,14 @@ type ToolCall struct {
 	Status    acp.ToolCallStatus `json:"status,omitempty"`
 }
 
+// toolCall is the call a Did or a Call step reports, or nil.
+func (s Step) toolCall() *ToolCall {
+	if s.Did != "" {
+		return &ToolCall{Kind: s.Did, Title: "did " + string(s.Did), Status: acp.ToolCallStatusCompleted}
+	}
+	return s.Call
+}
+
 // Permission is the tool call a Permission step asks about.
 type Permission struct {
 	Kind     acp.ToolKind `json:"kind"`

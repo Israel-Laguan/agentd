@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	agentacp "agentd/internal/agent/acp"
 
@@ -18,12 +19,13 @@ type acpAttemptCall struct {
 	input, output any
 	content       []acp.ToolCallContent
 	locations     []acp.ToolCallLocation
+	started       time.Time
 	reported      bool
 }
 
 type acpAttemptEvidence struct {
 	tools agentacp.ToolNames // how the agent names a file in a call's input
-	// onCall, when set, gets each call once: when it ends, or from finish.
+	// onCall, when set, gets each call once: when it ends, or from result.
 	onCall func(acpToolCall)
 	mu     sync.Mutex
 	calls  map[acp.ToolCallId]*acpAttemptCall
@@ -72,7 +74,7 @@ func (e *acpAttemptEvidence) note(u acp.SessionUpdate) acp.ToolCallId {
 	}
 	c := e.calls[id]
 	if c == nil {
-		c = &acpAttemptCall{}
+		c = &acpAttemptCall{started: time.Now()}
 		e.calls[id] = c
 		e.order = append(e.order, id)
 	}
@@ -100,7 +102,9 @@ func (e *acpAttemptEvidence) note(u acp.SessionUpdate) acp.ToolCallId {
 	return id
 }
 
+// result is called once the run is over, and reports the calls that never ended.
 func (e *acpAttemptEvidence) result() acpAttemptFacts {
+	e.finish()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	facts := acpAttemptFacts{Plan: e.plan}
@@ -134,7 +138,10 @@ func (e *acpAttemptEvidence) appendTouchedFiles(files []string, seen map[string]
 
 // failed reports a call that failed, or a command that says it did.
 func (c *acpAttemptCall) failed() bool {
-	return c.status == acp.ToolCallStatusFailed || (c.kind == acp.ToolKindExecute && c.status == acp.ToolCallStatusCompleted && nonzeroExit(c.output))
+	if c.kind == acp.ToolKindExecute && c.status == acp.ToolCallStatusCompleted {
+		return nonzeroExit(c.output)
+	}
+	return c.status == acp.ToolCallStatusFailed
 }
 
 // paths are the files a file call names.

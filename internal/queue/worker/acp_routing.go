@@ -176,7 +176,7 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 		Sessions: w.acp.Sessions, MCPURL: w.acp.MCPURL,
 		Permit:     timeline.Permit(ACPPermitter(task, taskHooks, w.hooks)),
 		Scrub:      w.sandboxScrubber,
-		OnToolCall: func(c acpToolCall) { w.recordToolCall(ctx, task, c) },
+		OnToolCall: func(c acpToolCall) { w.recordToolCall(ctx, task, d.Agent, c) },
 		Timeline:   timeline, Workspace: project.WorkspacePath, Since: w.firstRunAt(ctx, task.ID),
 	}
 	started = time.Now()

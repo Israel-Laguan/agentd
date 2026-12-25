@@ -3,8 +3,6 @@ package runaudit
 import (
 	"log/slog"
 	"time"
-
-	"agentd/internal/agent/hooks"
 )
 
 // AuditLogger writes structured audit records when enabled.
@@ -23,70 +21,17 @@ func (l *AuditLogger) Enabled() bool {
 	return l != nil && l.enabled && l.sink != nil
 }
 
-// RecordToolDispatch writes a tool dispatch audit record.
-func (l *AuditLogger) RecordToolDispatch(ctx hooks.HookContext, tr hooks.ToolResult, verdicts []string, tokenAfter int) {
+// RecordToolDispatch writes a tool call audit record.
+func (l *AuditLogger) RecordToolDispatch(rec AuditRecord) {
 	if !l.Enabled() {
 		return
 	}
-	elapsed := time.Since(ctx.Timestamp).Milliseconds()
-	if tr.ElapsedMs > 0 {
-		elapsed = tr.ElapsedMs
-	}
-	status := auditResultStatus(ctx, tr)
-	rec := AuditRecord{
-		TaskID:           ctx.SessionID,
-		ProjectID:        ctx.ProjectID,
-		Provider:         ctx.Provider,
-		TokenUsage:       nonNegativeDelta(tokenAfter, ctx.TokenCountBefore),
-		SessionID:        ctx.SessionID,
-		TurnID:           ctx.TurnID,
-		ToolName:         ctx.ToolName,
-		ArgsHash:         HashArgs(ctx.Args),
-		ResultStatus:     status,
-		ElapsedMs:        elapsed,
-		HookVerdicts:     append([]string(nil), verdicts...),
-		TokenCountBefore: ctx.TokenCountBefore,
-		TokenCountAfter:  tokenAfter,
-		Timestamp:        time.Now().UTC(),
-	}
+	rec.Timestamp = time.Now().UTC()
 	if err := l.sink.WriteAudit(rec); err != nil {
 		slog.Warn("structured audit write failed",
 			"record_type", RecordTypeToolDispatch,
-			"session_id", rec.SessionID,
-			"turn_id", rec.TurnID,
+			"task_id", rec.TaskID,
 			"tool_name", rec.ToolName,
-			"error", err,
-		)
-	}
-}
-
-// RecordHistoryEdit writes a history edit audit record.
-func (l *AuditLogger) RecordHistoryEdit(rec HistoryEditRecord) {
-	if !l.Enabled() {
-		return
-	}
-	rec.Timestamp = time.Now().UTC()
-	if err := l.sink.WriteHistoryEdit(rec); err != nil {
-		slog.Warn("structured audit write failed",
-			"record_type", RecordTypeHistoryEdit,
-			"session_id", rec.SessionID,
-			"turn_id", rec.TurnID,
-			"error", err,
-		)
-	}
-}
-
-// RecordTurnSnapshot writes a turn-boundary context snapshot.
-func (l *AuditLogger) RecordTurnSnapshot(rec TurnSnapshotRecord) {
-	if !l.Enabled() {
-		return
-	}
-	rec.Timestamp = time.Now().UTC()
-	if err := l.sink.WriteTurnSnapshot(rec); err != nil {
-		slog.Warn("structured audit write failed",
-			"record_type", RecordTypeTurnSnapshot,
-			"session_id", rec.SessionID,
-			"turn_id", rec.TurnID,
 			"error", err,
 		)
 	}
@@ -110,14 +55,4 @@ func (l *AuditLogger) RecordTaskEvent(rec TaskAuditRecord) {
 			"error", err,
 		)
 	}
-}
-
-func auditResultStatus(ctx hooks.HookContext, tr hooks.ToolResult) string {
-	if ctx.ResultStatusSet {
-		return ctx.ResultStatus.String()
-	}
-	if tr.Status != 0 {
-		return tr.Status.String()
-	}
-	return hooks.ToolStatusSuccess.String()
 }

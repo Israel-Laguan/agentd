@@ -102,7 +102,6 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 			return repairPrompt
 		},
 	})
-	evidence.finish()
 	tokens := 0
 	facts := evidence.result()
 	if run.Usage != nil {

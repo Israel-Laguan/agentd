@@ -191,10 +191,8 @@ func (a *agent) run(ctx context.Context, session acp.SessionId, step Step) (acp.
 		return a.ask(ctx, session, *step.Permission)
 	case step.Tool != nil:
 		return "", a.callTool(ctx, session, *step.Tool)
-	case step.Did != "":
-		return "", a.call(ctx, session, ToolCall{Kind: step.Did, Title: "did " + string(step.Did), Status: acp.ToolCallStatusCompleted})
-	case step.Call != nil:
-		return "", a.call(ctx, session, *step.Call)
+	case step.toolCall() != nil:
+		return "", a.call(ctx, session, *step.toolCall())
 	case step.Next != nil:
 		a.mu.Lock()
 		a.next[session] = step.Next
