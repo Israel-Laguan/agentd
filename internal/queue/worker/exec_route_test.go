@@ -15,6 +15,7 @@ import (
 	"agentd/internal/gateway/spec"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
+	"agentd/internal/sandbox"
 	"agentd/internal/testutil"
 )
 
@@ -158,5 +159,21 @@ func TestHealingHandoffShowsTheAgentsError(t *testing.T) {
 		if !strings.Contains(store.subtasks[0].Description, want) {
 			t.Errorf("human task = %q, want %q in it", store.subtasks[0].Description, want)
 		}
+	}
+}
+
+// The failure reaches the human task without the secrets in it.
+func TestHealingHandoffScrubsTheAgentsError(t *testing.T) {
+	t.Parallel()
+	w, store, task, _, _, _, _ := acpFixture(t, "a", false)
+	w.sandboxScrubber = sandbox.NewScrubber([]string{`custom-secret-[a-z]+`})
+	w.tuner = planning.NewParameterTuner(config.HealingConfig{Enabled: true, Steps: []string{config.HealingStepHumanHandoff}})
+	w.handleAgentFailure(context.Background(), task, "agent error: 401 for key custom-secret-abc")
+	children, err := store.ListChildTasks(context.Background(), task.ID)
+	if err != nil || len(children) != 1 {
+		t.Fatalf("children = %v, %v; want the human task", children, err)
+	}
+	if got := children[0].Description; !strings.Contains(got, "401 for key") || strings.Contains(got, "custom-secret") {
+		t.Fatalf("human task = %q, want the error without the key", got)
 	}
 }

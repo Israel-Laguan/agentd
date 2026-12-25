@@ -76,6 +76,9 @@ func (w *Worker) commitSucceeded(ctx context.Context, task models.Task, result s
 }
 
 func (w *Worker) handleAgentFailure(ctx context.Context, task models.Task, payload string) {
+	if w.sandboxScrubber != nil { // it goes to events, the split stage's provider and human tasks
+		payload = w.sandboxScrubber.Scrub(payload)
+	}
 	retried, err := w.store.IncrementRetryCount(ctx, task.ID, task.UpdatedAt)
 	if err != nil {
 		w.Emit(ctx, task, "ERROR", err.Error())

@@ -125,6 +125,12 @@ func TestLoadRefusesAHealingLadderThatCannotWork(t *testing.T) {
 	}
 }
 
+func TestLoadIgnoresTheLadderWhenHealingIsDisabled(t *testing.T) {
+	if _, err := loadConfigBody(t, acpAgentYAML+"healing:\n  enabled: false\n  upgrade_model: gone\n  steps: [upgrade_model]\n"); err != nil {
+		t.Fatalf("Load() error = %v, want none", err)
+	}
+}
+
 func TestHealingConfig_MaxHealingTasks(t *testing.T) {
 	cfg := HealingConfig{
 		Enabled:         true,

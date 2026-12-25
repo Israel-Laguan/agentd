@@ -152,7 +152,7 @@ Two kinds of error make a task wait, with no retry spent:
 - **Quota or rate limit:** a `429`, "rate limit", "quota", or a text from `quota_errors`.
 - **Outage while the agent works on a prompt:** a `5xx` status, a refused or reset connection, a timeout, or a model that sends nothing. The same error while the agent starts its session is an ordinary failure and spends a retry.
 
-The task goes back to `READY` and is not started before its wait is over. The wait is stored, so a restart keeps it. The scheduler does not have to be enabled. Assigning the task to another agent ends the wait. To make that switch the agent that runs it, assign a profile whose id is the agent's name under `agents`; any other profile keeps the stage's route.
+The task goes back to `READY` and is not started before its wait is over. The wait is stored, so a restart keeps it. The scheduler does not have to be enabled. Assigning the task to another agent ends the wait. To make that switch the agent that runs it, assign a profile whose id is the name of a `kind: acp` agent under `agents`; any other profile keeps the stage's route. The attempt after the healing ladder's `upgrade_model` step always runs on the `healing.upgrade_model` agent. A wait spends no retry, so assigning another agent does not skip that attempt.
 
 - **Length:** 1 minute, doubled each time up to 30 minutes. If the error says how long to wait, such as `retry after 1h0m0s`, a longer time from there is used.
 - **End:** at the next such error after 8 waits in a row, about 2 hours, or when the error asks for more than 24 hours, the task is `BLOCKED` with a human task. With `healing.enabled: false` it is `FAILED`. A daemon restart starts the count again.

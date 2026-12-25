@@ -29,3 +29,17 @@ func TestCancelRegistry(t *testing.T) {
 		t.Fatal("Cancel() after deregister = true")
 	}
 }
+
+// A stop that arrives after the task's next run registered finds only that run,
+// so the next run's start must end the old one.
+func TestCancelRegistryANewRunEndsTheOldOne(t *testing.T) {
+	canceller := NewCancelRegistry()
+	old, cancelOld := context.WithCancel(context.Background())
+	next, cancelNext := context.WithCancel(context.Background())
+	defer cancelNext()
+	defer canceller.Register("task", cancelOld)()
+	defer canceller.Register("task", cancelNext)()
+	if old.Err() == nil || next.Err() != nil {
+		t.Fatalf("old run = %v, next run = %v; want only the old one cancelled", old.Err(), next.Err())
+	}
+}

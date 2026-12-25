@@ -27,13 +27,17 @@ func NewCancelRegistry() *CancelRegistry {
 
 // Register makes a run cancellable until the returned func is called. That func
 // removes only this run: a stopped agent takes time to exit, and the task's
-// next run may have registered by then.
+// next run may have registered by then. A new run cancels the one it replaces,
+// so a stop that comes late cannot leave the old agent running (B-135).
 func (c *CancelRegistry) Register(taskID string, cancel context.CancelFunc) func() {
 	if c == nil || taskID == "" || cancel == nil {
 		return func() {}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if old := c.cancels[taskID]; old != nil {
+		(*old)()
+	}
 	run := &cancel
 	c.cancels[taskID] = run
 	return func() {

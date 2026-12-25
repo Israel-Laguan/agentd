@@ -167,8 +167,12 @@ func loadHealingConfig(v *viper.Viper) HealingConfig {
 }
 
 // validateHealing refuses a ladder that could not do what it says: an unknown
-// step, or an upgrade to something that cannot run a task.
+// step, or an upgrade to something that cannot run a task. A disabled ladder is
+// never used, so its settings may be stale.
 func validateHealing(cfg HealingConfig, routes route.Table) error {
+	if !cfg.Enabled {
+		return nil
+	}
 	if cfg.UpgradeModel != "" && routes.Agents[cfg.UpgradeModel].Kind != route.KindACP {
 		return fmt.Errorf("healing.upgrade_model: %q is not an acp agent; give the name of one under agents", cfg.UpgradeModel)
 	}
