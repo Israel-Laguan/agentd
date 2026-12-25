@@ -205,6 +205,7 @@ func buildAPIServer(store models.KanbanStore, deps runtimeDeps, cfg config.Confi
 	stash := &frontdesk.FileStash{Dir: cfg.UploadsDir, StashThreshold: cfg.Gateway.Truncation.StashThreshold}
 	board, _ := any(store).(models.KanbanBoardContract)
 	tasks := services.NewTaskService(store, board)
+	tasks.Canceller = deps.canceller
 	system := services.NewSystemService(summarizer, breakerProbe{breaker: deps.breaker})
 	aiUsage := newAIUsageService(store, deps)
 	system.Resetter = breakerProbe{breaker: deps.breaker}
@@ -221,7 +222,9 @@ func buildAPIServer(store models.KanbanStore, deps runtimeDeps, cfg config.Confi
 	}
 	var mcpHandler http.Handler
 	if cfg.MCP.Enabled && (cfg.MCP.Transport == "http" || cfg.MCP.Transport == "both") {
-		mcpHandler = mcp.New(store).HTTPHandler()
+		board := mcp.New(store)
+		board.Canceller = deps.canceller
+		mcpHandler = board.HTTPHandler()
 	}
 	return api.NewServer(api.ServerDeps{Addr: cfg.API.Address, Store: store, Gateway: deps.gateway, Bus: deps.bus, Project: deps.project, Tasks: tasks, System: system, AIUsage: aiUsage, Summarizer: summarizer, FileStash: stash, Truncator: cfg.Gateway.TruncatorImpl(deps.gateway, deps.breaker), Budget: cfg.Gateway.Truncator.MaxInputChars, Retriever: retriever, MaterializeToken: cfg.API.MaterializeToken, AllowedHosts: cfg.API.AllowedHosts, UIOrigin: cfg.API.UIOrigin, ProviderConfigs: providers, MCPHandler: mcpHandler, Scrubber: sandbox.NewScrubber(cfg.Sandbox.ScrubPatterns), MaxTasksPerPhase: cfg.Gateway.MaxTasksPerPhase}), nil
 }

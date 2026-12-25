@@ -32,6 +32,8 @@ type Server struct {
 	// project scopes the board reads to one project; empty on the
 	// daemon-wide server, which sees the whole board.
 	project string
+	// Canceller, when set, stops the run of a task moved out of RUNNING.
+	Canceller models.TaskCanceller
 }
 
 // New creates a new MCP board-export server backed by the given store.
@@ -140,9 +142,13 @@ func (s *Server) registerUpdateTaskState() {
 		if !task.CanMoveTo(next) {
 			return errorResult(fmt.Errorf("invalid transition %s -> %s", task.State, next)), nil, nil
 		}
+		before := task.State // GetTask may return a live pointer
 		updated, err := s.store.UpdateTaskState(ctx, task.ID, task.UpdatedAt, next)
 		if err != nil {
 			return errorResult(err), nil, nil
+		}
+		if s.Canceller != nil && before == models.TaskStateRunning && updated.State != models.TaskStateRunning {
+			s.Canceller.Cancel(updated.ID)
 		}
 		out := map[string]any{"status": "ok", "task_id": updated.ID, "state": string(updated.State)}
 		return textResult(out), out, nil

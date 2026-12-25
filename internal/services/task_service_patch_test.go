@@ -57,3 +57,54 @@ func TestTaskService_PatchTask_TaskNotFound(t *testing.T) {
 		t.Fatalf("expected ErrTaskNotFound, got %v", err)
 	}
 }
+
+type spyCanceller struct{ ids []string }
+
+func (c *spyCanceller) Cancel(id string) bool {
+	c.ids = append(c.ids, id)
+	return true
+}
+
+// B-135: a person's write that takes a task out of RUNNING stops its run; any
+// other write, or one the store refuses, leaves runs alone.
+func TestTaskService_StopsTheRunOfATaskMovedOutOfRunning(t *testing.T) {
+	failed, desc := models.TaskStateFailed, "new"
+	ctx := context.Background()
+	patch := func(state *models.TaskState) func(*services.TaskService) error {
+		return func(s *services.TaskService) error {
+			_, err := s.PatchTask(ctx, "task-1", state, &desc)
+			return err
+		}
+	}
+	for name, tc := range map[string]struct {
+		from models.TaskState
+		do   func(*services.TaskService) error
+		want int
+	}{
+		"patch state": {models.TaskStateRunning, patch(&failed), 1},
+		"update state": {models.TaskStateRunning, func(s *services.TaskService) error {
+			_, err := s.UpdateTaskState(ctx, "task-1", failed)
+			return err
+		}, 1},
+		"split": {models.TaskStateRunning, func(s *services.TaskService) error {
+			_, _, err := s.Split(ctx, "task-1", []models.DraftTask{{Title: "a"}})
+			return err
+		}, 1},
+		"description only": {models.TaskStateRunning, patch(nil), 0},
+		"not running":      {models.TaskStateReady, patch(&failed), 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store, full := newStore()
+			store.getTask = &models.Task{BaseEntity: models.BaseEntity{ID: "task-1", UpdatedAt: time.Now().UTC()}, State: tc.from}
+			spy := &spyCanceller{}
+			svc := services.NewTaskService(full, nil)
+			svc.Canceller = spy
+			if err := tc.do(svc); err != nil {
+				t.Fatal(err)
+			}
+			if len(spy.ids) != tc.want || tc.want == 1 && spy.ids[0] != "task-1" {
+				t.Fatalf("cancelled = %v, want %d", spy.ids, tc.want)
+			}
+		})
+	}
+}

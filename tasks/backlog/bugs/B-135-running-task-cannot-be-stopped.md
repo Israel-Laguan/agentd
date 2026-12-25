@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | backlog |
+| Status | done |
 | Priority | P1 |
 | Sprint | backlog (found by the agenth end-to-end test, 2026-12-24) |
 | Severity | major |
@@ -35,3 +35,9 @@ A person who marks a running task `FAILED` sees it stopped on the board, but the
 - `releaseParent` sets every live task to `READY` once a plan exists. The planner in the test was a mock, so a real one may ask a question instead, which leaves the task waiting.
 - Smallest fix: cancel the run when `PATCH` moves a task out of `RUNNING`. Then `FAILED` is the stop action, and a comment stays a change of plan.
 - Test that the run's process group is gone, not only the task's state.
+
+## Resolution
+
+Done on `feat/s24-pr02`. `PATCH`, a split and the MCP tool `board.update_task_state` stop the run when they move a task out of `RUNNING`. A task stopped between its claim and its run never starts an agent. A comment stays a change of plan.
+
+The Go test checks that the run ends and its jail is closed with the fake agent. The process group on a real agent was not checked.

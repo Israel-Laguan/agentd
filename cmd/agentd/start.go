@@ -57,6 +57,7 @@ func runStartCommand(cmd *cobra.Command, opts *rootOptions, startOpts *startOpti
 	if err != nil {
 		return fmt.Errorf("build daemon and API server: %w", err)
 	}
+	defer daemon.Stop() //nolint:errcheck // the process is ending
 
 	listener, err := net.Listen("tcp", cfg.API.Address)
 	if err != nil {
@@ -76,7 +77,7 @@ func runStartCommand(cmd *cobra.Command, opts *rootOptions, startOpts *startOpti
 
 	// Start MCP server if enabled.
 	if cfg.MCP.Enabled {
-		startMCPServer(ctx, store, cfg.MCP)
+		startMCPServer(ctx, store, deps.canceller, cfg.MCP)
 	}
 
 	gate := newWarmupGate(apiServer.Handler)
@@ -95,10 +96,11 @@ func runStartCommand(cmd *cobra.Command, opts *rootOptions, startOpts *startOpti
 
 // startMCPServer launches the MCP board-export server for stdio transport.
 // HTTP transport is handled via buildAPIServer registering the handler on the mux.
-func startMCPServer(ctx context.Context, store models.KanbanStore, mcpCfg config.MCPConfig) {
+func startMCPServer(ctx context.Context, store models.KanbanStore, canceller models.TaskCanceller, mcpCfg config.MCPConfig) {
 	transport := mcpCfg.Transport
 	if transport == "stdio" || transport == "both" {
 		mcpServer := mcp.New(store)
+		mcpServer.Canceller = canceller
 		go func() {
 			if err := mcpServer.Run(ctx); err != nil {
 				slog.Error("mcp server: stdio transport failed", "error", err)

@@ -53,8 +53,12 @@ type skipGlobalBreakerSuccessKey struct{}
 // the plan explicitly classified as text-only runs read-only even on a writable
 // agent (SP-029), and a read-only agent that is handed a task that changes the
 // workspace cannot do it. An unclassified task (the field was omitted, or the
-// row predates the column) keeps write access.
+// row predates the column) keeps write access. It reports false for a task that
+// must not run.
 func (w *Worker) executionAccess(ctx context.Context, task models.Task, profile models.AgentProfile) (stage.WorkspaceAccess, bool) {
+	if fresh, err := w.store.GetTask(ctx, task.ID); err == nil && fresh != nil && fresh.State != models.TaskStateRunning {
+		return stage.AccessNone, false // a person stopped it before this run could be cancelled (B-135)
+	}
 	if profile.WorkspaceReadonly && task.RequiresWorkspaceChange {
 		w.failTerminal(ctx, task, stage.ErrUnverifiedCompletion, models.TaskStateFailedRequiresHuman)
 		return stage.AccessNone, false

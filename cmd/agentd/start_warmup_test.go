@@ -22,7 +22,7 @@ type heldWarmup struct {
 	done    chan error
 }
 
-func startWithHeldWarmup(t *testing.T) *heldWarmup {
+func startWithHeldWarmup(t *testing.T, extraConfig string) *heldWarmup {
 	t.Helper()
 	h := &heldWarmup{release: make(chan struct{}), done: make(chan error, 1)}
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +42,7 @@ func startWithHeldWarmup(t *testing.T) *heldWarmup {
 	runCommand(t, context.Background(), "--home", home, "init")
 	h.addr = freeAddress(t)
 	configPath := filepath.Join(t.TempDir(), "agentd.yaml")
-	config := fmt.Sprintf("gateway:\n  order:\n  - openai\n  openai:\n    base_url: %q\napi:\n  address: %q\n", provider.URL+"/v1", h.addr)
+	config := fmt.Sprintf("gateway:\n  order:\n  - openai\n  openai:\n    base_url: %q\napi:\n  address: %q\n%s", provider.URL+"/v1", h.addr, extraConfig)
 	if err := os.WriteFile(configPath, []byte(config), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func (h *heldWarmup) wait(t *testing.T) error {
 // and every API call got "connection refused" for as long as the provider
 // took.
 func TestStart_HealthAnswersWhileWarmupRuns(t *testing.T) {
-	h := startWithHeldWarmup(t)
+	h := startWithHeldWarmup(t, "")
 	body := waitForHealth(t, "http://"+h.addr+"/health", 10*time.Second)
 	if warming, _ := body["warming_up"].(bool); !warming {
 		t.Errorf("/health during warmup = %v; want warming_up true", body)
@@ -85,7 +85,7 @@ func TestStart_HealthAnswersWhileWarmupRuns(t *testing.T) {
 // An interrupt (Ctrl-C, SIGTERM) while the warmup runs is a clean stop, not a
 // failed warmup: the CLI must not print the warmup hint and exit non-zero.
 func TestStart_InterruptDuringWarmupIsACleanStop(t *testing.T) {
-	h := startWithHeldWarmup(t)
+	h := startWithHeldWarmup(t, "")
 	waitForHealth(t, "http://"+h.addr+"/health", 10*time.Second)
 	h.cancel()
 	if err := h.wait(t); err != nil {
@@ -141,5 +141,32 @@ func closeOnce(ch chan struct{}) {
 	case <-ch:
 	default:
 		close(ch)
+	}
+}
+
+// B-120: nothing closed the worker on a stop, so each start with an acp agent
+// left its MCP socket's directory in TMPDIR.
+func TestStart_StopRemovesTheMCPSocketDirectory(t *testing.T) {
+	tmp, err := os.MkdirTemp("", "b120-") // short: a unix socket path has a length limit
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(tmp) })
+	t.Setenv("TMPDIR", tmp)
+	h := startWithHeldWarmup(t, "agents:\n  coder: {kind: acp, preset: opencode, model: opencode/big-pickle}\nstages:\n  exec.turn: {default: coder}\n")
+	waitForHealth(t, "http://"+h.addr+"/health", 10*time.Second)
+	dirs := func() []string {
+		found, _ := filepath.Glob(filepath.Join(tmp, "agentd-mcp-*"))
+		return found
+	}
+	if got := dirs(); len(got) != 1 {
+		t.Fatalf("socket directories while running = %v, want 1", got)
+	}
+	h.cancel()
+	if err := h.wait(t); err != nil {
+		t.Fatalf("start: %v", err)
+	}
+	if got := dirs(); len(got) != 0 {
+		t.Fatalf("socket directories after the stop = %v, want none", got)
 	}
 }
