@@ -35,5 +35,5 @@ Fix the findings below, which the T-093 scans report as warnings that do not blo
 Done on `feat/s24-pr03`, except the last point, which waits for the owner.
 
 - **Go 1.26.12:** `govulncheck` finds 0 vulnerabilities that the code can reach. Both Dockerfiles now pin that release, because they build with `GOTOOLCHAIN=local` and an older cached image would refuse `go.mod`.
-- **npm:** `npm audit` finds 0 in both packages. More had been published since the first scan: 21 in `web`, 7 in the root.
+- **npm:** `npm audit` finds 0 in both packages. `web` had grown from 2 to 21 since the first scan; the root still had 7.
 - **`katex` override in `package.json`:** `markdownlint` depends on an old `katex` with no fixed release in its range. Remove the override when `micromark-extension-math` accepts `katex` 0.19.
