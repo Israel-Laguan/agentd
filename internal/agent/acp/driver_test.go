@@ -210,6 +210,7 @@ func TestOutagesBehindTheAgentAreRecognized(t *testing.T) {
 	for _, msg := range []string{
 		"model API: 500 Internal Server Error: boom", "model API: 503 Service Unavailable: the API gave no reason",
 		`Post "http://127.0.0.1:1/v1/chat/completions": dial tcp 127.0.0.1:1: connect: connection refused`,
+		"read tcp 10.0.0.1:1234->10.0.0.2:443: i/o timeout",
 		"the model API sent nothing for 4m0s", "request failed with status code 502", "connect ECONNREFUSED 127.0.0.1:1", "Overloaded",
 	} {
 		if _, err := call(t, d, Request{}, fakeagent.Step{Error: msg}); !errors.Is(err, models.ErrLLMUnreachable) {

@@ -30,8 +30,9 @@ var outageError = regexp.MustCompile(`(?i)\b(?:http|status(?: code)?)[ :=]*5\d\d
 	`|connection (?:refused|reset by peer)|no such host|network is unreachable|(?:i/o|tls handshake) timeout|sent nothing for` +
 	`|\b(?:ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT)\b`)
 
-// filePath matches paths and URLs, whose words say nothing about the error.
-var filePath = regexp.MustCompile(`/[^\s"'\\]+`)
+// filePath matches paths and URLs, whose words say nothing about the error. It
+// needs two characters after the slash, to leave "i/o timeout" whole.
+var filePath = regexp.MustCompile(`/[^\s"'\\]{2,}`)
 
 // retryAfter finds "retry after 1h0m0s", "Retry-After: 30" or "try again in 5 minutes".
 var retryAfter = regexp.MustCompile(`(?i)(?:retry[ _-]?after|(?:retry|try again) in)["':= ]*((?:\d+(?:\.\d+)?\s*[a-z]*\s*)+)`)
@@ -88,8 +89,12 @@ func (p *process) fail(ctx context.Context, op string, err error) error {
 }
 
 func (p *process) quotaRefused(text string) bool {
-	lower := strings.ToLower(text)
-	return quotaError.MatchString(filePath.ReplaceAllString(text, "")) || slices.ContainsFunc(p.quotaErrors, func(own string) bool {
-		return strings.Contains(lower, strings.ToLower(own))
+	noPaths := filePath.ReplaceAllString(text, "")
+	return quotaError.MatchString(noPaths) || slices.ContainsFunc(p.quotaErrors, func(own string) bool {
+		in := noPaths
+		if strings.Contains(own, "/") {
+			in = text // the adapter names a URL or a path itself
+		}
+		return strings.Contains(strings.ToLower(in), strings.ToLower(own))
 	})
 }
