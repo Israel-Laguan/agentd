@@ -4,7 +4,7 @@
 # Run:    podman run --rm agentd-test
 # Run all tests non-root so permission-sensitive tests behave correctly.
 
-FROM golang:1.26-alpine AS tester
+FROM golang:1.26.12-alpine AS tester
 WORKDIR /src
 
 # Install sqlite libs so modernc.org/sqlite tests can run, and bash which the

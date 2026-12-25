@@ -67,9 +67,10 @@ podman run --rm agentd-test go test -v -run TestCLIFeatures ./cmd/agentd/
 
 ### Why the test image uses `GOTOOLCHAIN=local`
 
-`go.mod` declares `go 1.26.2` while the base image ships `go1.26.5`. Setting
 `GOTOOLCHAIN=local` prevents Go from attempting a network toolchain download and
-just uses the toolchain already in the image.
+just uses the toolchain already in the image. That toolchain must be at least the
+version in `go.mod`, so both Dockerfiles pin the same patch release: change them
+together.
 
 ## Lint
 
@@ -95,7 +96,7 @@ podman run --rm agentd-test sh -c '
 ## Quick reference
 
 ```bash
-make build          # go build -o bin/agentd ./cmd/agentd (host go; GOTOOLCHAIN=go1.26.2+auto may fetch 1.26.2)
+make build          # go build -o bin/agentd ./cmd/agentd (host go; GOTOOLCHAIN=go1.26.12+auto may fetch 1.26.12)
 make test           # go test ./... (requires non-root for permission tests)
 make lint-install   # install golangci-lint v2.12.2 locally
 make lint           # run golangci-lint v2
@@ -115,7 +116,7 @@ checks run commands through `/bin/bash`. If you rebuilt the test image from a
 it), those tests fail with this error. Rebuild from the committed `test/container/Dockerfile`,
 which installs `bash` via `apk add --no-cache sqlite-libs bash`.
 
-### `go: downloading go1.26.2 ... no such file or directory`
+### `go: downloading go1.26.12 ... no such file or directory`
 
 You are hitting the toolchain auto-downloader. Make sure `GOTOOLCHAIN=local` is
 set (it is baked into `test/container/Dockerfile`). If you override it, set it back:

@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | task |
-| Status | backlog |
+| Status | in-progress |
 | Priority | P2 |
 | Sprint | none (found by T-093, S24) |
 | Parent | none |
@@ -22,10 +22,18 @@ Fix the findings below, which the T-093 scans report as warnings that do not blo
 
 ## Done when
 
-- [ ] Go is on a patch release with every fix, in each place that names the version.
-- [ ] `npm audit` is clean in both packages, and the web checks pass.
+- [x] Go is on a patch release with every fix, in each place that names the version.
+- [x] `npm audit` is clean in both packages, and the web checks pass.
 - [ ] It is decided whether a finding should now block a pull request.
 
 ## Notes
 
 - `npm audit` says that `npm audit fix` covers every npm finding.
+
+## Resolution
+
+Done on `feat/s24-pr03`, except the last point, which waits for the owner.
+
+- **Go 1.26.12:** `govulncheck` finds 0 vulnerabilities that the code can reach. Both Dockerfiles now pin that release, because they build with `GOTOOLCHAIN=local` and an older cached image would refuse `go.mod`.
+- **npm:** `npm audit` finds 0 in both packages. More had been published since the first scan: 21 in `web`, 7 in the root.
+- **`katex` override in `package.json`:** `markdownlint` depends on an old `katex` with no fixed release in its range. Remove the override when `micromark-extension-math` accepts `katex` 0.19.

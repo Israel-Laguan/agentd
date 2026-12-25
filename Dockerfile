@@ -8,7 +8,7 @@
 # The default target is the production image. `--target dev` is the devenv
 # image (make dev-build): see the dev stage below.
 
-FROM golang:1.26-alpine AS source
+FROM golang:1.26.12-alpine AS source
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

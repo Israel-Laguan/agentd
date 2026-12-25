@@ -10,7 +10,7 @@ This project bakes compile/test/lint env into the Makefile. Local commands work 
 
 | Variable | Value |
 |---|---|
-| `GOTOOLCHAIN` | `go1.26.2+auto` |
+| `GOTOOLCHAIN` | `go1.26.12+auto` |
 | `GOMODCACHE` | `$(HOME)/go/pkg/mod` |
 | `GOCACHE` | `$(pwd)/.gocache` |
 
