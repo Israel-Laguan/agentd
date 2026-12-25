@@ -34,8 +34,8 @@ type ChatHandler struct {
 	Retriever *memory.Retriever
 }
 
-// chatRequest mirrors the OpenAI Chat Completions wire shape with two
-// agentd extensions (approved_scopes, files). We decode into our own struct
+// chatRequest mirrors the OpenAI Chat Completions wire shape with
+// agentd extensions (approved_scopes, approved_scope_label, files). We decode into our own struct
 // rather than openai.ChatCompletionNewParams because the SDK's request
 // types use param.Opt[T] / OfX union fields with omitzero semantics and do
 // not unmarshal cleanly from arbitrary JSON.
@@ -51,8 +51,10 @@ type chatRequest struct {
 	Tools      []json.RawMessage `json:"tools,omitempty"`
 	ToolChoice json.RawMessage   `json:"tool_choice,omitempty"`
 	// agentd extensions
-	ApprovedScopes []string   `json:"approved_scopes,omitempty"`
-	Files          []chatFile `json:"files,omitempty"`
+	ApprovedScopes []string `json:"approved_scopes,omitempty"`
+	// ApprovedScopeLabel is the label the scope clarification gave the approved scope.
+	ApprovedScopeLabel string     `json:"approved_scope_label,omitempty"`
+	Files              []chatFile `json:"files,omitempty"`
 }
 
 type chatFile struct {
@@ -99,7 +101,7 @@ func (h ChatHandler) Complete(w http.ResponseWriter, r *http.Request) {
 		h.completeStreaming(w, r, req, intent, files, ctx, log)
 		return
 	}
-	content, err := h.Planner.PlanContent(ctx, req.ApprovedScopes, intent, files)
+	content, err := h.Planner.PlanContent(ctx, req.scopes(), intent, files)
 	log.DebugContext(ctx, "chat intake: request completed",
 		"result", requestOutcome(err, content), "content_length", len(content),
 	)
@@ -207,7 +209,7 @@ func (h ChatHandler) completeStreaming(
 	writeFrame(chatChunkDelta{Role: "assistant"}, nil)
 
 	finishStop := finishReasonStop
-	content, err := h.Planner.PlanContent(ctx, req.ApprovedScopes, intent, files)
+	content, err := h.Planner.PlanContent(ctx, req.scopes(), intent, files)
 	outcome := requestOutcome(err, content)
 	switch {
 	case approvedScopeMessage(err) != "":

@@ -75,8 +75,8 @@ export function useChatSession(
         };
 
   const runChat = useCallback(
-    async (message: string, approvedScopes?: string[]) => {
-      const data = await sendChat(message, chatSettings, approvedScopes);
+    async (message: string, scope?: ChatScopeOption) => {
+      const data = await sendChat(message, chatSettings, scope && [scope.id], scope?.label);
       const assistant = assistantFromResponse(data);
       setMessages((p) => [...p, assistant]);
       applyChatResponse(data);
@@ -113,7 +113,7 @@ export function useChatSession(
     }
   };
 
-  const handleScopeSelect = async (scopeId: string, setIsTyping: (v: boolean) => void) => {
+  const handleScopeSelect = async (scope: ChatScopeOption, setIsTyping: (v: boolean) => void) => {
     setPendingScopeOptions([]);
     const originalMessage = lastUserMessageRef.current;
     if (!originalMessage) return;
@@ -121,14 +121,14 @@ export function useChatSession(
     const userMsg = {
       id: createMessageId(),
       role: "user" as const,
-      content: `[Scope selected: ${scopeId}]`,
+      content: `[Scope selected: ${scope.id}]`,
     };
     setMessages((p) => [...p, userMsg]);
     setIsTyping(true);
     clearStructuredUi();
 
     try {
-      await runChat(originalMessage, [scopeId]);
+      await runChat(originalMessage, scope);
     } catch (error) {
       console.error("Failed to send scope selection:", error);
       setMessages((p) => [

@@ -7,7 +7,7 @@ export function ChatScopeClarificationPanel({
   onSelect,
 }: {
   scopes: ChatScopeOption[];
-  onSelect: (scopeId: string) => void;
+  onSelect: (scope: ChatScopeOption) => void;
 }) {
   return (
     <div className="ml-10 flex flex-col gap-2">
@@ -17,7 +17,7 @@ export function ChatScopeClarificationPanel({
           <button
             key={scope.id}
             type="button"
-            onClick={() => onSelect(scope.id)}
+            onClick={() => onSelect(scope)}
             className="px-3 py-1.5 text-sm border border-text-dim rounded hover:border-text hover:text-text transition-all"
           >
             {scope.label || scope.id}

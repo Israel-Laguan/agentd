@@ -122,6 +122,9 @@ func (g *apiGateway) answerPlan(_ context.Context, intent string) (*models.Draft
 	if g.planErr != nil {
 		return nil, g.planErr
 	}
+	if g.planFor != nil {
+		return g.planFor(g.lastPlanSystem, intent), nil
+	}
 	if g.plan != nil {
 		return g.plan, nil
 	}
@@ -177,6 +180,7 @@ type apiGateway struct {
 	lastPlanIntent     string
 	lastPlanSystem     string
 	plan               *models.DraftPlan
+	planFor            func(system, intent string) *models.DraftPlan // wins over plan
 	planErr            error
 }
 

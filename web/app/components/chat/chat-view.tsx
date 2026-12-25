@@ -119,7 +119,7 @@ export function ChatView({
         {pendingScopeOptions.length > 0 && (
           <ChatScopeClarificationPanel
             scopes={pendingScopeOptions}
-            onSelect={(scopeId) => void handleScopeSelect(scopeId, setIsTyping)}
+            onSelect={(scope) => void handleScopeSelect(scope, setIsTyping)}
           />
         )}
 

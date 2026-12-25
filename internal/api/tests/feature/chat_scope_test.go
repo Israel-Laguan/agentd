@@ -9,6 +9,7 @@ import (
 	"agentd/internal/api"
 	"agentd/internal/bus"
 	"agentd/internal/frontdesk"
+	"agentd/internal/models"
 	"agentd/internal/stage/intake"
 )
 
@@ -63,6 +64,35 @@ func TestChatCompletionApprovedScopeSkipsAnalyzer(t *testing.T) {
 	}
 	if !strings.Contains(gw.lastPlanSystem, `Restrict planning to scope: "backend-api"`) {
 		t.Fatalf("plan system prompt missing the scope restriction: %q", gw.lastPlanSystem)
+	}
+}
+
+// Issue 170: "scope-1" says nothing about the scope, so a planner that never
+// sees its label describes the whole request. The fake model stands in for that:
+// it describes the scope it was told about, else everything the user wrote.
+func TestChatCompletionDescribesOnlyTheChosenScope(t *testing.T) {
+	const request170 = "Build a user authentication service and build a Stripe payment gateway"
+	for _, stream := range []string{"false", "true"} {
+		gw := newAPIGateway()
+		gw.planFor = func(system, intent string) *models.DraftPlan {
+			description := intent
+			if strings.Contains(system, `"scope-1", labelled "User authentication service"`) {
+				description = "User authentication service"
+			}
+			return &models.DraftPlan{ProjectName: "p", Description: description, Tasks: []models.DraftTask{{TempID: "a", Title: "t"}}}
+		}
+		store := newAPITestStore()
+		handler := api.NewHandler(api.ServerDeps{Store: store, Gateway: gw, Bus: bus.NewInProcess(), Summarizer: frontdesk.NewStatusSummarizer(store)})
+		body := `{"stream":` + stream + `,"messages":[{"role":"user","content":"` + request170 + `"}],"approved_scopes":["scope-1"],"approved_scope_label":"User authentication service"}`
+
+		resp := request(handler, http.MethodPost, "/v1/chat/completions", body)
+		assertStatus(t, resp, http.StatusOK)
+		if got := resp.Body.String(); !strings.Contains(got, "User authentication service") || strings.Contains(got, "Stripe") {
+			t.Fatalf("stream=%s: plan = %s, want a description of the chosen scope only", stream, got)
+		}
+		if gw.lastPlanIntent != request170 {
+			t.Fatalf("stream=%s: plan intent = %q, want the user's text unchanged", stream, gw.lastPlanIntent)
+		}
 	}
 }
 

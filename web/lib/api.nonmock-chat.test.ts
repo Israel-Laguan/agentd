@@ -100,9 +100,10 @@ describe('API (non-mock chat)', () => {
     });
     vi.stubGlobal('fetch', fetchMock);
     const { sendChat } = await NON_MOCK_ENV.importApi();
-    await sendChat('build it', undefined, ['backend-api']);
+    await sendChat('build it', undefined, ['backend-api'], 'Backend API service');
     const body = JSON.parse(fetchMock.mock.calls[0][1].body);
     expect(body.approved_scopes).toEqual(['backend-api']);
+    expect(body.approved_scope_label).toBe('Backend API service');
     expect(body.tools).toBeDefined();
     expect(body.tools[0].function.name).toBe('create_plan');
   });

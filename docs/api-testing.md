@@ -311,6 +311,14 @@ OpenAI-compatible chat completions endpoint.
 }
 ```
 
+agentd adds these optional fields:
+
+| Field | Meaning |
+| --- | --- |
+| `approved_scopes` | The id of the one scope to plan, from a `scope_clarification` reply. Send the original message again with it. An id over 128 bytes, or more than one id, is refused with HTTP 400 |
+| `approved_scope_label` | That scope's label, from the same reply. Without it the planner knows only the id, so the plan may describe the whole message. Cut to 256 bytes |
+| `files` | Attached files: `name`, `path`, `content` |
+
 **Response**:
 
 ```json
