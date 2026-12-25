@@ -27,12 +27,12 @@ types map as follows in `internal/api/sse/stream.go`:
 
 | Event type | SSE event name | Emitted by | Payload |
 | --- | --- | --- | --- |
-| `TOOL_CALL` | `tool_called` | AuditHook (`internal/agent/hooks/hooks_builtin_audit.go`) | `ToolCallEvent` |
-| `TOOL_RESULT` | `tool_result` | AuditHook (`internal/agent/hooks/hooks_builtin_audit.go`) | `ToolResultEvent` |
+| `TOOL_CALL` | `tool_called` | nothing today | `ToolCallEvent` |
+| `TOOL_RESULT` | `tool_result` | nothing today | `ToolResultEvent` |
 
-The live agentic dispatch path publishes these two via the AuditHook; the
-`emitToolCall` / `emitToolResult` helpers in `worker_events.go` are primarily
-exercised by tests. Other event types (`TASK_*`, `AGENT_*`, `MEMORY_*`, …) follow
+Nothing publishes these two today: the AuditHook ran in the builtin tool loop,
+which was removed. An external agent's tool calls are `tool_call` and
+`tool_update` rows of its [`TIMELINE`](#task-timeline-timeline) events. Other event types (`TASK_*`, `AGENT_*`, `MEMORY_*`, …) follow
 the same `type` → SSE-name mapping in `stream.go`. When adding a new event type,
 extend the map there and add the matching alias to any consumer (e.g.
 `web/lib/sse-events.ts`).

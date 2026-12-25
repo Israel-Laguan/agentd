@@ -316,6 +316,8 @@ The detailed Manager's Loop and Memory Recall flows were moved to [`docs/archite
 
 8. **Provider-level timeouts prevent resource hogging.** Each provider (`OpenAI`, `Anthropic`, `Ollama`, `Horde`) applies `cfg.Timeout` via `context.WithTimeout` before the HTTP round-trip, so cancellation propagates and slow local models do not lock up the CPU indefinitely (Danger C: Local Model Timeout).
 
+9. **An external agent owns its model loop, its tools and its tool results.** agentd sends the task context and the profile's system prompt, and sees the permission requests, the tool updates and the final report. So agentd decides which of the requested commands and tools are allowed, which ones need a person, and what is recorded. An action the agent takes without asking is limited only by the jail. Marking tool output as untrusted, and choosing which tool schemas the model sees, are the agent's job.
+
 ## Architectural Conventions
 
 1. **The `_system` project is the durable home for operator-level tasks.** Outage alerts, disk alerts, and reboot recovery reviews are attached to a well-known `_system` project created by [`internal/kanban/system_project.go`](../internal/kanban/system_project.go). De-duplication via `EnsureProjectTask` prevents repeated open tasks from the same alert source.

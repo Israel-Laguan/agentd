@@ -193,7 +193,7 @@ task["id"], task["project_id"], task["state"]
 | `agentic.approval_gates.enabled` | `false` | Gate the tools in `agentic.approval_gates.tools` on every profile. It switches only that global list: a profile's `gated_tools` (agents API) always gate, even when this is `false`. |
 | `agentic.approval_gates.tools` | `[]` | Tool names whose calls wait for a HUMAN approval subtask before they run. Names match ignoring case. |
 | `agentic.approval_gates.timeout` | `30m` | How long the human has to decide; then the task moves to `FAILED_REQUIRES_HUMAN`. |
-| `agentic.audit.enabled` | `false` | Enable structured JSONL audit logging (separate from SSE events). Records: `tool_dispatch`, `turn_snapshot`, `history_edit`; tool args stored as SHA-256 hash only. |
+| `agentic.audit.enabled` | `false` | Enable structured JSONL audit logging (separate from SSE events). Records: `daemon_start`; one of `task_start`, `task_complete`, `task_fail`, `task_review` or `task_suspended` as a task runs on an external agent; and one `tool_dispatch` for each tool call the agent made, with the agent, call ID, tool, file path, `ok` or `failed` and duration. Tool args are stored as a SHA-256 hash only, and secrets are redacted from the call ID, tool and path. A refused permission is an `ACP_PERMISSION_DENIED` event, not a record here. |
 | `agentic.audit.path` | `audit.jsonl` | Audit file path; relative paths resolve under agentd home (`ResolveAuditPath`). |
 | `agentic.tool_manifest.enabled` | `false` | When true, filter gateway tool definitions by classified task type before the agentic turn loop. |
 | `agentic.tool_manifest.min_confidence` | `0.35` | Minimum classifier confidence (0.0–1.0) to apply a manifest mapping; below threshold falls back to full agent tools. |

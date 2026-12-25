@@ -8,8 +8,6 @@ import (
 	"strings"
 	"testing"
 	"time"
-
-	"agentd/internal/agent/hooks"
 )
 
 func TestHashArgs_Deterministic(t *testing.T) {
@@ -49,8 +47,7 @@ func TestFileAuditSink_ToolRecord(t *testing.T) {
 	path := filepathJoinTemp(t, "audit.jsonl")
 	sink := NewFileAuditSink(path)
 	rec := AuditRecord{
-		SessionID:    "sess-1",
-		TurnID:       "sess-1:0",
+		TaskID:       "task-1",
 		ToolName:     "bash",
 		ArgsHash:     HashArgs(`{"command":"echo hi"}`),
 		ResultStatus: "success",
@@ -82,167 +79,6 @@ func TestFileAuditSink_ToolRecord(t *testing.T) {
 	}
 	if strings.Contains(line, `"arguments"`) {
 		t.Fatalf("raw arguments field must not appear: %q", line)
-	}
-}
-
-func TestRecordToolDispatch_RawArgsNotInLog(t *testing.T) {
-	t.Parallel()
-	path := filepathJoinTemp(t, "audit-secret.jsonl")
-	secret := "sk-live-super-secret-token-abc123"
-	logger := NewAuditLogger(NewFileAuditSink(path), true)
-
-	ctx := hooks.HookContext{
-		ToolName:  "bash",
-		Args:      `{"api_key":"` + secret + `"}`,
-		SessionID: "sess-secret",
-		TurnID:    "sess-secret:1",
-		Timestamp: time.Now(),
-	}
-	logger.RecordToolDispatch(ctx, hooks.SuccessResult("c1", "ok", 1), nil, 0)
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read audit: %v", err)
-	}
-	content := string(data)
-	if strings.Contains(content, secret) {
-		t.Fatalf("audit log must not contain raw secret, got %q", content)
-	}
-	if !strings.Contains(content, HashArgs(ctx.Args)) {
-		t.Fatal("audit log should contain args hash")
-	}
-}
-
-func TestRecordToolDispatch_IncludesHookVerdicts(t *testing.T) {
-	t.Parallel()
-	path := filepathJoinTemp(t, "audit-verdicts.jsonl")
-	logger := NewAuditLogger(NewFileAuditSink(path), true)
-
-	hc := hooks.NewHookChain()
-	hc.RegisterPre(hooks.CredentialDetectionHook())
-	var verdicts []string
-	ctx := hooks.HookContext{
-		ToolName:  "bash",
-		Args:      `{"command":"curl -H 'Authorization: Bearer sk-abcdefghijklmnopqrstuvwxyz1234567890"}`,
-		SessionID: "sess-v",
-		TurnID:    "sess-v:0",
-		Timestamp: time.Now(),
-		Verdicts:  &verdicts,
-	}
-	_ = hc.RunPre(ctx)
-	logger.RecordToolDispatch(ctx, hooks.VetoedResult("c1", "blocked"), verdicts, 0)
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read audit: %v", err)
-	}
-	var rec map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(data))), &rec); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	verdictList, ok := rec["hook_verdicts"].([]any)
-	if !ok || len(verdictList) == 0 {
-		t.Fatalf("hook_verdicts = %v, want non-empty", rec["hook_verdicts"])
-	}
-	found := false
-	for _, v := range verdictList {
-		if s, _ := v.(string); strings.HasPrefix(s, "credential-detection:veto") {
-			found = true
-		}
-	}
-	if !found {
-		t.Fatalf("expected credential-detection:veto in %v", verdictList)
-	}
-}
-
-func TestRecordTurnSnapshot_Metadata(t *testing.T) {
-	t.Parallel()
-	path := filepathJoinTemp(t, "audit-turn.jsonl")
-	logger := NewAuditLogger(NewFileAuditSink(path), true)
-
-	logger.RecordTurnSnapshot(TurnSnapshotRecord{
-		SessionID:    "task-1",
-		TurnID:       "task-1:2",
-		MessageCount: 7,
-		TokenCount:   1500,
-		ActiveTools:  []string{"bash", "read"},
-		GoalProgress: 0.5,
-	})
-
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read audit: %v", err)
-	}
-	var rec map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(data))), &rec); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if rec["record_type"] != RecordTypeTurnSnapshot {
-		t.Fatalf("record_type = %v, want %q", rec["record_type"], RecordTypeTurnSnapshot)
-	}
-	if rec["type"] != RecordTypeTurnSnapshot {
-		t.Fatalf("type = %v, want %q", rec["type"], RecordTypeTurnSnapshot)
-	}
-	if rec["task_id"] != "task-1" {
-		t.Fatalf("task_id = %v, want task-1", rec["task_id"])
-	}
-	if rec["token_usage"] == nil {
-		t.Fatal("token_usage missing")
-	}
-	if int(rec["message_count"].(float64)) != 7 {
-		t.Fatalf("message_count = %v, want 7", rec["message_count"])
-	}
-	if int(rec["token_count"].(float64)) != 1500 {
-		t.Fatalf("token_count = %v, want 1500", rec["token_count"])
-	}
-	toolsList, ok := rec["active_tools"].([]any)
-	if !ok || len(toolsList) != 2 {
-		t.Fatalf("active_tools = %v, want [bash read]", rec["active_tools"])
-	}
-	if rec["goal_progress"].(float64) != 0.5 {
-		t.Fatalf("goal_progress = %v, want 0.5", rec["goal_progress"])
-	}
-}
-
-func TestFileAuditSink_HistoryEdit(t *testing.T) {
-	t.Parallel()
-	path := filepathJoinTemp(t, "audit-edit.jsonl")
-	sink := NewFileAuditSink(path)
-	rec := HistoryEditRecord{
-		SessionID:      "sess-edit",
-		TurnID:         "sess-edit:0",
-		TurnIndex:      -1,
-		CheckpointID:   "sess-edit:cp:1",
-		MessagesBefore: 5,
-		MessagesAfter:  2,
-		NewContentHash: HashArgs("revised"),
-		Timestamp:      time.Now().UTC(),
-	}
-	if err := sink.WriteHistoryEdit(rec); err != nil {
-		t.Fatalf("WriteHistoryEdit: %v", err)
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read audit: %v", err)
-	}
-	var parsed map[string]any
-	if err := json.Unmarshal([]byte(strings.TrimSpace(string(data))), &parsed); err != nil {
-		t.Fatalf("unmarshal: %v", err)
-	}
-	if parsed["record_type"] != RecordTypeHistoryEdit {
-		t.Fatalf("record_type = %v, want %q", parsed["record_type"], RecordTypeHistoryEdit)
-	}
-	if parsed["type"] != RecordTypeHistoryEdit {
-		t.Fatalf("type = %v, want %q", parsed["type"], RecordTypeHistoryEdit)
-	}
-	if parsed["task_id"] != "sess-edit" {
-		t.Fatalf("task_id = %v, want sess-edit", parsed["task_id"])
-	}
-	if parsed["checkpoint_id"] != "sess-edit:cp:1" {
-		t.Fatalf("checkpoint_id = %v", parsed["checkpoint_id"])
-	}
-	if strings.Contains(string(data), "revised") {
-		t.Fatal("audit must not store raw revised content")
 	}
 }
 

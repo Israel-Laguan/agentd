@@ -173,14 +173,23 @@ agentd report tools --task <id>             # one task
 agentd report tools --from 2026-10-20
 ```
 
-One row per tool dispatch goes into `tool_calls` (task, tool, file path for
-file tools, ok or failed, result bytes; no arguments or output). The TOOL_CALL
-and TOOL_RESULT events cannot be the source: they keep only 200 characters of
-arguments and are deleted once a task is curated.
+One row per tool call of an external agent goes into `tool_calls` (task, tool,
+file path for file tools, ok or failed, result bytes; no arguments or output).
+The rows come from the updates the agent sends over ACP, so they hold what the
+agent reports:
+
+- **Tool:** `read`, `write` (also a delete or a move), `bash` or `search`. An MCP
+  tool has the name in its title, such as `agentd__report_outcome`. Any other
+  call has its ACP kind, such as `fetch`.
+- **Failed:** the agent says the call failed, a command reports a nonzero exit
+  code, or the call never ended because the agent was stopped.
+- **Path:** as the agent spells it, with secrets redacted. A call that names
+  several files is one row with all of them, separated by commas.
+- **Result bytes:** the size of the output the agent sent, with any JSON around it.
 
 | Output | Meaning |
 | --- | --- |
-| `TOOL`, `CALLS`, `FAILED`, `RESULT_BYTES` | Per tool: dispatches, those that did not end `ok`, bytes returned |
+| `TOOL`, `CALLS`, `FAILED`, `RESULT_BYTES` | Per tool: calls, those that did not end `ok`, bytes returned |
 | `re-read: X of Y bytes read` | Bytes the second and later reads of the same file added, over all bytes `read` returned |
 | `TASK`, `PATH`, `READS`, `BYTES`, `REREAD_BYTES` | The 20 files with the most re-read bytes, per task |
 

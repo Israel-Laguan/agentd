@@ -118,6 +118,10 @@ Assign a task to an agent. Reassignment of a `RUNNING` task returns `409 STATE_C
 { "agent_id": "default" }
 ```
 
+A profile that is not named after an ACP agent does not change which agent runs the task: the stage's route does. Its system prompt, `allowed_tools`, `gated_tools` and `workspace_readonly` still apply, and its `max_tokens` counts toward the token budget estimate. Its model, provider and temperature do not apply to that agent.
+
+Whatever the task is assigned to, the attempt after healing's `upgrade_model` step runs on the `healing.upgrade_model` agent.
+
 ### POST /api/v1/tasks/{id}/split
 
 Split a task into subtasks.

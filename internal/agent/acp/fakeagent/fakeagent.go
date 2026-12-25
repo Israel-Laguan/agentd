@@ -191,8 +191,8 @@ func (a *agent) run(ctx context.Context, session acp.SessionId, step Step) (acp.
 		return a.ask(ctx, session, *step.Permission)
 	case step.Tool != nil:
 		return "", a.callTool(ctx, session, *step.Tool)
-	case step.Did != "":
-		return "", a.did(ctx, session, step.Did)
+	case step.toolCall() != nil:
+		return "", a.call(ctx, session, *step.toolCall())
 	case step.Next != nil:
 		a.mu.Lock()
 		a.next[session] = step.Next
@@ -252,14 +252,14 @@ func (a *agent) ask(ctx context.Context, session acp.SessionId, p Permission) (a
 	return "", a.say(ctx, session, "permission: "+answer)
 }
 
-// did reports a tool call as agents do: started pending, then completed.
-func (a *agent) did(ctx context.Context, session acp.SessionId, kind acp.ToolKind) error {
+// call reports a tool call as agents do: started pending, then finished.
+func (a *agent) call(ctx context.Context, session acp.SessionId, c ToolCall) error {
 	id := acp.ToolCallId(fmt.Sprintf("call-%d", a.calls.Add(1)))
-	start := acp.StartToolCall(id, "did "+string(kind), acp.WithStartKind(kind), acp.WithStartStatus(acp.ToolCallStatusPending))
-	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: session, Update: start}); err != nil {
+	start := acp.StartToolCall(id, c.Title, acp.WithStartKind(c.Kind), acp.WithStartStatus(acp.ToolCallStatusPending), acp.WithStartRawInput(c.RawInput))
+	if err := a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: session, Update: start}); err != nil || c.Status == "" {
 		return err
 	}
-	done := acp.UpdateToolCall(id, acp.WithUpdateStatus(acp.ToolCallStatusCompleted))
+	done := acp.UpdateToolCall(id, acp.WithUpdateStatus(c.Status), acp.WithUpdateRawOutput(c.RawOutput))
 	return a.conn.SessionUpdate(ctx, acp.SessionNotification{SessionId: session, Update: done})
 }
 

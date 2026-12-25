@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -23,6 +24,7 @@ type goldenCycle struct {
 	Best     int    `json:"best"`
 	Stall    int    `json:"stall"`
 	Feedback string `json:"feedback"`
+	Backend  string `json:"backend,omitempty"` // the sandbox that ran the checks, if one ran
 }
 
 type goldenCheckedKey struct{}
@@ -61,12 +63,17 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 		return false
 	}
 	previous := lastGoldenCycle(events)
-	passed, failures := w.runGoldenChecks(ctx, task, *project)
-	w.timelineFor(ctx, task, "").Add("golden", "", fmt.Sprintf("%d passed, %d failed", passed, len(failures)))
+	passed, failures, backend := w.runGoldenChecks(ctx, task, *project)
+	summary := fmt.Sprintf("%d passed, %d failed", passed, len(failures))
+	if backend != "" {
+		summary += " (sandbox: " + backend + ")"
+	}
+	w.timelineFor(ctx, task, "").Add("golden", "", summary)
 	if len(failures) == 0 {
 		return true
 	}
 	cycle := nextGoldenCycle(previous, passed, failures)
+	cycle.Backend = backend
 	payload, _ := json.Marshal(cycle)
 	liveCtx, cancel := liveContext(ctx)
 	defer cancel()
@@ -85,9 +92,9 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 	return false
 }
 
-func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project models.Project) (int, []string) {
-	passed := 0
-	var failures []string
+// runGoldenChecks returns how many checks passed, what the others said, and the
+// sandbox backend that ran them ("" when none ran).
+func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project models.Project) (passed int, failures []string, backend string) {
 	for _, check := range task.GoldenCriteria {
 		if verdict, reason := agenthooks.EvaluateCommand(check.CheckCommand); verdict == agenthooks.CommandDeny {
 			failures = append(failures, fmt.Sprintf("Criterion: %s\nCheck: %s\nOutput:\n%s", check.Criterion, check.CheckCommand, reason))
@@ -96,6 +103,7 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 		result, runErr := w.sandbox.Execute(ctx, sandbox.Payload{TaskID: task.ID, ProjectID: task.ProjectID,
 			WorkspacePath: project.WorkspacePath, Command: check.CheckCommand,
 			EnvVars: sandbox.BuildSandboxEnv(w.sandboxEnvAllowlist, w.sandboxExtraEnv), WallTimeout: w.sandboxWallTimeout})
+		backend = cmp.Or(result.Backend, backend)
 		if runErr == nil && result.Success && result.ExitCode == 0 && !result.TimedOut && result.Err() == nil {
 			passed++
 			continue
@@ -117,7 +125,7 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 		output = (truncation.HeadTailStrategy{HeadRatio: .5}).Truncate(output, 4000)
 		failures = append(failures, fmt.Sprintf("Criterion: %s\nCheck: %s\nOutput:\n%s", check.Criterion, check.CheckCommand, output))
 	}
-	return passed, failures
+	return passed, failures, backend
 }
 
 // lateEnd is the context key for when the time a run gets after its deadline ends.
