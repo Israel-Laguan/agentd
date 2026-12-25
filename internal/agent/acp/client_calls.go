@@ -53,7 +53,10 @@ func (s *session) recordedCall(id acpsdk.ToolCallId, wait bool) (toolCall, bool)
 func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, status *acpsdk.ToolCallStatus, title *string, rawInput any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	call := s.calls[id]
+	call, known := s.calls[id]
+	if !known {
+		s.refused = "" // the agent carried on past the refusal (B-117)
+	}
 	if kind != nil && *kind != "" {
 		call.kind = *kind
 	}

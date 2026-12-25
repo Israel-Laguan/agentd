@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | done |
 | Priority | P2 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | minor |
@@ -30,3 +30,7 @@ The reason is the refusal only when the agent stopped because of it.
 
 - `session.refused` is cleared only when a turn starts. `turn` reads it whenever the stop reason is `cancelled`.
 - opencode does end its turn on a refusal, so that case must keep its message (`TestTurnEndedAfterARefusalFails`).
+
+## Resolution
+
+Done on `feat/s24-pr03`. A refusal is forgotten when the agent starts another call.

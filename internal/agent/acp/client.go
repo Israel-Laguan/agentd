@@ -35,7 +35,8 @@ type session struct {
 	mu      sync.Mutex
 	text    strings.Builder
 	suspend string
-	// refused is the reason of the last permission agentd refused.
+	// refused is the reason of the last permission agentd refused, until the
+	// agent starts another call.
 	refused string
 	// calls are the tool calls, by their latest kind and status: ACP lets a
 	// later update replace either, so evidence uses both as last reported.

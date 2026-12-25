@@ -271,6 +271,17 @@ func TestTurnEndedAfterARefusalFails(t *testing.T) {
 	}
 }
 
+// A turn that ends after the agent made more calls did not end on the refusal (B-117).
+func TestTurnCancelledLongAfterARefusalIsNotBlamedOnIt(t *testing.T) {
+	t.Parallel()
+	hooks := &recorder{verdict: Verdict{Reason: "not allowed"}}
+	_, err := call(t, fakeDriver(t, Config{}), Request{Permit: hooks.permit}, askStep(acpsdk.ToolKindExecute, goTest),
+		fakeagent.Step{Did: acpsdk.ToolKindRead}, fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
+	if err == nil || errors.Is(err, ErrPermissionRefused) {
+		t.Fatalf("err = %v; want a plain cancelled turn", err)
+	}
+}
+
 // reject_always could let the agent refuse a later call itself, one the hooks
 // would allow, so a refusal without reject_once cancels the request.
 func TestRefusalNeverPicksRejectAlways(t *testing.T) {
