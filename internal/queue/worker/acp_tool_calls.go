@@ -49,7 +49,7 @@ func (e *acpAttemptEvidence) report(id acp.ToolCallId, over bool) {
 	}
 	c.reported = true
 	call := acpToolCall{id: string(id), tool: agentacp.ToolName(c.kind, c.title), args: marshal(c.input), status: "ok", resultBytes: c.resultBytes(), elapsed: time.Since(c.started)}
-	if c.status != acp.ToolCallStatusCompleted || c.failed() {
+	if c.failed() {
 		call.status = "failed"
 	}
 	if call.tool == "read" || call.tool == "write" {
@@ -72,7 +72,7 @@ func (c *acpAttemptCall) resultBytes() int {
 // fails does not fail the task.
 func (w *Worker) recordToolCall(ctx context.Context, task models.Task, agent string, c acpToolCall) {
 	if w.sandboxScrubber != nil {
-		c.tool, c.path = w.sandboxScrubber.Scrub(c.tool), w.sandboxScrubber.Scrub(c.path)
+		c.id, c.tool, c.path = w.sandboxScrubber.Scrub(c.id), w.sandboxScrubber.Scrub(c.tool), w.sandboxScrubber.Scrub(c.path)
 	}
 	w.auditLogger.RecordToolDispatch(runaudit.AuditRecord{
 		TaskID: task.ID, ProjectID: task.ProjectID, Provider: route.KindACP, Agent: agent, CallID: c.id,

@@ -183,8 +183,8 @@ agent reports:
   call has its ACP kind, such as `fetch`.
 - **Failed:** the agent says the call failed, a command reports a nonzero exit
   code, or the call never ended because the agent was stopped.
-- **Path:** as the agent spells it. A call that names several files is one row
-  with all of them, separated by commas.
+- **Path:** as the agent spells it, with secrets redacted. A call that names
+  several files is one row with all of them, separated by commas.
 - **Result bytes:** the size of the output the agent sent, with any JSON around it.
 
 | Output | Meaning |

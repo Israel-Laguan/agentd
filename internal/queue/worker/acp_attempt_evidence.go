@@ -115,7 +115,11 @@ func (e *acpAttemptEvidence) result() acpAttemptFacts {
 			input, _ := json.Marshal(c.input)
 			output, _ := json.Marshal(c.output)
 			content, _ := json.Marshal(c.content)
-			facts.Failures = append(facts.Failures, fmt.Sprintf("%s; input: %s; output: %s; content: %s", c.title, input, output, content))
+			title := c.title
+			if c.status != acp.ToolCallStatusCompleted && c.status != acp.ToolCallStatusFailed {
+				title += " (did not finish)"
+			}
+			facts.Failures = append(facts.Failures, fmt.Sprintf("%s; input: %s; output: %s; content: %s", title, input, output, content))
 		}
 		facts.Files = e.appendTouchedFiles(facts.Files, seen, c)
 	}
@@ -136,12 +140,13 @@ func (e *acpAttemptEvidence) appendTouchedFiles(files []string, seen map[string]
 	return files
 }
 
-// failed reports a call that failed, or a command that says it did.
+// failed reports a call that did not complete, or a command that says it
+// failed. Ask only once the call has ended or the run is over.
 func (c *acpAttemptCall) failed() bool {
-	if c.kind == acp.ToolKindExecute && c.status == acp.ToolCallStatusCompleted {
-		return nonzeroExit(c.output)
+	if c.status != acp.ToolCallStatusCompleted {
+		return true
 	}
-	return c.status == acp.ToolCallStatusFailed
+	return c.kind == acp.ToolKindExecute && nonzeroExit(c.output)
 }
 
 // paths are the files a file call names.

@@ -9,6 +9,7 @@ import (
 
 	"agentd/internal/agent/acp/fakeagent"
 	"agentd/internal/models"
+	"agentd/internal/sandbox"
 	"agentd/internal/testutil"
 
 	acpsdk "github.com/coder/acp-go-sdk"
@@ -125,5 +126,16 @@ func TestRecordedToolCallsHoldNoSecret(t *testing.T) {
 	}
 	if strings.Contains(string(data), toolCallSecret) || !strings.Contains(string(data), `"args_hash"`) {
 		t.Fatalf("audit file = %s; want hashed arguments and no secret", data)
+	}
+}
+
+// The agent picks a call's id, so it is redacted like the tool and the path.
+func TestRecordedToolCallIDHoldsNoSecret(t *testing.T) {
+	t.Parallel()
+	store := &toolCallStore{}
+	w := &Worker{store: store, sandboxScrubber: sandbox.NewScrubber(nil)}
+	w.recordToolCall(context.Background(), models.Task{BaseEntity: models.BaseEntity{ID: "t"}}, "coder", acpToolCall{id: "call-" + toolCallSecret, tool: "read", status: "ok"})
+	if len(store.calls) != 1 || strings.Contains(store.calls[0].CallID, toolCallSecret) {
+		t.Fatalf("rows = %+v, want one with no secret in its call id", store.calls)
 	}
 }

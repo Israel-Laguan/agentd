@@ -24,7 +24,8 @@ The controller runs all check commands in the project's workspace through the
 configured sandbox executor. A zero exit status passes. The configured
 `sandbox.backend` determines isolation: `auto` uses bubblewrap when available
 and otherwise falls back to filter-only execution. The task's timeline names the
-backend that ran the checks, and so does the `GOLDEN_CHECK_FAILURE` event.
+backend that ran the checks, and so does the `GOLDEN_CHECK_FAILURE` event. Both
+leave it out when no check ran, as when every command was refused.
 
 Checks share the workspace with the agent, so commands and the tests they invoke
 should be chosen with that in mind.

@@ -22,7 +22,9 @@ func TestACPAttemptEvidenceCombinesToolUpdates(t *testing.T) {
 	e.record(acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: "queued", Kind: acp.ToolKindEdit, Status: acp.ToolCallStatusPending, Locations: []acp.ToolCallLocation{{Path: "never.go"}}}})
 	e.record(acp.SessionUpdate{ToolCall: &acp.SessionUpdateToolCall{ToolCallId: "c2", Kind: acp.ToolKindExecute, Status: acp.ToolCallStatusCompleted, RawInput: "make test", RawOutput: map[string]any{"exitCode": float64(2)}}})
 	got := e.result()
-	if len(got.Failures) != 2 || !strings.Contains(got.Failures[0], "go test ./...") || !strings.Contains(got.Failures[0], "FAIL exact output") || !strings.Contains(got.Failures[1], "make test") || len(got.Files) != 2 || got.Files[0] != "handler.go" || got.Files[1] != "store.go" {
+	// The calls that never ended are listed too, and say so.
+	if len(got.Failures) != 4 || !strings.Contains(got.Failures[0], "go test ./...") || !strings.Contains(got.Failures[0], "FAIL exact output") || strings.Contains(got.Failures[0], "did not finish") ||
+		!strings.Contains(got.Failures[1], "did not finish") || !strings.Contains(got.Failures[2], "did not finish") || !strings.Contains(got.Failures[3], "make test") || len(got.Files) != 2 || got.Files[0] != "handler.go" || got.Files[1] != "store.go" {
 		t.Fatalf("evidence = %+v", got)
 	}
 }
