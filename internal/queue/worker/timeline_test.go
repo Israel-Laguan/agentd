@@ -98,6 +98,22 @@ func TestTimelineMapsAnUpdateStreamInOrder(t *testing.T) {
 	}
 }
 
+// An agent may send a tool's output as content alone, as agenth does.
+func TestTimelineShowsToolOutputSentAsContent(t *testing.T) {
+	t.Parallel()
+	sink := &lockedSink{}
+	r := newTestRecorder(sink, "t1")
+	failed := acpsdk.ToolCallStatusFailed
+	content := []acpsdk.ToolCallContent{acpsdk.ToolContent(acpsdk.TextBlock("exit status 2: undefined: foo"))}
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &failed, Content: content}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c2", Status: &failed, Content: content, RawOutput: map[string]any{"exit": 2}}})
+	r.Flush()
+	got := sink.timeline(t, "t1")
+	if len(got) != 2 || !strings.Contains(got[0].Summary, "undefined: foo") || !strings.Contains(got[1].Summary, `"exit":2`) {
+		t.Fatalf("rows = %+v; want the content text, and the raw output where there is one", got)
+	}
+}
+
 func TestTimelineSeqIncreasesPerTaskWithConcurrentWorkers(t *testing.T) {
 	t.Parallel()
 	sink := &lockedSink{}

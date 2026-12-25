@@ -179,10 +179,25 @@ func (r *timelineRecorder) OnUpdate(u acpsdk.SessionUpdate) {
 		if c.Status != nil {
 			status = string(*c.Status)
 		}
-		r.Add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, marshal(c.RawOutput)))
+		r.Add("tool_update", string(c.ToolCallId), fmt.Sprintf("%s %s", status, toolOutput(c)))
 	case u.Plan != nil:
 		r.Add("plan", "", marshal(u.Plan.Entries))
 	}
+}
+
+// toolOutput is what a tool call returned. ACP makes rawOutput optional, and an
+// agent may send the text as content alone, as agenth does.
+func toolOutput(c *acpsdk.SessionToolCallUpdate) string {
+	if c.RawOutput != nil {
+		return marshal(c.RawOutput)
+	}
+	var text []string
+	for _, part := range c.Content {
+		if part.Content != nil && part.Content.Content.Text != nil {
+			text = append(text, part.Content.Content.Text.Text)
+		}
+	}
+	return strings.Join(text, "\n")
 }
 
 // Permit records each verdict the next permitter gives. The driver's own
