@@ -39,6 +39,7 @@ export default function Page() {
   const [isTyping, setIsTyping] = useState(false);
   const [chatSettings, setChatSettings] = useState<ChatSettings>(DEFAULT_CHAT_SETTINGS);
   const inputRef = useRef<HTMLInputElement>(null);
+  const intakeRef = useRef(0);
 
   const {
     workforce,
@@ -81,6 +82,8 @@ export default function Page() {
   }, []);
 
   const handleNewIntake = useCallback(() => {
+    intakeRef.current++;
+    setIsTyping(false);
     setActiveTab('chat');
     setMessages([]);
     setDraftPlan(null);
@@ -170,6 +173,7 @@ export default function Page() {
                 isTyping={isTyping}
                 setIsTyping={setIsTyping}
                 inputRef={inputRef}
+                intakeRef={intakeRef}
                 chatSettings={chatSettings}
                 setChatSettings={setChatSettings}
               />

@@ -36,6 +36,8 @@ interface ChatViewProps {
   isTyping: boolean;
   setIsTyping: (v: boolean) => void;
   inputRef?: React.RefObject<HTMLInputElement | null>;
+  /** Counts NEW INTAKE presses; a reply to an earlier intake is dropped. */
+  intakeRef?: React.RefObject<number>;
   chatSettings: ChatSettings;
   setChatSettings: React.Dispatch<React.SetStateAction<ChatSettings>>;
 }
@@ -53,6 +55,7 @@ export function ChatView({
   isTyping,
   setIsTyping,
   inputRef,
+  intakeRef,
   chatSettings,
   setChatSettings
 }: ChatViewProps) {
@@ -74,7 +77,8 @@ export function ChatView({
     draftPlan,
     setDraftPlan,
     setActiveTab,
-    onMaterialized
+    onMaterialized,
+    intakeRef
   );
 
   // NEW INTAKE empties the messages, but the session keeps the last reply's panels (B-141).

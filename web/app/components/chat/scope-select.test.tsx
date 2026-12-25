@@ -1,6 +1,6 @@
-import { expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { beforeEach, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useRef, useState } from "react";
 import type { ChatMessage, ChatResponse } from "@/lib/types";
 import { ChatView } from "./chat-view";
 import { useChatSession } from "./use-chat-session";
@@ -15,6 +15,10 @@ vi.mock("@/lib/api", () => ({
 
 const settings = { provider: "", model: "", effort: "medium" } as const;
 const noop = () => {};
+
+beforeEach(() => {
+  sendChat.mockReset();
+});
 
 function Harness() {
   const s = useChatSession(settings, noop, null, noop, noop);
@@ -46,30 +50,47 @@ it("sends the chosen scope's label with its id", async () => {
   expect(sendChat.mock.calls[1]).toEqual(["Build auth and payments", settings, ["scope-1"], "Auth service"]);
 });
 
+function Page() {
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const intakeRef = useRef(0);
+  return (
+    <>
+      <button onClick={() => { intakeRef.current++; setMessages([]); }}>new intake</button>
+      <ChatView
+        messages={messages} setMessages={setMessages} draftPlan={null} setDraftPlan={noop} setActiveTab={noop}
+        input="Build auth and payments" setInput={noop} isTyping={false} setIsTyping={noop}
+        chatSettings={settings} setChatSettings={noop} intakeRef={intakeRef}
+      />
+    </>
+  );
+}
+
+const reply: ChatResponse = {
+  message: { id: "r", role: "assistant", content: "late reply" },
+  scopeClarification: { message: "", scopes: [{ id: "scope-2", label: "Payments" }] },
+};
+
 // B-141: the buttons of the old intake sent its message into the new one.
 it("drops the last reply's panels when a new intake empties the chat", async () => {
-  function Page() {
-    const [messages, setMessages] = useState<ChatMessage[]>([]);
-    return (
-      <>
-        <button onClick={() => setMessages([])}>new intake</button>
-        <ChatView
-          messages={messages} setMessages={setMessages} draftPlan={null} setDraftPlan={noop} setActiveTab={noop}
-          input="Build auth and payments" setInput={noop} isTyping={false} setIsTyping={noop}
-          chatSettings={settings} setChatSettings={noop}
-        />
-      </>
-    );
-  }
-  sendChat.mockResolvedValueOnce({
-    message: { id: "r", role: "assistant", content: "" },
-    scopeClarification: { message: "", scopes: [{ id: "scope-2", label: "Payments" }] },
-  });
+  sendChat.mockResolvedValueOnce(reply);
   render(<Page />);
 
   fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
   await screen.findByText("Payments");
   fireEvent.click(screen.getByText("new intake"));
 
+  expect(screen.queryByText("Payments")).toBeNull();
+});
+
+it("drops a reply that arrives after a new intake", async () => {
+  let answer: (r: ChatResponse) => void = noop;
+  sendChat.mockReturnValueOnce(new Promise((resolve) => { answer = resolve; }));
+  render(<Page />);
+
+  fireEvent.keyDown(screen.getByRole("textbox"), { key: "Enter" });
+  fireEvent.click(screen.getByText("new intake"));
+  await act(async () => answer(reply));
+
+  expect(screen.queryByText("late reply")).toBeNull();
   expect(screen.queryByText("Payments")).toBeNull();
 });
