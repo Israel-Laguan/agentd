@@ -10,7 +10,7 @@
     "markdownlint-cli2": "^0.25.0"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.12.0"
   },
   "overrides": {
     "katex": "^0.19.1"
