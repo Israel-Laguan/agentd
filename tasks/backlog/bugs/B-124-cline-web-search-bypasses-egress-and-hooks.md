@@ -39,7 +39,8 @@ In one task: 8 `web_search` calls, 0 permission requests, all with results. Ever
 
 Done on `feat/s24-pr03`. The preset writes `{"tools": {"web_search": {"enabled": false}}}` to `~/.cline/data/settings/global-settings.json` in the run's home. cline turns the search on when that setting is missing.
 
-- **Why it never asked:** the search is a "model tool". The provider runs it inside the model call, and cline's own types say it has "no local executor or approval lifecycle". So no permission check in agentd can catch it.
+- **Why it never asked:** the search is a "model tool", which cline runs outside its approval step. It sends the query itself, as a `POST` to `/search/websearch` on its API host, so no permission check in agentd can catch it. Seen on the real cline 3.0.77 with a scripted model.
 - **Checked** on the real cline 3.0.77 in ACP mode, with no network and a fake model endpoint. Without the setting, the request offers the model `web_search`. With it, the request does not, and `search_codebase` is still there. Not checked in a full run with a real model.
 - **`toolForKind` is unchanged:** cline's `search_codebase` has the same kind, `search`, and asks. Refusing the kind would stop local code search.
-- **Left open:** the setting is a file in the run's home, which the agent's shell can write. A command that does so still passes agentd's checks for `bash`. opencode was not checked for a tool of this sort.
+- **Left open:** the setting is a file in the run's home, which the agent's shell can write. A command that does so still passes agentd's checks for `bash`.
+- **opencode 2.3.0** has two web tools that do not ask, `websearch` and `webfetch`. With no network both failed. In a real run the egress list stops them, because it allows only `opencode.ai`.
