@@ -171,3 +171,34 @@ func TestWorkspaceReadyResumesAFailedEmptyStart(t *testing.T) {
 		t.Fatalf("project = %+v, %v; want it still marked as started empty", got, err)
 	}
 }
+
+// seededLate is a workspace a person puts a file into just before agentd makes it.
+type seededLate struct{ *sandbox.FSWorkspaceManager }
+
+func (w seededLate) EnsureProjectDir(ctx context.Context, projectID string) (string, error) {
+	dir, err := w.FSWorkspaceManager.EnsureProjectDir(ctx, projectID)
+	if err != nil {
+		return "", err
+	}
+	return dir, os.WriteFile(filepath.Join(dir, "mine.txt"), []byte("keep"), 0o600)
+}
+
+// Recovery may empty the workspace of a project that is marked as started empty,
+// so the mark must go when a person's content turns up during the call.
+func TestWorkspaceReadyKeepsContentThatArrivesLate(t *testing.T) {
+	ctx := context.Background()
+	store := testutil.NewFakeStore()
+	root := t.TempDir()
+	store.SetProjectsDir(root)
+	project, _, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "late", StartEmptyWorkspace: true, Tasks: []models.DraftTask{{Title: "A"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ws := seededLate{&sandbox.FSWorkspaceManager{Root: root}}
+	if _, err := services.NewProjectService(store, ws).MarkWorkspaceReady(ctx, project.ID); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.GetProject(ctx, project.ID); err != nil || got.StartedEmpty {
+		t.Fatalf("project = %+v, %v; want it no longer marked as started empty", got, err)
+	}
+}

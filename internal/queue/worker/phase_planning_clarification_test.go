@@ -23,13 +23,17 @@ func TestPhasePlanningQuestionDoesNotCompleteThePhaseTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("materialize: %v", err)
 	}
+	running, err := store.MarkTaskRunning(ctx, tasks[0].ID, tasks[0].UpdatedAt, 1)
+	if err != nil {
+		t.Fatalf("start: %v", err)
+	}
 	agent := &stageRecorder{output: phaseClarification}
 	sink := &mockEventSink{}
 	w := NewWorker(store, nil, nil, nil, sink, WorkerOptions{})
 	w.stageAgent = agent
 
 	before, _ := store.ListTasksByProject(ctx, project.ID)
-	w.handlePhasePlanning(ctx, tasks[0], *project)
+	w.handlePhasePlanning(ctx, *running, *project)
 	after, _ := store.ListTasksByProject(ctx, project.ID)
 
 	if len(after) != len(before) {

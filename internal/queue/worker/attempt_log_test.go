@@ -218,8 +218,8 @@ func TestAStoppedAttemptDoesNotLogTheNextRunsResult(t *testing.T) {
 		t.Fatalf("result = %q after a requeue that moved nothing", got)
 	}
 	for _, event := range sink.events {
-		if event.Type == "RETRY" {
-			t.Fatal("RETRY was announced for a task that was not requeued")
+		if event.Type == "RETRY" || event.Type == models.EventTypeTimeline {
+			t.Fatalf("%s was recorded for a task that was not requeued", event.Type)
 		}
 	}
 	next := mustGetTask(t, store, old.ID)

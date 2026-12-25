@@ -120,15 +120,21 @@ func (w *Worker) heal(ctx context.Context, task models.Task, payload string) {
 }
 
 func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) {
+	from := []models.TaskState{models.TaskStateRunning, models.TaskStateQueued}
+	attempt := attemptOf(ctx)
+	attempt.err = cmp.Or(payload, attempt.err)
+	// A stopped run retries nothing, so it writes no retry row (B-138).
+	// shortcut: a stop between this read and the requeue still leaves the row, write both in one transaction if that shows up.
+	if current, err := w.store.GetTask(ctx, task.ID); err == nil && (current.RunID != task.RunID || !stateIn(current.State, from)) {
+		return
+	}
 	// Before the task is READY: a dispatch may claim it at once and start the next attempt's rows.
 	if strings.TrimSpace(payload) != "" {
 		w.timelineFor(ctx, task, "").Add("retry", "", payload)
 		// The row opens the next attempt; free it before READY lets a dispatch claim it (T-087).
 		w.endTimeline(ctx, task)
 	}
-	attempt := attemptOf(ctx)
-	attempt.err = cmp.Or(payload, attempt.err)
-	moved, err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
+	moved, err := RequeueTask(ctx, w.store, task, from...)
 	if moved {
 		attempt.result = attemptRetried
 	}
