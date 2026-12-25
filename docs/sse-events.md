@@ -94,7 +94,7 @@ redacted before storage with the sandbox scrubber, over the whole run, so a
 secret split across chunks is still caught.
 
 A `retry` row sits at the end of the attempt that was requeued (golden checks,
-LLM outages) or at the start of the next one (an agent failure).
+LLM outages, an agent's provider that is not available) or at the start of the next one (an agent failure).
 
 A permission agentd refuses an ACP agent also writes an `ACP_PERMISSION_DENIED`
 event (SSE name `acp_permission_denied`, payload: the scrubbed summary text),

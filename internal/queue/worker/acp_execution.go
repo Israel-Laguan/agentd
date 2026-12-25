@@ -124,6 +124,9 @@ func (w *Worker) runACPExecution(ctx context.Context, task models.Task, project 
 }
 
 func (w *Worker) applyACPExecutionResult(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile, res stage.StageResult, err error, audit *taskAudit) bool {
+	if !errors.Is(err, acp.ErrProvider) {
+		w.providerWaits.Delete(task.ID)
+	}
 	switch {
 	case errors.Is(err, acp.ErrSuspended):
 		// An approval gate blocked the task on a human; it runs again once answered.

@@ -186,3 +186,37 @@ func TestConcurrentDispatchesClaimAOneShotOnce(t *testing.T) {
 		t.Fatalf("claims = %d, tasks = %d, want 1 and 1", claimed, len(tasks.Data))
 	}
 }
+
+// A task that waits for its provider is READY but is not claimed until the wait
+// is over; the claim uses the wait up (B-127).
+func TestAWaitingTaskIsNotClaimedBeforeItsTime(t *testing.T) {
+	store := newTestStore(t)
+	ctx := context.Background()
+	_, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{
+		ProjectName: "waiting", Tasks: []models.DraftTask{{TempID: "a", Title: "waits"}, {TempID: "b", Title: "runs"}},
+	})
+	if err != nil {
+		t.Fatalf("MaterializePlan: %v", err)
+	}
+	waiting := tasks[0].ID
+	if tasks[0].Title != "waits" {
+		waiting = tasks[1].ID
+	}
+	if err := store.ScheduleDeferredRequeue(ctx, waiting, time.Now().Add(time.Hour)); err != nil {
+		t.Fatalf("ScheduleDeferredRequeue: %v", err)
+	}
+	claimed, err := store.ClaimNextReadyTasks(ctx, 5)
+	if err != nil || len(claimed) != 1 || claimed[0].ID == waiting {
+		t.Fatalf("claimed = %+v, %v; want only the task that does not wait", claimed, err)
+	}
+	if err := store.ScheduleDeferredRequeue(ctx, waiting, time.Now().Add(-time.Second)); err != nil {
+		t.Fatalf("ScheduleDeferredRequeue: %v", err)
+	}
+	claimed, err = store.ClaimNextReadyTasks(ctx, 5)
+	if err != nil || len(claimed) != 1 || claimed[0].ID != waiting {
+		t.Fatalf("claimed = %+v, %v; want the task whose wait is over", claimed, err)
+	}
+	if rows, err := store.ListScheduledTasks(ctx); err != nil || len(rows) != 0 {
+		t.Fatalf("scheduled tasks = %+v, %v; want the used wait gone", rows, err)
+	}
+}

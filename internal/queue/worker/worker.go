@@ -46,6 +46,7 @@ type Worker struct {
 	breaker                 *safety.CircuitBreaker
 	providerBreakers        *safety.ProviderBreakers
 	providerProbe           func(context.Context) error
+	providerWaits           sync.Map // waits in a row by task ID, for waitForProvider
 	sink                    models.EventSink
 	projectsDir             string
 	canceller               *CancelRegistry

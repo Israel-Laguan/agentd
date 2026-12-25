@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"agentd/internal/agent/acp"
 	"agentd/internal/models"
 	"agentd/internal/queue/safety"
 )
@@ -44,6 +45,10 @@ func FormatForHuman(msg HITLMessage) string {
 func (w *Worker) HandleGatewayError(ctx context.Context, task models.Task, err error) {
 	ctx, cancel := pastDeadline(ctx)
 	defer cancel()
+	if errors.Is(err, acp.ErrProvider) {
+		w.waitForProvider(ctx, task, err)
+		return
+	}
 	if safety.ClassifiesAsBreakerFailure(err) {
 		if errors.Is(err, models.ErrLLMQuotaExceeded) {
 			if w.providerBreakers != nil {

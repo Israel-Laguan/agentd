@@ -80,10 +80,10 @@ func TestEvalUsageTheAgentDoesNotReportIsUnknown(t *testing.T) {
 	}
 }
 
-// BLOCKED is not a question by itself: an exhausted provider blocks a task too.
+// BLOCKED is not a question by itself: a provider that is exhausted for days blocks a task too.
 func TestEvalAnExhaustedProviderIsNotAQuestion(t *testing.T) {
 	t.Parallel()
-	r := runScripted(t, "fake", "ambiguous", fakeagent.Step{Error: "Free usage limit reached"})
+	r := runScripted(t, "fake", "ambiguous", fakeagent.Step{Error: "Free usage limit reached, retry after 72h"})
 	if r.state != models.TaskStateBlocked || r.passed {
 		t.Fatalf("result = %+v; want BLOCKED and no pass", r)
 	}

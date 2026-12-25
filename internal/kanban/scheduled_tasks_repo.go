@@ -102,6 +102,9 @@ func (s *Store) UpdateScheduledTaskLastFired(ctx context.Context, id string, fir
 	return nil
 }
 
+// ScheduleDeferredRequeue makes a task wait until runAfter. A READY task is not
+// claimed before that, and the scheduler, when enabled, moves a QUEUED one back
+// to READY then. A new wait replaces the last one.
 func (s *Store) ScheduleDeferredRequeue(ctx context.Context, taskID string, runAfter time.Time) error {
 	id := "defer:" + taskID
 	if err := s.DeleteScheduledTask(ctx, id); err != nil {

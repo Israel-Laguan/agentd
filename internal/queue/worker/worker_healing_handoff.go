@@ -38,7 +38,7 @@ func (w *Worker) createProviderExhaustedHandoff(ctx context.Context, task models
 	if errors.Is(err, models.ErrLLMQuotaExceeded) {
 		cause = "Provider quota exhausted; retry after quota reset or switch provider."
 	} else {
-		cause = "All configured AI providers failed and the circuit breaker is open. Human review is required before this task can continue."
+		cause = "The AI provider kept failing. Check that it is up and that the login works before this task continues."
 	}
 	description := fmt.Sprintf("%s\n\nLast gateway error:\n%s", cause, truncate(err.Error(), 1500))
 	_, _, blockErr := w.store.BlockTaskWithSubtasks(ctx, task.ID, task.UpdatedAt, []models.DraftTask{{
