@@ -103,10 +103,10 @@ func TestWorkerAgenticModeHandlesToolExecutionError(t *testing.T) {
 	}
 }
 
-// TestWorkerQuotaExhaustedCreatesImmediateHandoff verifies that a single quota
-// failure of a provider agentd itself calls creates a PROVIDER_EXHAUSTED_HANDOFF
-// immediately without requeuing the task or incrementing the retry counter. An
-// agent's own provider makes the task wait instead (worker/provider_wait.go).
+// TestWorkerQuotaExhaustedCreatesImmediateHandoff: a quota failure from agentd's
+// own provider creates a PROVIDER_EXHAUSTED_HANDOFF at once. The task is not
+// requeued and its retry counter stays. A quota failure from an agent's provider
+// makes the task wait instead (worker/provider_wait.go).
 func TestWorkerQuotaExhaustedCreatesImmediateHandoff(t *testing.T) {
 	store := newACPWorkerStore(t)
 	sink := &recordingSink{}

@@ -49,6 +49,7 @@ func (w *Worker) HandleGatewayError(ctx context.Context, task models.Task, err e
 		w.waitForProvider(ctx, task, err)
 		return
 	}
+	w.providerWaits.Delete(task.ID) // the waits in a row end with another error
 	if safety.ClassifiesAsBreakerFailure(err) {
 		if errors.Is(err, models.ErrLLMQuotaExceeded) {
 			if w.providerBreakers != nil {

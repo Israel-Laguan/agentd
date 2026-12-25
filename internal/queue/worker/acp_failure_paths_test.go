@@ -98,14 +98,20 @@ func TestACPRoutedPlanningStageMayReadTheWorkspace(t *testing.T) {
 // A run cut by a limit is retried with the reason, not only "no outcome".
 func TestARunStoppedByALimitSaysSoInItsRetry(t *testing.T) {
 	t.Parallel()
+	secret := "Authorization: Bearer " + strings.Repeat("s3cr3t", 6)
 	w, store, task, project, profile, _, _ := acpFixture(t, fakeagent.Script(
-		fakeagent.Step{Message: "Stopped after 540s; the parser is half done."}, fakeagent.Step{Stop: "max_turn_requests"}), false)
+		fakeagent.Step{Message: "Stopped after 540s; the parser is half done. " + secret}, fakeagent.Step{Stop: "max_turn_requests"}), false)
 	sink := &mockEventSink{}
 	w.sink = sink
 	w.dispatchProcess(context.Background(), task, project, profile)
 	got, err := store.GetTask(context.Background(), task.ID)
 	if err != nil || got.RetryCount != 1 {
 		t.Fatalf("task = %+v, %v; want one retry spent", got, err)
+	}
+	for _, e := range sink.events {
+		if strings.Contains(e.Payload, "s3cr3t") {
+			t.Errorf("%s event holds a secret from the agent's text: %s", e.Type, e.Payload)
+		}
 	}
 	for _, e := range sink.events {
 		if e.Type == "RETRY" && strings.Contains(e.Payload, "max_turn_requests") && strings.Contains(e.Payload, "the parser is half done") {

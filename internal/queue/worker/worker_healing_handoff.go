@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"agentd/internal/agent/acp"
 	"agentd/internal/models"
 	"agentd/internal/queue/planning"
 )
@@ -35,10 +36,13 @@ func (w *Worker) createProviderExhaustedHandoff(ctx context.Context, task models
 		return
 	}
 	var cause string
-	if errors.Is(err, models.ErrLLMQuotaExceeded) {
+	switch {
+	case errors.Is(err, models.ErrLLMQuotaExceeded):
 		cause = "Provider quota exhausted; retry after quota reset or switch provider."
-	} else {
-		cause = "The AI provider kept failing. Check that it is up and that the login works before this task continues."
+	case errors.Is(err, acp.ErrProvider):
+		cause = "The model provider of this task's agent kept failing. Check that it is up before this task continues."
+	default:
+		cause = "All configured AI providers failed and the circuit breaker is open. Human review is required before this task can continue."
 	}
 	description := fmt.Sprintf("%s\n\nLast gateway error:\n%s", cause, truncate(err.Error(), 1500))
 	_, _, blockErr := w.store.BlockTaskWithSubtasks(ctx, task.ID, task.UpdatedAt, []models.DraftTask{{

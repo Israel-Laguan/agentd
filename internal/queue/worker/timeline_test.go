@@ -107,10 +107,11 @@ func TestTimelineShowsToolOutputSentAsContent(t *testing.T) {
 	content := []acpsdk.ToolCallContent{acpsdk.ToolContent(acpsdk.TextBlock("exit status 2: undefined: foo"))}
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &failed, Content: content}})
 	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c2", Status: &failed, Content: content, RawOutput: map[string]any{"exit": 2}}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c3", Content: []acpsdk.ToolCallContent{acpsdk.ToolDiffContent("main.go", "package main")}}})
 	r.Flush()
 	got := sink.timeline(t, "t1")
-	if len(got) != 2 || !strings.Contains(got[0].Summary, "undefined: foo") || !strings.Contains(got[1].Summary, `"exit":2`) {
-		t.Fatalf("rows = %+v; want the content text, and the raw output where there is one", got)
+	if len(got) != 3 || !strings.Contains(got[0].Summary, "undefined: foo") || !strings.Contains(got[1].Summary, `"exit":2`) || !strings.Contains(got[2].Summary, "main.go") {
+		t.Fatalf("rows = %+v; want the content text, the raw output where there is one, and the diff", got)
 	}
 }
 

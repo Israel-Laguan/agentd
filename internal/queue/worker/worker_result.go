@@ -25,6 +25,7 @@ func (w *Worker) updateTaskResult(ctx context.Context, task models.Task, result 
 	if err != nil {
 		return updated, err
 	}
+	w.providerWaits.Delete(task.ID)
 	w.broadcastResult(ctx, task, result.Payload)
 	return updated, nil
 }

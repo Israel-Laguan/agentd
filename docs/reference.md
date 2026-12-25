@@ -150,7 +150,7 @@ task["id"], task["project_id"], task["state"]
 | `HEALING_SPLIT` | Worker | Repeated-failure task forced into the breakdown path. |
 | `HEALING_HANDOFF` | Worker | Self-healing exhausted; HUMAN review task created. |
 | `POISON_PILL_HANDOFF` | Worker | Task evicted after max retries; moved to FAILED_REQUIRES_HUMAN. The worker also comments on the task with the last error, the retry count and how to retry. |
-| `PROVIDER_EXHAUSTED_HANDOFF` | Worker | The AI provider kept failing: agentd's own at once, an ACP agent's after its [waits](acp-adapters.md#when-the-agents-provider-is-not-available). HUMAN review task created, or the task failed with `healing.enabled: false`. |
+| `PROVIDER_EXHAUSTED_HANDOFF` | Worker | The AI provider kept failing. For agentd's own providers: at once on a quota error, or when an outage trips the circuit breaker. For an ACP agent's provider: after its [waits](acp-adapters.md#when-the-agents-provider-is-not-available), or at once if it asks for more than 24 hours. HUMAN review task created, or the task failed with `healing.enabled: false` or at the `healing.max_healing_tasks` cap. |
 | `PHASE_PLANNING` | Worker | Phase-planning task completed; next batch of project tasks appended. |
 | `HEARTBEAT_RECONCILE` | Daemon | Running tasks reconciled against heartbeat and OS PID state. |
 | `LOG_ARCHIVED` | Librarian | Raw task logs archived before memory ingestion. |

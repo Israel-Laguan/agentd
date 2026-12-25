@@ -15,19 +15,26 @@ import (
 	"agentd/internal/testutil"
 )
 
-// waitOf is how long the store keeps the task from running, 0 for no wait.
-func waitOf(t *testing.T, store *testutil.FakeKanbanStore, id string) time.Duration {
+// requireWait fails unless the task waits want, counted from a moment after
+// since; 0 is no wait at all.
+func requireWait(t *testing.T, store *testutil.FakeKanbanStore, id string, since time.Time, want time.Duration) {
 	t.Helper()
 	rows, err := store.ListScheduledTasks(context.Background())
 	if err != nil {
 		t.Fatalf("ListScheduledTasks: %v", err)
 	}
 	for _, row := range rows {
-		if row.TargetTaskID == id {
-			return time.Until(*row.RunAfter).Round(time.Minute)
+		if row.TargetTaskID != id {
+			continue
 		}
+		if want == 0 || row.RunAfter.Before(since.Add(want)) || row.RunAfter.After(time.Now().Add(want)) {
+			t.Fatalf("the task waits until %s; want %s after the failure (%s)", row.RunAfter, want, since)
+		}
+		return
 	}
-	return 0
+	if want != 0 {
+		t.Fatalf("the task does not wait; want %s", want)
+	}
 }
 
 // B-127, B-128: a provider that refuses or is down behind the agent makes the
@@ -47,15 +54,14 @@ func TestAnAgentsProviderErrorMakesTheTaskWait(t *testing.T) {
 			t.Parallel()
 			w, store, task, project, profile, _, _ := acpFixture(t, fakeagent.Script(fakeagent.Step{Error: tc.message}), false)
 			w.breaker, w.providerBreakers = safety.NewCircuitBreaker(), safety.NewProviderBreakers()
+			since := time.Now()
 			w.dispatchProcess(context.Background(), task, project, profile)
 
 			got, err := store.GetTask(context.Background(), task.ID)
 			if err != nil || got.State != models.TaskStateReady || got.RetryCount != 0 {
 				t.Fatalf("task = %+v, %v; want READY with no retry spent", got, err)
 			}
-			if wait := waitOf(t, store, task.ID); wait != tc.want {
-				t.Errorf("wait = %s; want %s", wait, tc.want)
-			}
+			requireWait(t, store, task.ID, since, tc.want)
 			if claimed, err := store.ClaimNextReadyTasks(context.Background(), 5); err != nil || len(claimed) != 0 {
 				t.Errorf("claimed = %+v, %v; want none during the wait", claimed, err)
 			}
@@ -91,9 +97,11 @@ func TestProviderWaitsGrowAndEndWithAHuman(t *testing.T) {
 		return after
 	}
 	for i, minutes := range []time.Duration{1, 2, 4, 8, 16, 30, 30, 30} {
-		if got := run(down); got.State != models.TaskStateReady || waitOf(t, store, task.ID) != minutes*time.Minute {
-			t.Fatalf("failure %d: state = %s, wait = %s; want READY after %d minutes", i+1, got.State, waitOf(t, store, task.ID), minutes)
+		since := time.Now()
+		if got := run(down); got.State != models.TaskStateReady {
+			t.Fatalf("failure %d: state = %s; want READY", i+1, got.State)
 		}
+		requireWait(t, store, task.ID, since, minutes*time.Minute)
 	}
 	if got := run(down); got.State != models.TaskStateBlocked || got.RetryCount != 0 {
 		t.Fatalf("after %d waits: state = %s, retries = %d; want BLOCKED on a human", maxProviderWaits, got.State, got.RetryCount)
@@ -107,8 +115,29 @@ func TestAProviderWaitOfDaysGoesToAHumanAtOnce(t *testing.T) {
 	w.healingEnabled = true
 	w.HandleGatewayError(ctx, task, fmt.Errorf("%w: %w: retry after 72h", models.ErrLLMQuotaExceeded, acp.ErrProvider))
 	got, err := store.GetTask(ctx, task.ID)
-	if err != nil || got.State != models.TaskStateBlocked || waitOf(t, store, task.ID) != 0 {
-		t.Fatalf("task = %+v, %v; want BLOCKED with no wait", got, err)
+	if err != nil || got.State != models.TaskStateBlocked {
+		t.Fatalf("task = %+v, %v; want BLOCKED", got, err)
+	}
+	requireWait(t, store, task.ID, time.Now(), 0)
+}
+
+// Only waits in a row count: any other end of a run starts the count again.
+func TestAnotherErrorEndsTheWaitsInARow(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(*Worker, models.Task){
+		"a failure that retries": func(w *Worker, task models.Task) {
+			w.HandleGatewayError(context.Background(), task, errors.New("tool crashed"))
+		},
+		"a failure before the agent ran": func(w *Worker, task models.Task) {
+			w.FailHard(context.Background(), task, errors.New("missing credentials"))
+		},
+	} {
+		w, _, task, _, _, _, _ := acpFixture(t, "work", false)
+		w.providerWaits.Store(task.ID, 3)
+		end(w, task)
+		if n, ok := w.providerWaits.Load(task.ID); ok {
+			t.Errorf("%s: %v waits still counted; want none", name, n)
+		}
 	}
 }
 
