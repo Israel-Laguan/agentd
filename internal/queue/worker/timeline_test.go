@@ -350,3 +350,19 @@ func (s *flakyTimelines) ListTimelineByTask(ctx context.Context, taskID string) 
 	}
 	return s.KanbanStore.(models.TimelineLister).ListTimelineByTask(ctx, taskID)
 }
+
+// opencode starts a call with no input and sends it later, more than once (B-121).
+func TestTimelineShowsAnInputThatArrivesLate(t *testing.T) {
+	t.Parallel()
+	sink := &lockedSink{}
+	r := newTestRecorder(sink, "t1")
+	running, done := acpsdk.ToolCallStatusInProgress, acpsdk.ToolCallStatusCompleted
+	input := map[string]any{"filePath": "main.go"}
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{ToolCallId: "c1", Title: "read", Kind: acpsdk.ToolKindRead, Status: acpsdk.ToolCallStatusPending, RawInput: map[string]any{}}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &running, RawInput: input}})
+	r.OnUpdate(acpsdk.SessionUpdate{ToolCallUpdate: &acpsdk.SessionToolCallUpdate{ToolCallId: "c1", Status: &done, RawInput: input, RawOutput: "ok"}})
+	got := sink.timeline(t, "t1")
+	if len(got) != 3 || got[1].Summary != `in_progress {"filePath":"main.go"} ` || got[2].Summary != `completed "ok"` {
+		t.Fatalf("timeline = %+v, want the input once, on the update that brought it", got)
+	}
+}
