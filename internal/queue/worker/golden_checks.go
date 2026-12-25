@@ -63,12 +63,13 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 		return false
 	}
 	previous := lastGoldenCycle(events)
-	passed, failures, backend := w.runGoldenChecks(ctx, task, *project)
-	summary := fmt.Sprintf("%d passed, %d failed", passed, len(failures))
-	if backend != "" {
-		summary += " (sandbox: " + backend + ")"
+	passed, failures, backend, err := w.runGoldenChecks(ctx, task, *project)
+	if err != nil {
+		settleBeforeGoldenExit(ctx)
+		w.HandleGatewayError(ctx, task, fmt.Errorf("golden checks: %w", err))
+		return false
 	}
-	w.timelineFor(ctx, task, "").Add("golden", "", summary)
+	w.timelineFor(ctx, task, "").Add("golden", "", goldenSummary(passed, len(failures), backend))
 	if len(failures) == 0 {
 		return true
 	}
@@ -82,19 +83,27 @@ func (w *Worker) checkGoldenCriteria(ctx context.Context, task models.Task) bool
 		w.failTerminal(liveCtx, task, fmt.Errorf("persist golden check failure: %w", err), models.TaskStateFailedRequiresHuman)
 		return false
 	}
+	settleBeforeGoldenExit(ctx)
 	if cycle.Cycle >= w.goldenCycleCap || cycle.Stall >= w.goldenStallCap {
-		settleBeforeGoldenExit(ctx)
 		w.failTerminal(liveCtx, task, fmt.Errorf("golden checks stopped after %d cycles (%d stalled): %s", cycle.Cycle, cycle.Stall, cycle.Feedback), models.TaskStateFailedRequiresHuman)
 	} else {
-		settleBeforeGoldenExit(ctx)
 		w.requeue(liveCtx, task, "golden checks failed; feedback will be included in the next attempt")
 	}
 	return false
 }
 
+func goldenSummary(passed, failed int, backend string) string {
+	summary := fmt.Sprintf("%d passed, %d failed", passed, failed)
+	if backend != "" {
+		summary += " (sandbox: " + backend + ")"
+	}
+	return summary
+}
+
 // runGoldenChecks returns how many checks passed, what the others said, and the
-// sandbox backend that ran them ("" when none ran).
-func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project models.Project) (passed int, failures []string, backend string) {
+// sandbox backend that ran them ("" when none ran). With no usable jail it stops
+// at once and returns ErrSandboxUnavailable: that says nothing about the work.
+func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project models.Project) (passed int, failures []string, backend string, err error) {
 	for _, check := range task.GoldenCriteria {
 		if verdict, reason := agenthooks.EvaluateCommand(check.CheckCommand); verdict == agenthooks.CommandDeny {
 			failures = append(failures, fmt.Sprintf("Criterion: %s\nCheck: %s\nOutput:\n%s", check.Criterion, check.CheckCommand, reason))
@@ -103,6 +112,9 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 		result, runErr := w.sandbox.Execute(ctx, sandbox.Payload{TaskID: task.ID, ProjectID: task.ProjectID,
 			WorkspacePath: project.WorkspacePath, Command: check.CheckCommand,
 			EnvVars: sandbox.BuildSandboxEnv(w.sandboxEnvAllowlist, w.sandboxExtraEnv), WallTimeout: w.sandboxWallTimeout})
+		if errors.Is(runErr, models.ErrSandboxUnavailable) {
+			return passed, failures, backend, runErr
+		}
 		backend = cmp.Or(result.Backend, backend)
 		if runErr == nil && result.Success && result.ExitCode == 0 && !result.TimedOut && result.Err() == nil {
 			passed++
@@ -125,7 +137,7 @@ func (w *Worker) runGoldenChecks(ctx context.Context, task models.Task, project 
 		output = (truncation.HeadTailStrategy{HeadRatio: .5}).Truncate(output, 4000)
 		failures = append(failures, fmt.Sprintf("Criterion: %s\nCheck: %s\nOutput:\n%s", check.Criterion, check.CheckCommand, output))
 	}
-	return passed, failures, backend
+	return passed, failures, backend, nil
 }
 
 // lateEnd is the context key for when the time a run gets after its deadline ends.

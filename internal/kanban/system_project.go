@@ -90,6 +90,9 @@ func (s *Store) EnsureProjectTask(ctx context.Context, projectID string, draft m
 	if err != nil {
 		return nil, false, err
 	}
+	if r.created {
+		s.notify(*r.task)
+	}
 	return r.task, r.created, nil
 }
 
@@ -109,7 +112,7 @@ func selectOpenTaskByTitle(
 ) (*models.Task, bool, error) {
 	row := tx.QueryRowContext(ctx, `
 		SELECT id, project_id, agent_id, title, description, state, assignee, os_process_id,
-		       started_at, completed_at, last_heartbeat, retry_count, token_usage, cached_token_usage, cache_write_token_usage, success_criteria, golden_criteria, criteria_met, requires_workspace_change, requires_workspace_change_classified, created_at, updated_at
+		       started_at, completed_at, last_heartbeat, retry_count, run_id, token_usage, cached_token_usage, cache_write_token_usage, success_criteria, golden_criteria, criteria_met, requires_workspace_change, requires_workspace_change_classified, created_at, updated_at
 		FROM tasks
 		WHERE project_id = ? AND title = ? AND assignee = ?
 		  AND state NOT IN (?, ?)

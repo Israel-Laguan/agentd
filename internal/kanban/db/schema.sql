@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     completed_at TEXT,
     last_heartbeat TEXT,
     retry_count INTEGER NOT NULL DEFAULT 0,
+    run_id INTEGER NOT NULL DEFAULT 0,
     token_usage INTEGER NOT NULL DEFAULT 0,
     cached_token_usage INTEGER NOT NULL DEFAULT 0,
     cache_write_token_usage INTEGER NOT NULL DEFAULT 0,

@@ -92,3 +92,22 @@ func TestAskHumanRecordsQuestionWithTheHandoff(t *testing.T) {
 		t.Fatalf("clarification subtasks = %d, want 1", clarifications)
 	}
 }
+
+// B-138: a draft whose handoff fails, as a stopped run's does, must not stay on
+// the task: the next review approves the newest draft.
+func TestReviewHandoffThatFailsLeavesNoDraft(t *testing.T) {
+	t.Parallel()
+	fake, task, _, _ := needsHumanFixture(t)
+	store := &faultyHITLStore{FakeKanbanStore: fake, failBlock: true}
+	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
+	if w.createReviewHandoff(context.Background(), task, "stale draft") {
+		t.Fatal("createReviewHandoff = true, want false")
+	}
+	comments, err := fake.ListComments(context.Background(), task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if draft, found := findLatestDraftReview(comments); found {
+		t.Fatalf("draft = %q, want none", draft)
+	}
+}

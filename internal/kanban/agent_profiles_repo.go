@@ -132,7 +132,7 @@ func (s *Store) AssignTaskAgent(
 	if _, err := s.GetAgentProfile(ctx, agentID); err != nil {
 		return nil, err
 	}
-	return retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
+	return s.notifyTask(retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
 		tx, err := beginImmediate(ctx, s.db)
 		if err != nil {
 			return nil, fmt.Errorf("begin assign task agent: %w", err)
@@ -163,7 +163,7 @@ func (s *Store) AssignTaskAgent(
 			}
 		}
 		return task, commitTx(tx, "assign task agent")
-	})
+	}))
 }
 
 func scanAgentProfile(row scanner) (*models.AgentProfile, error) {

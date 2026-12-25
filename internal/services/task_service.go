@@ -25,7 +25,7 @@ type TaskService struct {
 // task out of RUNNING too.
 func (s *TaskService) stopRun(before models.TaskState, after *models.Task) {
 	if s.Canceller != nil && before == models.TaskStateRunning && after.State != models.TaskStateRunning {
-		s.Canceller.Cancel(after.ID)
+		s.Canceller.Cancel(after.ID, after.RunID)
 	}
 }
 

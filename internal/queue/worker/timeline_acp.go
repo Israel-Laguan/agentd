@@ -118,7 +118,7 @@ func (r *timelineRecorder) Verdict(p acp.Permission, v acp.Verdict) {
 		if v.Suspend {
 			summary = fmt.Sprintf("%s suspended: %s", tool, v.Reason)
 		}
-		r.emit(models.EventTypeACPPermissionDenied, r.clip(summary))
+		r.emit(models.EventTypeACPPermissionDenied, scrubAndCap(r.scrub, summary, maxTimelineSummary))
 	}
 	r.Add("permission", p.ToolCallID, summary)
 }

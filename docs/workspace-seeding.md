@@ -90,7 +90,10 @@ curl -X POST http://127.0.0.1:8765/api/v1/projects/$PROJECT_ID/workspace/ready
 
 - `POST /api/v1/projects/{id}/workspace/ready` checks that the workspace
   directory is non-empty.
-- If empty, returns `409 Conflict` with error message.
+- If empty, returns `409 Conflict` with error message. A project created with
+  `start_empty_workspace` and no `source_path` is the exception: its directory
+  is created if needed and its tasks are unlocked. Use this if creating the
+  workspace failed.
 - If populated, transitions all `PENDING` tasks to `READY`.
 
 ---
@@ -154,7 +157,7 @@ Signals that workspace content has been seeded externally. Transitions all
 **Responses:**
 
 - `200 OK` — Tasks unlocked. Body: `{"data": {"tasks": [...]}}`
-- `409 Conflict` — Workspace directory is empty.
+- `409 Conflict` — Workspace directory is empty. Not returned for a project created with `start_empty_workspace` and no `source_path`.
 
 ---
 

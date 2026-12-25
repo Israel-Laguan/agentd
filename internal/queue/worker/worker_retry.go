@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -53,7 +54,7 @@ func (w *Worker) commitSucceeded(ctx context.Context, task models.Task, result s
 		return false
 	}
 	if err != nil || !result.Success {
-		w.handleFailedSandboxResult(ctx, task, result, err)
+		w.handleAgentFailure(ctx, task, failurePayload(result, err))
 		return false
 	}
 	// An ACP task makes no provider request of its own, so its completion is not
@@ -79,6 +80,7 @@ func (w *Worker) handleAgentFailure(ctx context.Context, task models.Task, paylo
 	if w.sandboxScrubber != nil { // it goes to events, the split stage's provider and human tasks
 		payload = w.sandboxScrubber.Scrub(payload)
 	}
+	attemptOf(ctx).err = payload
 	retried, err := w.store.IncrementRetryCount(ctx, task.ID, task.UpdatedAt)
 	if err != nil {
 		w.Emit(ctx, task, "ERROR", err.Error())
@@ -118,17 +120,28 @@ func (w *Worker) heal(ctx context.Context, task models.Task, payload string) {
 }
 
 func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) {
+	from := []models.TaskState{models.TaskStateRunning, models.TaskStateQueued}
+	attempt := attemptOf(ctx)
+	attempt.err = cmp.Or(payload, attempt.err)
+	// A stopped run retries nothing, so it writes no retry row (B-138).
+	// shortcut: a stop between this read and the requeue still leaves the row, write both in one transaction if that shows up.
+	if current, err := w.store.GetTask(ctx, task.ID); err == nil && (current.RunID != task.RunID || !stateIn(current.State, from)) {
+		return
+	}
 	// Before the task is READY: a dispatch may claim it at once and start the next attempt's rows.
 	if strings.TrimSpace(payload) != "" {
 		w.timelineFor(ctx, task, "").Add("retry", "", payload)
 		// The row opens the next attempt; free it before READY lets a dispatch claim it (T-087).
 		w.endTimeline(ctx, task)
 	}
-	err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
+	moved, err := RequeueTask(ctx, w.store, task, from...)
+	if moved {
+		attempt.result = attemptRetried
+	}
 	if err != nil && !errors.Is(err, models.ErrStateConflict) {
 		w.Emit(ctx, task, "ERROR", err.Error())
 	}
-	if strings.TrimSpace(payload) != "" {
+	if moved && strings.TrimSpace(payload) != "" {
 		w.Emit(ctx, task, "RETRY", truncate(payload, 1000))
 	}
 }
@@ -166,7 +179,7 @@ func (w *Worker) FailHard(ctx context.Context, task models.Task, err error) {
 // failTerminal records a failed result and moves the task to a terminal state so
 // it is not picked up again (used when healing handoffs are disabled or capped).
 func (w *Worker) failTerminal(ctx context.Context, task models.Task, err error, state models.TaskState) {
-	_, updateErr := w.updateTaskResult(ctx, task, models.TaskResult{
+	updated, updateErr := w.updateTaskResult(ctx, task, models.TaskResult{
 		Success: false,
 		Payload: truncate(err.Error(), 1000),
 	})
@@ -179,12 +192,7 @@ func (w *Worker) failTerminal(ctx context.Context, task models.Task, err error, 
 	if state == models.TaskStateFailed {
 		return
 	}
-	current, getErr := w.store.GetTask(ctx, task.ID)
-	if getErr != nil {
-		w.Emit(ctx, task, "ERROR", getErr.Error())
-		return
-	}
-	if _, stateErr := w.store.UpdateTaskState(ctx, current.ID, current.UpdatedAt, state); stateErr != nil {
+	if _, stateErr := w.store.UpdateTaskState(ctx, updated.ID, updated.UpdatedAt, state); stateErr != nil {
 		w.Emit(ctx, task, "ERROR", stateErr.Error())
 	}
 }

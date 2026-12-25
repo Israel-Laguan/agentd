@@ -19,7 +19,7 @@ func (r *registryCanceller) Register(taskID string, cancel context.CancelFunc) {
 	r.cancels[taskID] = cancel
 }
 
-func (r *registryCanceller) Cancel(taskID string) bool {
+func (r *registryCanceller) Cancel(taskID string, _ int) bool {
 	cancel, ok := r.cancels[taskID]
 	if ok {
 		cancel()

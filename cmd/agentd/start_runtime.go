@@ -24,14 +24,27 @@ import (
 	"agentd/internal/stage"
 )
 
+// daemonStore makes the store stop runs and announce its writes, and rebuilds
+// the project service on it: the one in deps writes through the plain store, so
+// its new tasks would neither reach the board nor wake the dispatcher (T-089).
+func daemonStore(cfg config.Config, store *kanban.Store, deps runtimeDeps) (*kanban.Store, runtimeDeps) {
+	store = withLiveTaskNotifier(store.WithCanceller(deps.canceller), deps.bus, deps.wake)
+	deps.project = newProjectService(cfg, store, deps.workspace)
+	return store, deps
+}
+
 // withLiveTaskNotifier makes the store announce every committed task row change
 // on the bus as a task_updated frame, so the board hears about a claim, a retry
-// or a block without each caller publishing (B-074).
-func withLiveTaskNotifier(store *kanban.Store, eventBus bus.Bus) *kanban.Store {
+// or a block without each caller publishing (B-074). A task the dispatcher can
+// claim also wakes it (T-089).
+func withLiveTaskNotifier(store *kanban.Store, eventBus bus.Bus, wake queue.Waker) *kanban.Store {
 	bridge := bus.TaskBridge{Bus: eventBus}
 	return store.WithTaskNotifier(func(task models.Task) {
-		// Bus publishing never blocks, so it is safe on the store's write path.
+		// Neither call blocks, so both are safe on the store's write path.
 		bridge.PublishTaskUpdated(context.Background(), task)
+		if task.State == models.TaskStateReady && task.Assignee == models.TaskAssigneeSystem {
+			wake.Wake()
+		}
 	})
 }
 
@@ -148,7 +161,7 @@ func buildDaemon(ctx context.Context, store models.KanbanStore, worker *queue.Wo
 	if err != nil {
 		return nil, err
 	}
-	parts := daemonParts{channel: channel, scheduler: scheduler, librarian: librarian, dreamer: dreamer, ledger: ledger, requeue: requeue, outage: outage, workspaceReset: workspaceReset}
+	parts := daemonParts{channel: channel, scheduler: scheduler, librarian: librarian, dreamer: dreamer, ledger: ledger, wake: deps.wake, requeue: requeue, outage: outage, workspaceReset: workspaceReset}
 	return queue.NewDaemon(store, worker, intake, deps.breaker, deps.emitter, buildDaemonOptions(cfg, opts, parts)), nil
 }
 
@@ -160,6 +173,7 @@ type daemonParts struct {
 	librarian      *memory.Librarian
 	dreamer        *memory.DreamAgent
 	ledger         *queue.RollingTokenLedger
+	wake           queue.Waker
 	requeue        time.Duration
 	outage         bool
 	workspaceReset queue.WorkspaceResetter
@@ -170,6 +184,7 @@ func buildDaemonOptions(cfg config.Config, opts *startOptions, parts daemonParts
 		OutageHandoffEnabled:    &parts.outage,
 		UsageRetentionDays:      cfg.AIUsage.RetentionDays,
 		WorkspaceReset:          parts.workspaceReset,
+		Wake:                    parts.wake,
 		MaxWorkers:              opts.workers,
 		TaskInterval:            cfg.Cron.TaskDispatch,
 		MaxTaskInterval:         cfg.Queue.PollMaxInterval,

@@ -33,9 +33,10 @@ type EventBroadcaster interface {
 	Broadcast(ctx context.Context, ev Event) error
 }
 
-// TaskCanceller cancels active worker contexts for a given task.
+// TaskCanceller cancels the run of a task (Task.RunID), or an older one still
+// going. It leaves a later run alone: that is not the one the caller saw.
 type TaskCanceller interface {
-	Cancel(taskID string) bool
+	Cancel(taskID string, runID int) bool
 }
 
 // TaskChangeNotifier is called once for each task row a store write changed,

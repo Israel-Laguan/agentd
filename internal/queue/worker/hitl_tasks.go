@@ -31,7 +31,7 @@ type BlockTaskWithSubtasksAndCommentsStore interface {
 	) (*models.Task, []models.Task, error)
 }
 
-func blockForClarification(
+func blockWithComments(
 	ctx context.Context,
 	store models.KanbanStore,
 	taskID string,
@@ -41,9 +41,13 @@ func blockForClarification(
 ) (*models.Task, []models.Task, error) {
 	atomicStore, ok := store.(BlockTaskWithSubtasksAndCommentsStore)
 	if !ok {
-		return nil, nil, fmt.Errorf("kanban store does not support atomic clarification handoff")
+		return nil, nil, fmt.Errorf("kanban store does not support a handoff with comments")
 	}
-	return atomicStore.BlockTaskWithSubtasksAndComments(ctx, taskID, expectedUpdatedAt, subtasks, comments)
+	blocked, children, err := atomicStore.BlockTaskWithSubtasksAndComments(ctx, taskID, expectedUpdatedAt, subtasks, comments)
+	if err == nil {
+		attemptOf(ctx).result = attemptBlocked
+	}
+	return blocked, children, err
 }
 
 func buildClarificationDetail(msg ClarificationMessage) string {
@@ -99,7 +103,7 @@ func (w *Worker) requestClarification(
 		Detail:  detail,
 	})
 
-	_, subtasks, err := blockForClarification(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
+	_, subtasks, err := blockWithComments(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
 		Title:       models.HITLSubtaskTitleClarification + truncate(question, 80),
 		Description: description,
 		Assignee:    models.TaskAssigneeHuman,

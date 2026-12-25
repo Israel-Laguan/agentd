@@ -129,7 +129,7 @@ queue:
   golden_stall_cap: 2 # consecutive cycles without increasing passing checks
   task_deadline: "10m"
   queued_reconcile_after: "10m"
-  poll_max_interval: "10s"
+  poll_max_interval: "10s" # fallback only: a task that becomes ready wakes the dispatcher
   token_budget: 0
   rolling_token_window: "5h"
   rolling_token_limit: 0 # tokens per window; 0 = off. A preset that reports no usage (cline) is not counted

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"agentd/internal/gateway/route"
 	"agentd/internal/models"
@@ -17,6 +18,7 @@ const (
 	executionAgentRollup        executionAgent = "builtin-rollup"
 	executionAgentPhasePlanning executionAgent = "builtin-phase-planning"
 	executionAgentHostReport    executionAgent = "builtin-host-report"
+	executionAgentReview        executionAgent = "builtin-review"
 	executionAgentACP           executionAgent = "acp"
 	executionAgentMissingRoute  executionAgent = "missing-exec-route"
 )
@@ -30,9 +32,12 @@ type executionResolution struct {
 
 func (w *Worker) dispatchProcess(ctx context.Context, task models.Task, project models.Project, profile models.AgentProfile) {
 	ctx = context.WithValue(ctx, timelineOwnerKey{}, &timelineDispatch{})
-	defer w.endTimeline(ctx, task) // after recoverPanic, so a panic's rows are flushed too
+	ctx = context.WithValue(ctx, attemptLogKey{}, &attemptLog{})
+	defer w.logAttempt(ctx, task, time.Now()) // after recoverPanic, which settles a panicked attempt
+	defer w.endTimeline(ctx, task)            // after recoverPanic, so a panic's rows are flushed too
 	defer w.recoverPanic(ctx, task)
 	if profile.RequireReview {
+		attemptOf(ctx).agent = string(executionAgentReview)
 		done, err := w.tryFinalizeApprovedReview(ctx, task)
 		if err != nil {
 			w.FailHard(ctx, task, err)
@@ -43,6 +48,7 @@ func (w *Worker) dispatchProcess(ctx context.Context, task models.Task, project 
 		}
 	}
 	resolved := w.resolveForGoldenRepair(ctx, task, project, profile)
+	attemptOf(ctx).agent = string(resolved.kind)
 	switch resolved.kind {
 	case executionAgentRollup:
 		if handled, err := w.tryRollUpBreakdown(ctx, task); err != nil {

@@ -22,8 +22,14 @@ func (w *Worker) updateTaskResult(ctx context.Context, task models.Task, result 
 		return nil, fmt.Errorf("golden checks rejected task completion")
 	}
 	updated, err := w.store.UpdateTaskResult(ctx, task.ID, task.UpdatedAt, result)
+	attempt := attemptOf(ctx)
 	if err != nil {
+		attempt.err = err.Error()
 		return updated, err
+	}
+	attempt.result = attemptCompleted
+	if !result.Success {
+		attempt.result, attempt.err = attemptFailed, result.Payload
 	}
 	w.providerWaits.Delete(task.ID)
 	w.broadcastResult(ctx, task, result.Payload)

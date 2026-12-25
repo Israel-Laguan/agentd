@@ -16,50 +16,64 @@ import (
 	"agentd/internal/sandbox"
 )
 
+// CancelRegistry holds the run each task has going, by its number (Task.RunID).
 type CancelRegistry struct {
-	mu      sync.Mutex
-	cancels map[string]*context.CancelFunc
+	mu   sync.Mutex
+	runs map[string]*registeredRun
+}
+
+type registeredRun struct {
+	id     int
+	cancel context.CancelFunc
 }
 
 func NewCancelRegistry() *CancelRegistry {
-	return &CancelRegistry{cancels: make(map[string]*context.CancelFunc)}
+	return &CancelRegistry{runs: make(map[string]*registeredRun)}
 }
 
 // Register makes a run cancellable until the returned func is called. That func
 // removes only this run: a stopped agent takes time to exit, and the task's
-// next run may have registered by then. A new run cancels the one it replaces,
-// so a stop that comes late cannot leave the old agent running (B-135).
-func (c *CancelRegistry) Register(taskID string, cancel context.CancelFunc) func() {
+// next run may have registered by then. The newer run cancels the older one,
+// whichever registers first, so a stop that comes late cannot leave the old
+// agent running (B-135, B-138).
+func (c *CancelRegistry) Register(taskID string, runID int, cancel context.CancelFunc) func() {
 	if c == nil || taskID == "" || cancel == nil {
 		return func() {}
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if old := c.cancels[taskID]; old != nil {
-		(*old)()
+	if other := c.runs[taskID]; other != nil {
+		if other.id > runID {
+			cancel()
+			return func() {}
+		}
+		other.cancel()
 	}
-	run := &cancel
-	c.cancels[taskID] = run
+	run := &registeredRun{id: runID, cancel: cancel}
+	c.runs[taskID] = run
 	return func() {
 		c.mu.Lock()
 		defer c.mu.Unlock()
-		if c.cancels[taskID] == run {
-			delete(c.cancels, taskID)
+		if c.runs[taskID] == run {
+			delete(c.runs, taskID)
 		}
 	}
 }
 
-func (c *CancelRegistry) Cancel(taskID string) bool {
+// Cancel ends the task's run if it is run runID or an older one, and reports
+// whether it did.
+func (c *CancelRegistry) Cancel(taskID string, runID int) bool {
 	if c == nil || taskID == "" {
 		return false
 	}
 	c.mu.Lock()
-	cancel, ok := c.cancels[taskID]
+	run := c.runs[taskID]
 	c.mu.Unlock()
-	if ok {
-		(*cancel)()
+	if run == nil || run.id > runID {
+		return false
 	}
-	return ok
+	run.cancel()
+	return true
 }
 
 func (w *Worker) validateProjectWorkspace(project models.Project) error {

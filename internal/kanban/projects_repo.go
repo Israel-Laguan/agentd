@@ -57,6 +57,7 @@ func (s *Store) MaterializePlan(ctx context.Context, plan models.DraftPlan) (*mo
 	if err != nil {
 		return nil, nil, err
 	}
+	_, _ = s.notifyTasks(r.tasks, nil)
 	return r.project, r.tasks, nil
 }
 

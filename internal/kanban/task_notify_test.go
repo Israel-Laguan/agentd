@@ -49,7 +49,7 @@ type notifyCase func(t *testing.T, s *Store, rec *notifyRecorder) models.Task
 // to the notifier. Each case seeds, resets the recorder, performs the write and
 // returns the task the notifier must name.
 func TestStoreNotifiesEveryTaskWritePath(t *testing.T) {
-	for _, group := range []map[string]notifyCase{dispatchNotifyCases(), stateNotifyCases(), recoveryNotifyCases()} {
+	for _, group := range []map[string]notifyCase{dispatchNotifyCases(), stateNotifyCases(), recoveryNotifyCases(), readyNotifyCases()} {
 		for name, act := range group {
 			t.Run(name, func(t *testing.T) {
 				s, rec := notifyingStore(t)
@@ -127,6 +127,54 @@ func stateNotifyCases() map[string]notifyCase {
 			_, _, err := s.BlockTaskWithSubtasks(ctx, task.ID, task.UpdatedAt, []models.DraftTask{{Title: "child", Description: "d"}})
 			must(t, err)
 			return task
+		},
+	}
+}
+
+// readyNotifyCases are the writes that make a task claimable without a move of
+// its state: the dispatcher waits for these too (T-089).
+func readyNotifyCases() map[string]notifyCase {
+	ctx := context.Background()
+	return map[string]notifyCase{
+		"insert ready": func(t *testing.T, s *Store, rec *notifyRecorder) models.Task {
+			project := seedTestTask(t, s, "insert-ready", models.TaskStateRunning).ProjectID
+			task, err := s.InsertReadyTask(ctx, project, models.DraftTask{Title: "scheduled"})
+			must(t, err)
+			return *task
+		},
+		"ensure task": func(t *testing.T, s *Store, rec *notifyRecorder) models.Task {
+			project := seedTestTask(t, s, "ensure", models.TaskStateRunning).ProjectID
+			task, _, err := s.EnsureProjectTask(ctx, project, models.DraftTask{Title: "ensured", Assignee: models.TaskAssigneeSystem})
+			must(t, err)
+			return *task
+		},
+		"assign agent": func(t *testing.T, s *Store, rec *notifyRecorder) models.Task {
+			must(t, s.UpsertAgentProfile(ctx, models.AgentProfile{ID: "other", Name: "Other"}))
+			task := seedTestTask(t, s, "assign", models.TaskStateReady)
+			_, err := s.AssignTaskAgent(ctx, task.ID, task.UpdatedAt, "other")
+			must(t, err)
+			return task
+		},
+		"comment processed": func(t *testing.T, s *Store, rec *notifyRecorder) models.Task {
+			task := seedTestTask(t, s, "comment", models.TaskStateReady)
+			must(t, s.MarkCommentProcessed(ctx, task.ID, "comment-1"))
+			return task
+		},
+		"parent of a resolved handoff": func(t *testing.T, s *Store, rec *notifyRecorder) models.Task {
+			split := seedTestTask(t, s, "split", models.TaskStateRunning)
+			_, parts, err := s.BlockTaskWithSubtasks(ctx, split.ID, split.UpdatedAt, []models.DraftTask{{Title: "part", Description: "d"}})
+			must(t, err)
+			claimed, err := s.ClaimNextReadyTasks(ctx, 1)
+			must(t, err)
+			running, err := s.MarkTaskRunning(ctx, parts[0].ID, claimed[0].UpdatedAt, 1)
+			must(t, err)
+			_, asks, err := s.BlockTaskWithSubtasks(ctx, running.ID, running.UpdatedAt, []models.DraftTask{
+				{Title: models.HITLSubtaskTitleManualAction + " do it", Description: "d", Assignee: models.TaskAssigneeHuman}})
+			must(t, err)
+			rec.reset()
+			_, err = s.ResolveHumanHandoff(ctx, asks[0].ID, nil, "done")
+			must(t, err)
+			return split
 		},
 	}
 }

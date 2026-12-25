@@ -71,6 +71,7 @@ func (w *Worker) handleTaskBreakdown(ctx context.Context, task models.Task, subt
 		w.Emit(ctx, task, "ERROR", err.Error())
 		return
 	}
+	attemptOf(ctx).result = attemptBlocked
 	w.Emit(ctx, task, "TASK_BREAKDOWN", fmt.Sprintf("created %d subtasks", len(drafts)))
 }
 

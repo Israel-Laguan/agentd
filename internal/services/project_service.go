@@ -46,7 +46,8 @@ func (s *ProjectService) MaterializePlan(
 ) (*models.Project, []models.Task, error) {
 	sourcePath := strings.TrimSpace(plan.SourcePath)
 	needsExplicitReady := sourcePath == "" && !plan.StartEmptyWorkspace
-	plan.WorkspacePending = sourcePath != "" || !plan.StartEmptyWorkspace
+	// A ready task starts at once, so none may be ready before its workspace exists.
+	plan.WorkspacePending = true
 	plan.SourcePath = sourcePath
 
 	staged, err := s.stageSeed(ctx, plan.SourcePath)
@@ -82,7 +83,7 @@ func (s *ProjectService) MaterializePlan(
 		return project, tasks, nil
 	}
 
-	// source_path was provided and copied; unlock root tasks to READY.
+	// The workspace is complete; unlock root tasks to READY.
 	unlocked, err := s.store.MarkProjectTasksReady(ctx, project.ID)
 	if err != nil {
 		slog.Error("unlock tasks after workspace seed failed", "project_id", project.ID, "error", err)
@@ -159,19 +160,22 @@ func (s *ProjectService) MarkWorkspaceReady(ctx context.Context, projectID strin
 		return nil, fmt.Errorf("check workspace populated: %w", err)
 	}
 	if !populated {
-		slog.Warn("mark workspace ready called but workspace is empty", "project_id", projectID)
-		return nil, fmt.Errorf("%w: workspace is empty; seed content before marking ready", models.ErrWorkspaceNotReady)
+		if populated, err = s.resumeEmptyStart(ctx, projectID); err != nil {
+			return nil, err
+		}
 	}
-	// Reaching here means the operator put content in the directory themselves, so
+	// Populated means the operator put content in the directory themselves, so
 	// the project no longer started empty and its content is not a leftover to be
 	// cleaned away by recovery. The bit records "this workspace was created empty and
 	// nothing else was put in it", and it is mandatory to clear before the tasks are
 	// unlocked: a failed clear leaves started_empty set, which would make a later
 	// boot recovery eligible to delete that hand-seeded content, so refuse to unlock
 	// the tasks and let the caller retry — the call is idempotent.
-	if err := s.store.ClearProjectStartedEmpty(ctx, projectID); err != nil {
-		slog.Error("clear started_empty failed", "project_id", projectID, "error", err)
-		return nil, fmt.Errorf("clear started_empty: %w", err)
+	if populated {
+		if err := s.store.ClearProjectStartedEmpty(ctx, projectID); err != nil {
+			slog.Error("clear started_empty failed", "project_id", projectID, "error", err)
+			return nil, fmt.Errorf("clear started_empty: %w", err)
+		}
 	}
 	tasks, err := s.store.MarkProjectTasksReady(ctx, projectID)
 	if err != nil {
@@ -180,4 +184,23 @@ func (s *ProjectService) MarkWorkspaceReady(ctx context.Context, projectID strin
 	}
 	slog.Info("workspace marked ready and tasks unlocked", "project_id", projectID, "unlocked_count", len(tasks))
 	return tasks, nil
+}
+
+// resumeEmptyStart makes the workspace of a project that was asked to start empty.
+// Its tasks are still locked when its directory could not be made or the unlock
+// failed after the plan was saved. Any other project needs its content first.
+// It reports whether content has arrived since the caller looked.
+func (s *ProjectService) resumeEmptyStart(ctx context.Context, projectID string) (populated bool, err error) {
+	project, err := s.store.GetProject(ctx, projectID)
+	if err != nil {
+		return false, fmt.Errorf("load project: %w", err)
+	}
+	if !project.StartedEmpty {
+		slog.Warn("mark workspace ready called but workspace is empty", "project_id", projectID)
+		return false, fmt.Errorf("%w: workspace is empty; seed content before marking ready", models.ErrWorkspaceNotReady)
+	}
+	if err := s.ensureWorkspace(ctx, *project); err != nil {
+		return false, err
+	}
+	return s.ws.IsWorkspacePopulated(ctx, projectID)
 }

@@ -37,7 +37,7 @@ func (w *Worker) reblockTaskForPendingHITL(ctx context.Context, task models.Task
 		if fresh == nil {
 			return task, fmt.Errorf("refresh task for re-block: %w", models.ErrTaskNotFound)
 		}
-		if fresh.State == models.TaskStateBlocked {
+		if fresh.State == models.TaskStateBlocked || fresh.RunID != task.RunID { // or the next run has it (B-138)
 			return *fresh, nil
 		}
 		updated, retryErr := w.store.UpdateTaskState(ctx, fresh.ID, fresh.UpdatedAt, models.TaskStateBlocked)
@@ -124,7 +124,7 @@ func (w *Worker) requestElicitationFromAgent(
 		hitlExpiryComment(time.Now().Add(DefaultApprovalTimeout)),
 	}
 	comments[1].TaskID = task.ID
-	_, subtasks, err := blockForClarification(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
+	_, subtasks, err := blockWithComments(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
 		Title:       models.HITLSubtaskTitleClarification + truncate(titleQuestion, 80),
 		Description: description,
 		Assignee:    models.TaskAssigneeHuman,

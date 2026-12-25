@@ -25,6 +25,7 @@ type runtimeDeps struct {
 	breaker          *queue.CircuitBreaker
 	providerBreakers *queue.ProviderBreakers
 	canceller        *queue.CancelRegistry
+	wake             queue.Waker
 	project          *services.ProjectService
 	runner           *queue.TaskRunner
 	aiCalls          *aicalls.Writer // nil when the store cannot record AI calls
@@ -85,10 +86,18 @@ func newRuntimeDeps(cfg config.Config, store models.KanbanStore) (runtimeDeps, e
 		breaker:          breaker,
 		providerBreakers: providerBreakers,
 		canceller:        queue.NewCancelRegistry(),
-		project:          services.NewProjectService(store, ws).WithSourcePolicy(sandbox.SourcePolicy{Root: cfg.API.SourceRoot, AgentdHome: cfg.HomeDir}),
+		wake:             make(queue.Waker, 1),
+		project:          newProjectService(cfg, store, ws),
 		runner:           queue.NewTaskRunner(gw, store, emitter, ws, cfg.ProjectsDir),
 		aiCalls:          callWriter,
 	}, nil
+}
+
+func newProjectService(cfg config.Config, store models.KanbanStore, ws sandbox.WorkspaceManager) *services.ProjectService {
+	return services.NewProjectService(store, ws).WithSourcePolicy(sandbox.SourcePolicy{
+		Root:       cfg.API.SourceRoot,
+		AgentdHome: cfg.HomeDir,
+	})
 }
 
 // recoveryWorkspaceReset returns the resetter boot reconcile uses when

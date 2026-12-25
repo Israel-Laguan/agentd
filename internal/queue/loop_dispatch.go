@@ -149,7 +149,7 @@ func (d *Daemon) failDispatchPanic(ctx context.Context, task models.Task, panicM
 		slog.Error("dispatch panic: get task failed", "task_id", task.ID, "error", err)
 		return
 	}
-	if current.State != models.TaskStateRunning && current.State != models.TaskStateQueued {
+	if current.RunID != task.RunID || (current.State != models.TaskStateRunning && current.State != models.TaskStateQueued) {
 		return
 	}
 	if _, updateErr := d.store.UpdateTaskState(ctx, task.ID, current.UpdatedAt, models.TaskStateFailed); updateErr != nil {
@@ -175,10 +175,10 @@ func (d *Daemon) requeueClaimedTask(ctx context.Context, task models.Task) {
 		slog.Error("requeue claimed task: get task failed", "task_id", task.ID, "error", err)
 		return
 	}
-	if current.State != models.TaskStateQueued {
+	if current.RunID != task.RunID || current.State != models.TaskStateQueued {
 		return
 	}
-	if err := qw.RequeueTask(ctx, d.store, *current, models.TaskStateQueued); err != nil {
+	if _, err := qw.RequeueTask(ctx, d.store, *current, models.TaskStateQueued); err != nil {
 		slog.Error("requeue claimed task: update state failed", "task_id", task.ID, "error", err)
 	}
 }
@@ -241,6 +241,8 @@ func (d *Daemon) runDispatchedTask(ctx context.Context, task models.Task, semSlo
 	d.wg.Add(1)
 	go func(task models.Task, semSlots int) {
 		defer d.wg.Done()
+		// A task may have become ready while this one still held the slot.
+		defer d.wake.Wake()
 		defer d.releaseGlobalProbe(probeHeld)
 		defer func() {
 			for i := 0; i < semSlots; i++ {
@@ -266,6 +268,8 @@ func (d *Daemon) runDispatchedBatch(ctx context.Context, tasks []models.Task, se
 	cp := append([]models.Task(nil), tasks...)
 	go func(tasks []models.Task, semSlots int) {
 		defer d.wg.Done()
+		// A task may have become ready while this one still held the slot.
+		defer d.wake.Wake()
 		defer d.releaseGlobalProbe(probeHeld)
 		defer func() {
 			for i := 0; i < semSlots; i++ {

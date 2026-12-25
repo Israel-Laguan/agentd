@@ -46,27 +46,16 @@ func isReviewRejectionConsumed(comments []models.Comment, subtaskID string) bool
 	return false
 }
 
-func markReviewRejectionUsed(ctx context.Context, store models.KanbanStore, parentID, subtaskID string) error {
-	return store.AddComment(ctx, models.Comment{
-		TaskID: parentID,
-		Author: models.CommentAuthorWorkerAgent,
-		Body:   hitlReviewRejectionUsedPrefix + subtaskID,
-	})
-}
-
-func markPendingReviewRejectionConsumed(ctx context.Context, store models.KanbanStore, taskID string) {
+// pendingReviewRejection returns the failed review whose feedback the next
+// draft answers.
+func pendingReviewRejection(ctx context.Context, store models.KanbanStore, taskID string) (subtaskID string, ok bool) {
 	comments, err := store.ListComments(ctx, taskID)
 	if err != nil {
 		slog.Warn("failed to list comments for review rejection mark", "task_id", taskID, "error", err)
-		return
+		return "", false
 	}
-	_, subtaskID, ok := latestFailedReviewRejection(ctx, store, taskID, comments)
-	if !ok {
-		return
-	}
-	if err := markReviewRejectionUsed(ctx, store, taskID, subtaskID); err != nil {
-		slog.Warn("failed to mark review rejection as consumed", "task_id", taskID, "subtask_id", subtaskID, "error", err)
-	}
+	_, subtaskID, ok = latestFailedReviewRejection(ctx, store, taskID, comments)
+	return subtaskID, ok
 }
 
 func latestFailedReviewRejection(
@@ -144,15 +133,12 @@ func rejectionReasonFromSubtask(ctx context.Context, store models.KanbanStore, s
 	return ""
 }
 
-func persistDraftReviewComment(ctx context.Context, store models.KanbanStore, taskID, draft string) error {
-	if strings.TrimSpace(draft) == "" {
-		return nil
-	}
-	return store.AddComment(ctx, models.Comment{
+func workerComment(taskID, body string) models.Comment {
+	return models.Comment{
 		TaskID: taskID,
 		Author: models.CommentAuthorWorkerAgent,
-		Body:   hitlDraftReviewCommentPrefix + draft,
-	})
+		Body:   body,
+	}
 }
 
 // tryFinalizeApprovedReview commits a human-approved draft when a completed
@@ -173,13 +159,16 @@ func (w *Worker) tryFinalizeApprovedReview(ctx context.Context, task models.Task
 	if isReviewConsumed(comments, review.ID) {
 		return false, nil
 	}
-	draft, ok := findLatestDraftReview(comments)
-	if !ok || strings.TrimSpace(draft) == "" {
+	draft, _ := findLatestDraftReview(comments)
+	if strings.TrimSpace(draft) == "" {
 		return false, nil
 	}
 	fresh, err := w.store.GetTask(ctx, task.ID)
 	if err != nil {
 		return false, fmt.Errorf("refresh task for approved review commit: %w", err)
+	}
+	if fresh.RunID != task.RunID {
+		return true, nil // the task's next run finalizes it (B-138)
 	}
 	if w.runNeedsContextInterceptor(ctx, *fresh, draft) {
 		if err := markReviewUsed(ctx, w.store, task.ID, review.ID); err != nil {

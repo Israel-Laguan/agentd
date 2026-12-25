@@ -68,14 +68,12 @@ func (s *Store) MarkCommentProcessed(ctx context.Context, taskID, commentEventID
 	if err := insertCommentProcessed(ctx, s.db, taskID, task.ProjectID, commentEventID, now); err != nil {
 		return err
 	}
-	if _, err := s.db.ExecContext(ctx, `
+	_, err = s.updateTaskRow(ctx, "release comment task to system", taskID, `
 		UPDATE tasks
 		SET assignee = ?, updated_at = ?
 		WHERE id = ?`,
-		models.TaskAssigneeSystem, formatTime(now), taskID); err != nil {
-		return fmt.Errorf("release comment task to system: %w", err)
-	}
-	return nil
+		func(now string) []any { return []any{models.TaskAssigneeSystem, now, taskID} })
+	return err
 }
 
 // insertCommentProcessed records that intake is done with a comment.

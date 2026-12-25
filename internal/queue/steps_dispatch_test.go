@@ -77,7 +77,7 @@ func (s *queueScenario) oneWorkerFinishes(ctx context.Context) error {
 		// RUNNING task has one.
 		if err := waitFor(func() bool {
 			running, ok := s.store.first(models.TaskStateRunning)
-			return ok && s.canceller.Cancel(running.ID)
+			return ok && s.canceller.Cancel(running.ID, running.RunID)
 		}, "an in-flight agent turn to finish"); err != nil {
 			return err
 		}
