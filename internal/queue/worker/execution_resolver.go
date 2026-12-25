@@ -18,6 +18,7 @@ const (
 	executionAgentRollup        executionAgent = "builtin-rollup"
 	executionAgentPhasePlanning executionAgent = "builtin-phase-planning"
 	executionAgentHostReport    executionAgent = "builtin-host-report"
+	executionAgentReview        executionAgent = "builtin-review"
 	executionAgentACP           executionAgent = "acp"
 	executionAgentMissingRoute  executionAgent = "missing-exec-route"
 )
@@ -36,6 +37,7 @@ func (w *Worker) dispatchProcess(ctx context.Context, task models.Task, project 
 	defer w.endTimeline(ctx, task)            // after recoverPanic, so a panic's rows are flushed too
 	defer w.recoverPanic(ctx, task)
 	if profile.RequireReview {
+		attemptOf(ctx).agent = string(executionAgentReview)
 		done, err := w.tryFinalizeApprovedReview(ctx, task)
 		if err != nil {
 			w.FailHard(ctx, task, err)

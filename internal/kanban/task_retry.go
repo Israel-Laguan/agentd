@@ -17,5 +17,7 @@ func (s *Store) IncrementRetryCount(
 		UPDATE tasks
 		SET retry_count = retry_count + 1, updated_at = ?
 		WHERE id = ? AND updated_at = ? AND state = ?`,
-		kdb.FormatTime(kdb.UTCNow()), id, kdb.FormatTime(expectedUpdatedAt), models.TaskStateRunning)
+		func(now string) []any {
+			return []any{now, id, kdb.FormatTime(expectedUpdatedAt), models.TaskStateRunning}
+		})
 }

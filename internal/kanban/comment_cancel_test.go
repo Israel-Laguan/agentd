@@ -3,6 +3,7 @@ package kanban
 import (
 	"context"
 	"testing"
+	"time"
 
 	"agentd/internal/models"
 )
@@ -117,28 +118,67 @@ func TestMarkTaskRunningReturnsItsOwnRun(t *testing.T) {
 	ctx := context.Background()
 	store := newTestStore(t)
 	id := seedTestTask(t, store, "own-run", models.TaskStateReady).ID
-	stopped := make(chan struct{})
+	next := make(chan *models.Task)
 	for range 100 {
 		claimed, err := store.ClaimNextReadyTasks(ctx, 1)
 		if err != nil || len(claimed) != 1 {
 			t.Fatalf("claim = %v, %v", claimed, err)
 		}
-		go func() { // a person stops the run as soon as it is RUNNING
-			defer func() { stopped <- struct{}{} }()
+		go func() { // the run is stopped as soon as it is RUNNING, and the next one starts
 			for {
-				if row, err := store.GetTask(ctx, id); err == nil && row.State == models.TaskStateRunning {
-					_, _ = store.UpdateTaskState(ctx, id, row.UpdatedAt, models.TaskStateReady)
-					return
+				row, err := store.GetTask(ctx, id)
+				if err != nil || row.State != models.TaskStateRunning {
+					continue
 				}
+				_, _ = store.UpdateTaskState(ctx, id, row.UpdatedAt, models.TaskStateReady)
+				if again, err := store.ClaimNextReadyTasks(ctx, 1); err == nil && len(again) == 1 {
+					row, _ = store.MarkTaskRunning(ctx, id, again[0].UpdatedAt, 1)
+				}
+				next <- row
+				return
 			}
 		}()
 		running, err := store.MarkTaskRunning(ctx, id, claimed[0].UpdatedAt, 1)
-		<-stopped
+		later := <-next
 		if err != nil {
 			t.Fatal(err)
 		}
-		if running.State != models.TaskStateRunning {
-			t.Fatalf("MarkTaskRunning returned a %s row", running.State)
+		if running.State != models.TaskStateRunning || running.RunID != claimed[0].RunID {
+			t.Fatalf("MarkTaskRunning returned run %d %s, want run %d RUNNING", running.RunID, running.State, claimed[0].RunID)
 		}
+		if later == nil || later.RunID != claimed[0].RunID+1 {
+			t.Fatalf("the next run = %+v, want run %d", later, claimed[0].RunID+1)
+		}
+		if _, err := store.UpdateTaskState(ctx, id, later.UpdatedAt, models.TaskStateReady); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// A run that waited for the write lock starts its heartbeat when it gets it, or
+// the stale sweep could take a run that has just begun.
+func TestMarkTaskRunningStampsTheTimeItWrites(t *testing.T) {
+	ctx := context.Background()
+	store := newTestStore(t)
+	seedTestTask(t, store, "stamp", models.TaskStateReady)
+	claimed, err := store.ClaimNextReadyTasks(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tx, err := beginImmediate(ctx, store.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := make(chan time.Time, 1)
+	time.AfterFunc(100*time.Millisecond, func() {
+		released <- utcNow()
+		_ = tx.Rollback()
+	})
+	running, err := store.MarkTaskRunning(ctx, claimed[0].ID, claimed[0].UpdatedAt, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if free := <-released; running.LastHeartbeat.Before(free) {
+		t.Fatalf("heartbeat = %s, before the lock was free at %s", running.LastHeartbeat, free)
 	}
 }

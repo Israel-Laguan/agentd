@@ -124,7 +124,7 @@ func (w *Worker) requestElicitationFromAgent(
 		hitlExpiryComment(time.Now().Add(DefaultApprovalTimeout)),
 	}
 	comments[1].TaskID = task.ID
-	_, subtasks, err := blockForClarification(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
+	_, subtasks, err := blockWithComments(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
 		Title:       models.HITLSubtaskTitleClarification + truncate(titleQuestion, 80),
 		Description: description,
 		Assignee:    models.TaskAssigneeHuman,

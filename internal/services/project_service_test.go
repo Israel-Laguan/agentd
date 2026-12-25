@@ -3,6 +3,7 @@ package services_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -141,5 +142,32 @@ func TestProjectServiceUnlocksTasksAfterTheWorkspaceExists(t *testing.T) {
 	}
 	if tasks[0].State != models.TaskStateReady {
 		t.Fatalf("state = %s, want READY", tasks[0].State)
+	}
+}
+
+// A start_empty_workspace project whose directory could not be made keeps its
+// tasks PENDING. Marking it ready makes the directory and unlocks them.
+func TestWorkspaceReadyResumesAFailedEmptyStart(t *testing.T) {
+	ctx := context.Background()
+	store := testutil.NewFakeStore()
+	root := t.TempDir()
+	store.SetProjectsDir(root)
+	plan := models.DraftPlan{ProjectName: "empty", StartEmptyWorkspace: true, Tasks: []models.DraftTask{{Title: "A"}}}
+	if _, _, err := services.NewProjectService(store, &stubWorkspace{err: errors.New("disk full")}).MaterializePlan(ctx, plan); err == nil {
+		t.Fatal("MaterializePlan = nil, want the workspace error")
+	}
+	projects, err := store.ListProjects(ctx)
+	if err != nil || len(projects) != 1 {
+		t.Fatalf("projects = %v, %v", projects, err)
+	}
+	ready, err := services.NewProjectService(store, &sandbox.FSWorkspaceManager{Root: root}).MarkWorkspaceReady(ctx, projects[0].ID)
+	if err != nil || len(ready) != 1 {
+		t.Fatalf("MarkWorkspaceReady = %v, %v; want the task unlocked", ready, err)
+	}
+	if info, err := os.Stat(projects[0].WorkspacePath); err != nil || !info.IsDir() {
+		t.Fatalf("workspace = %v, %v; want a directory", info, err)
+	}
+	if got, err := store.GetProject(ctx, projects[0].ID); err != nil || !got.StartedEmpty {
+		t.Fatalf("project = %+v, %v; want it still marked as started empty", got, err)
 	}
 }

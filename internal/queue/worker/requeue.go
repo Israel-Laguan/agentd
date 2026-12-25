@@ -28,24 +28,24 @@ type RequeueStore interface {
 // somewhere READY is unreachable from fails with ErrInvalidStateTransition
 // instead; it takes the same re-read path. A row that is no longer in one of the from states has been moved by
 // someone else (a reconcile, an operator, a finished run) and is left alone, and
-// so is one a later run has claimed (B-138).
-func RequeueTask(ctx context.Context, store RequeueStore, task models.Task, from ...models.TaskState) error {
+// so is one a later run has claimed (B-138). It reports whether it moved the task.
+func RequeueTask(ctx context.Context, store RequeueStore, task models.Task, from ...models.TaskState) (bool, error) {
 	expected := task.UpdatedAt
 	for attempt := 0; attempt < requeueAttempts; attempt++ {
 		_, err := store.UpdateTaskState(ctx, task.ID, expected, models.TaskStateReady)
 		if !errors.Is(err, models.ErrOptimisticLock) && !errors.Is(err, models.ErrInvalidStateTransition) {
-			return err
+			return err == nil, err
 		}
 		current, getErr := store.GetTask(ctx, task.ID)
 		if getErr != nil {
-			return fmt.Errorf("requeue: refresh after lost lock: %w", getErr)
+			return false, fmt.Errorf("requeue: refresh after lost lock: %w", getErr)
 		}
 		if current.RunID != task.RunID || !stateIn(current.State, from) {
-			return nil
+			return false, nil
 		}
 		expected = current.UpdatedAt
 	}
-	return fmt.Errorf("requeue task %s: %w after %d attempts", task.ID, models.ErrOptimisticLock, requeueAttempts)
+	return false, fmt.Errorf("requeue task %s: %w after %d attempts", task.ID, models.ErrOptimisticLock, requeueAttempts)
 }
 
 func stateIn(state models.TaskState, set []models.TaskState) bool {

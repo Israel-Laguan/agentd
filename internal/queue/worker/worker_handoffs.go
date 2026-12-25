@@ -135,12 +135,12 @@ func (w *Worker) createReviewHandoff(ctx context.Context, task models.Task, draf
 		}
 		task = *fresh
 	}
-	if err := persistDraftReviewComment(ctx, w.store, task.ID, draftOutput); err != nil {
-		w.Emit(ctx, task, "ERROR", err.Error())
-		return false
-	}
+	var comments []models.Comment
 	if strings.TrimSpace(draftOutput) != "" {
-		markPendingReviewRejectionConsumed(ctx, w.store, task.ID)
+		comments = append(comments, workerComment(task.ID, hitlDraftReviewCommentPrefix+draftOutput))
+		if rejected, ok := pendingReviewRejection(ctx, w.store, task.ID); ok {
+			comments = append(comments, workerComment(task.ID, hitlReviewRejectionUsedPrefix+rejected))
+		}
 	}
 	description := FormatForHuman(HITLMessage{
 		Summary: "Review required before task completion",
@@ -149,11 +149,13 @@ func (w *Worker) createReviewHandoff(ctx context.Context, task models.Task, draf
 		Detail:  truncate(draftOutput, 2000),
 	})
 
-	_, _, err := w.store.BlockTaskWithSubtasks(ctx, task.ID, task.UpdatedAt, []models.DraftTask{{
+	// One write: a stopped run fails it as a whole, so its draft cannot stay
+	// behind for the next run's review to approve (B-138).
+	_, _, err := blockWithComments(ctx, w.store, task.ID, task.UpdatedAt, []models.DraftTask{{
 		Title:       models.HITLSubtaskTitleReview + " draft output pending approval",
 		Description: description,
 		Assignee:    models.TaskAssigneeHuman,
-	}})
+	}}, comments)
 	if err != nil {
 		w.Emit(ctx, task, "ERROR", err.Error())
 		return false

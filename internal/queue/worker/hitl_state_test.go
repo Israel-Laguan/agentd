@@ -83,7 +83,7 @@ func TestPrependReviewRejectionFeedback_InjectsOnce(t *testing.T) {
 	if subtaskID == "" {
 		t.Fatal("expected subtask ID for pending rejection consumption")
 	}
-	if err := markReviewRejectionUsed(ctx, store, parent.ID, subtaskID); err != nil {
+	if err := store.AddComment(ctx, workerComment(parent.ID, hitlReviewRejectionUsedPrefix+subtaskID)); err != nil {
 		t.Fatalf("mark rejection used: %v", err)
 	}
 

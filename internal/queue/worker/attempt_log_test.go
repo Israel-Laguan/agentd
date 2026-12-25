@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -12,6 +14,9 @@ import (
 	acpsdk "github.com/coder/acp-go-sdk"
 
 	"agentd/internal/agent/acp/fakeagent"
+	"agentd/internal/models"
+	"agentd/internal/sandbox"
+	"agentd/internal/testutil"
 )
 
 const logSecret = "sk-abcdefghijklmnopqrstuvwxyz"
@@ -62,6 +67,23 @@ func captureLog(t *testing.T, level slog.Level) *logLines {
 	return lines
 }
 
+// cancelOnceStarted cancels when the agent is in its turn, which it shows by
+// touching the file "started".
+func cancelOnceStarted(ctx context.Context, t *testing.T, cancel context.CancelFunc, project models.Project) {
+	t.Helper()
+	if err := os.MkdirAll(project.WorkspacePath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		for ctx.Err() == nil {
+			if _, err := os.Stat(filepath.Join(project.WorkspacePath, "started")); err == nil {
+				cancel()
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+	}()
+}
+
 // T-090: the daemon log alone says how each attempt ended, and why. Not
 // parallel: it replaces the default logger.
 func TestEachAttemptLogsHowItEnded(t *testing.T) {
@@ -79,7 +101,7 @@ func TestEachAttemptLogsHowItEnded(t *testing.T) {
 		"retried":   {steps: []fakeagent.Step{{Stop: acpsdk.StopReasonCancelled}}, maxRetries: 3, want: attemptRetried, wantErr: "cancelled its turn"},
 		"failed":    {steps: []fakeagent.Step{{Stderr: "status 500 with " + logSecret}, {Exit: 3}}, maxRetries: 1, want: attemptFailed, wantErr: "status 500 with [REDACTED]"},
 		"blocked":   {steps: []fakeagent.Step{{Tool: &fakeagent.Tool{Name: "ask_human", Args: map[string]any{"question": "Which format?"}}}}, maxRetries: 3, want: attemptBlocked},
-		"stopped":   {steps: []fakeagent.Step{{SleepMS: 60_000}}, maxRetries: 3, cancel: true, want: attemptStopped, wantErr: "canceled"},
+		"stopped":   {steps: []fakeagent.Step{{Touch: "started", SleepMS: 60_000}}, maxRetries: 3, cancel: true, want: attemptStopped, wantErr: "canceled"},
 		"no jail":   {start: noJailStart, maxRetries: 3, want: attemptFailed, wantErr: "bwrap is not installed"},
 		"provider":  {steps: []fakeagent.Step{boom}, maxRetries: 3, want: attemptRetried, wantErr: "status 500 with [REDACTED]"},
 	} {
@@ -93,7 +115,7 @@ func TestEachAttemptLogsHowItEnded(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			if tc.cancel {
-				time.AfterFunc(300*time.Millisecond, cancel)
+				cancelOnceStarted(ctx, t, cancel, project)
 			}
 			w.dispatchProcess(ctx, task, project, profile)
 
@@ -141,5 +163,82 @@ func TestStderrLogSplitsLines(t *testing.T) {
 	got := lines.with("agent stderr")
 	if len(got) != 4 || got[0]["line"] != "one" || got[1]["line"] != "two" || len(got[2]["line"].(string)) > maxStderrLine+len(truncationSuffix) || got[3]["line"] != "last" {
 		t.Fatalf("lines = %v", got)
+	}
+}
+
+// A key comes one line at a time, and a long secret may cross the logged length.
+func TestStderrLogHidesSecretsThatCrossLinesOrTheCap(t *testing.T) {
+	t.Parallel()
+	const body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASC"
+	long := "SECRET<" + strings.Repeat("s", 2000) + ">"
+	for name, tc := range map[string]struct {
+		in, hidden string
+		want       []string
+	}{
+		"key":                 {"before.\n-----BEGIN PRIVATE KEY-----\n" + body + "\n\n" + body + "\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"before.", "[REDACTED]", "after."}},
+		"key on a line":       {"-----BEGIN PRIVATE KEY-----\\n" + body + "\\n-----END PRIVATE KEY-----\nafter.\n", body, []string{"[REDACTED]", "after."}},
+		"key never ends":      {"-----BEGIN PRIVATE KEY-----\n" + strings.Repeat(body+"\n", maxKeyLines) + "after.\n", body, []string{"[REDACTED]", "after."}},
+		"secret over the cap": {strings.Repeat("x", maxStderrLine-200) + long + "\n", "SECRET<s", nil},
+		"line too long":       {strings.Repeat("x", maxStderrBuffer-10) + long + "\nafter.\n", "SECRET<s", []string{"(line over 65536 bytes left out)", "after."}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			lines := &logLines{}
+			l := &stderrLog{log: slog.New(slog.NewJSONHandler(lines, &slog.HandlerOptions{Level: slog.LevelDebug})), scrub: sandbox.NewScrubber([]string{"SECRET<s+>"})}
+			if _, err := l.Write([]byte(tc.in)); err != nil {
+				t.Fatal(err)
+			}
+			l.flush()
+			got := lines.with("agent stderr")
+			for i, line := range got {
+				if text := line["line"].(string); strings.Contains(text, tc.hidden) || (tc.want != nil && (i >= len(tc.want) || text != tc.want[i])) {
+					t.Fatalf("line %d = %.200q, want %q", i, text, tc.want)
+				}
+			}
+			if tc.want != nil && len(got) != len(tc.want) {
+				t.Fatalf("%d lines, want %q", len(got), tc.want)
+			}
+		})
+	}
+}
+
+// B-138: a stopped attempt that ends late says so, whatever the next run did.
+func TestAStoppedAttemptDoesNotLogTheNextRunsResult(t *testing.T) {
+	ctx := context.WithValue(context.Background(), attemptLogKey{}, &attemptLog{})
+	store, sink := testutil.NewFakeStore(), &mockEventSink{}
+	old := runningTask(t, store)
+	nextRun(t, store, old)
+	w := NewWorker(testutil.NewContendedStateStore(store, 1), nil, nil, nil, sink, WorkerOptions{})
+	w.requeue(ctx, old, "golden checks failed")
+	if got := attemptOf(ctx).result; got != "" {
+		t.Fatalf("result = %q after a requeue that moved nothing", got)
+	}
+	for _, event := range sink.events {
+		if event.Type == "RETRY" {
+			t.Fatal("RETRY was announced for a task that was not requeued")
+		}
+	}
+	next := mustGetTask(t, store, old.ID)
+	if _, _, err := store.BlockTaskWithSubtasks(ctx, next.ID, next.UpdatedAt, []models.DraftTask{{Title: "ask"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.unsettledResult(ctx, old); got != attemptStopped {
+		t.Fatalf("result = %q, want %q", got, attemptStopped)
+	}
+}
+
+// An approved draft is committed without an agent run; its line still says who did it.
+func TestAnApprovedReviewLogsItsAgent(t *testing.T) {
+	ctx := context.Background()
+	store := testutil.NewFakeStore()
+	setupReviewProfile(t, store, ctx, "")
+	w := NewWorker(store, nil, &routingTestSandbox{}, nil, nil, WorkerOptions{})
+	task := materializeLegacyReviewTask(t, store, ctx, "review-log", "task-review-log")
+	w.createReviewHandoff(ctx, task, "approved draft")
+	completeReviewSubtask(t, store, ctx, task.ID)
+	lines := captureLog(t, slog.LevelInfo)
+	w.Process(ctx, requeueParentTask(t, store, ctx, task.ID))
+	if line := lines.one(t, "task attempt ended"); line["agent"] != string(executionAgentReview) || line["result"] != attemptCompleted {
+		t.Fatalf("line = %v", line)
 	}
 }

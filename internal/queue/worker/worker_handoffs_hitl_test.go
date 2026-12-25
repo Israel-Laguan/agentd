@@ -237,13 +237,18 @@ func (s *reviewRefreshedMockStore) GetTask(ctx context.Context, id string) (*mod
 	return task, nil
 }
 
-func (s *reviewMockStore) BlockTaskWithSubtasks(_ context.Context, taskID string, at time.Time, subtasks []models.DraftTask) (*models.Task, []models.Task, error) {
+func (s *reviewMockStore) BlockTaskWithSubtasksAndComments(ctx context.Context, taskID string, at time.Time, subtasks []models.DraftTask, comments []models.Comment) (*models.Task, []models.Task, error) {
 	s.blockCalled = true
 	s.blockTaskID = taskID
 	s.blockAt = at
 	s.subtasks = subtasks
 	if s.err != nil {
 		return nil, nil, s.err
+	}
+	for _, comment := range comments {
+		if err := s.AddComment(ctx, comment); err != nil {
+			return nil, nil, err
+		}
 	}
 	created := make([]models.Task, len(subtasks))
 	for i, d := range subtasks {

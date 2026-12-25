@@ -15,26 +15,28 @@ func (s *Store) MarkTaskRunning(
 	expectedUpdatedAt time.Time,
 	pid int,
 ) (*models.Task, error) {
-	now := kdb.FormatTime(kdb.UTCNow())
 	return s.updateTaskRow(ctx, "mark task running", id, `
 		UPDATE tasks
 		SET state = ?, os_process_id = ?, started_at = ?, completed_at = NULL, last_heartbeat = ?, updated_at = ?
 		WHERE id = ? AND updated_at = ? AND state = ?`,
-		models.TaskStateRunning, pid, now, now, now,
-		id, kdb.FormatTime(expectedUpdatedAt), models.TaskStateQueued)
+		func(now string) []any {
+			return []any{models.TaskStateRunning, pid, now, now, now,
+				id, kdb.FormatTime(expectedUpdatedAt), models.TaskStateQueued}
+		})
 }
 
 // updateTaskRow runs an update of one task and returns the row it wrote. The
 // read is in the write's transaction, so a run never gets the version of a later
-// run and with it the means to write over that run (B-138).
-func (s *Store) updateTaskRow(ctx context.Context, op, id, query string, args ...any) (*models.Task, error) {
+// run and with it the means to write over that run (B-138). args gets the time
+// the write lock was taken.
+func (s *Store) updateTaskRow(ctx context.Context, op, id, query string, args func(now string) []any) (*models.Task, error) {
 	return s.notifyTask(retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
 		tx, err := beginImmediate(ctx, s.db)
 		if err != nil {
 			return nil, fmt.Errorf("begin %s: %w", op, err)
 		}
 		defer func() { _ = tx.Rollback() }()
-		result, err := tx.ExecContext(ctx, query, args...)
+		result, err := tx.ExecContext(ctx, query, args(kdb.FormatTime(kdb.UTCNow()))...)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", op, err)
 		}

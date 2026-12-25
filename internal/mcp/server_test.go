@@ -318,11 +318,12 @@ func TestServer_UpdateTaskState_StopsTheRun(t *testing.T) {
 	s, store := newTestServer(t)
 	spy := &spyCanceller{}
 	s.Canceller = spy
-	_, tasks, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "p", Tasks: []models.DraftTask{{Title: "task-1", AgentID: "default"}}})
+	_, _, err := store.MaterializePlan(ctx, models.DraftPlan{ProjectName: "p", Tasks: []models.DraftTask{{Title: "task-1", AgentID: "default"}}})
 	require.NoError(t, err)
-	_, err = store.ClaimNextReadyTasks(ctx, 1)
+	claimed, err := store.ClaimNextReadyTasks(ctx, 1)
 	require.NoError(t, err)
-	running, err := store.MarkTaskRunning(ctx, tasks[0].ID, tasks[0].UpdatedAt, 1)
+	require.Len(t, claimed, 1)
+	running, err := store.MarkTaskRunning(ctx, claimed[0].ID, claimed[0].UpdatedAt, 1)
 	require.NoError(t, err)
 
 	serverTransport, clientTransport := mcp.NewInMemoryTransports()

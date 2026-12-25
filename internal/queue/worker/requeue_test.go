@@ -47,7 +47,7 @@ func TestRequeueTaskRetriesAfterLostOptimisticLock(t *testing.T) {
 	running := runningTask(t, fake)
 	store := testutil.NewContendedStateStore(fake, 1)
 
-	if err := RequeueTask(context.Background(), store, running, models.TaskStateRunning); err != nil {
+	if _, err := RequeueTask(context.Background(), store, running, models.TaskStateRunning); err != nil {
 		t.Fatalf("RequeueTask() error = %v", err)
 	}
 	if got := stateOf(t, fake, running.ID); got != models.TaskStateReady {
@@ -81,7 +81,7 @@ func TestRequeueTaskLeavesARowAnotherWriterMoved(t *testing.T) {
 	store := testutil.NewContendedStateStore(fake, 0)
 
 	// running carries the pre-completion version, so the write loses the lock.
-	if err := RequeueTask(context.Background(), store, running, models.TaskStateRunning); err != nil {
+	if _, err := RequeueTask(context.Background(), store, running, models.TaskStateRunning); err != nil {
 		t.Fatalf("RequeueTask() error = %v, want nil: the row is no longer ours", err)
 	}
 	if got := stateOf(t, fake, running.ID); got != models.TaskStateCompleted {
@@ -98,7 +98,7 @@ func TestRequeueTaskStopsChasingAHotRow(t *testing.T) {
 	running := runningTask(t, fake)
 	store := testutil.NewContendedStateStore(fake, 1000)
 
-	err := RequeueTask(context.Background(), store, running, models.TaskStateRunning)
+	_, err := RequeueTask(context.Background(), store, running, models.TaskStateRunning)
 	if !errors.Is(err, models.ErrOptimisticLock) {
 		t.Fatalf("RequeueTask() error = %v, want ErrOptimisticLock once the bound is hit", err)
 	}

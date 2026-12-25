@@ -128,14 +128,14 @@ func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) 
 	}
 	attempt := attemptOf(ctx)
 	attempt.err = cmp.Or(payload, attempt.err)
-	err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
-	if err == nil {
+	moved, err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
+	if moved {
 		attempt.result = attemptRetried
 	}
 	if err != nil && !errors.Is(err, models.ErrStateConflict) {
 		w.Emit(ctx, task, "ERROR", err.Error())
 	}
-	if strings.TrimSpace(payload) != "" {
+	if moved && strings.TrimSpace(payload) != "" {
 		w.Emit(ctx, task, "RETRY", truncate(payload, 1000))
 	}
 }
