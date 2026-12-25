@@ -58,8 +58,8 @@ this README/backlog before the sprint folder is cleared.
 | Series | Next free (seeded) |
 | --- | --- |
 | US- | US-012 |
-| T- | T-096 |
-| B- | B-145 |
+| T- | T-097 |
+| B- | B-147 |
 | SP- | SP-033 |
 
 Update this table when you mint IDs.
