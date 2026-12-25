@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -117,6 +118,10 @@ func TestAProviderWaitOfDaysGoesToAHumanAtOnce(t *testing.T) {
 	got, err := store.GetTask(ctx, task.ID)
 	if err != nil || got.State != models.TaskStateBlocked {
 		t.Fatalf("task = %+v, %v; want BLOCKED", got, err)
+	}
+	children, err := store.ListChildTasks(ctx, task.ID)
+	if err != nil || len(children) != 1 || !strings.Contains(children[0].Description, "provider of this task's agent") {
+		t.Fatalf("human tasks = %+v, %v; want one that names the agent's provider", children, err)
 	}
 	requireWait(t, store, task.ID, time.Now(), 0)
 }

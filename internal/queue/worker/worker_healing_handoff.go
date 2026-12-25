@@ -37,10 +37,10 @@ func (w *Worker) createProviderExhaustedHandoff(ctx context.Context, task models
 	}
 	var cause string
 	switch {
+	case errors.Is(err, acp.ErrProvider): // first: its quota errors match the next case too
+		cause = "The model provider of this task's agent is not available. Check its quota and that it is up, or assign another agent, before this task continues."
 	case errors.Is(err, models.ErrLLMQuotaExceeded):
 		cause = "Provider quota exhausted; retry after quota reset or switch provider."
-	case errors.Is(err, acp.ErrProvider):
-		cause = "The model provider of this task's agent kept failing. Check that it is up before this task continues."
 	default:
 		cause = "All configured AI providers failed and the circuit breaker is open. Human review is required before this task can continue."
 	}
