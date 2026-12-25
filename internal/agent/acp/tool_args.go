@@ -156,8 +156,8 @@ func patchFiles(raw any) []fileRef {
 	patch, _ := raw.(string)
 	var files []fileRef
 	for _, header := range patchHeader.FindAllStringSubmatch(patch, -1) {
-		// JavaScript's trim drops U+FEFF too, TrimSpace does not.
-		path := strings.TrimFunc(header[1], func(r rune) bool { return r == '\ufeff' || unicode.IsSpace(r) })
+		// As JavaScript's trim does: it drops U+FEFF and keeps U+0085, unlike TrimSpace.
+		path := strings.TrimFunc(header[1], func(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) })
 		files = append(files, fileRef{path: path, entry: map[string]any{"content": patch}})
 	}
 	return files
