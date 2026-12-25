@@ -23,9 +23,11 @@ same fields for each subtask.
 The controller runs all check commands in the project's workspace through the
 configured sandbox executor. A zero exit status passes. The configured
 `sandbox.backend` determines isolation: `auto` uses bubblewrap when available
-and otherwise falls back to filter-only execution. Checks share the workspace
-with the agent, so commands and the tests they invoke should be chosen with that
-in mind.
+and otherwise falls back to filter-only execution. The task's timeline names the
+backend that ran the checks, and so does the `GOLDEN_CHECK_FAILURE` event.
+
+Checks share the workspace with the agent, so commands and the tests they invoke
+should be chosen with that in mind.
 
 On failure, the task returns to `READY` and the next attempt receives the check
 output. `queue.golden_cycle_cap` (default 5) limits failed cycles;
