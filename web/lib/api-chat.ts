@@ -23,7 +23,8 @@ interface ChatCompletion {
 export async function sendChat(
   message: string,
   settings?: ChatSettings,
-  approvedScopes?: string[]
+  approvedScopes?: string[],
+  approvedScopeLabel?: string
 ): Promise<ChatResponse> {
   if (USE_MOCK) return mockChat(message);
 
@@ -34,6 +35,7 @@ export async function sendChat(
   };
   if (approvedScopes && approvedScopes.length > 0) {
     body.approved_scopes = approvedScopes;
+    if (approvedScopeLabel) body.approved_scope_label = approvedScopeLabel;
   }
 
   const envelope = await requestJSON<ChatCompletion | null>(`${API}/v1/chat/completions`, {

@@ -53,7 +53,13 @@ func (s *session) recordedCall(id acpsdk.ToolCallId, wait bool) (toolCall, bool)
 func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, status *acpsdk.ToolCallStatus, title *string, rawInput any) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	call := s.calls[id]
+	call, known := s.calls[id]
+	// Another call after the refused one failed: the agent carried on (B-117).
+	// While it has not failed, opencode is only finishing the calls of the same
+	// answer, and then ends the turn on the refusal.
+	if !known && s.calls[s.refusedCall].status == acpsdk.ToolCallStatusFailed {
+		s.refused = ""
+	}
 	if kind != nil && *kind != "" {
 		call.kind = *kind
 	}
@@ -73,6 +79,24 @@ func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, stat
 	}
 }
 
+// correctKind makes cline's apply_patch an edit: cline offers it in place of its
+// editor to a GPT or Codex model, and reports it as kind other (B-139). A
+// command stays one, whatever its title: the command policy must see it.
+func correctKind(kind *acpsdk.ToolKind, title *string) {
+	if kind != nil && *kind != acpsdk.ToolKindExecute && isPatch(title) {
+		*kind = acpsdk.ToolKindEdit
+	}
+}
+
+// correctStatus marks a call failed when its output says so: cline reports an
+// edit it could not make as completed, with success false.
+func correctStatus(status *acpsdk.ToolCallStatus, output any) {
+	out, ok := output.(map[string]any)
+	if ok && out["success"] == false && status != nil && *status == acpsdk.ToolCallStatusCompleted {
+		*status = acpsdk.ToolCallStatusFailed
+	}
+}
+
 // mergeRecorded fills what a permission request omitted from the call's
 // start: the kind, the title and the input the hooks check. Only a request
 // without a kind waits for the start; with one, the call can be checked as
@@ -83,7 +107,9 @@ func (s *session) mergeRecorded(tc *acpsdk.ToolCallUpdate) {
 	if explicitKind {
 		defer s.noteToolCall(tc.ToolCallId, tc.Kind, nil, nil, nil)
 	}
-	if explicitKind && tc.RawInput != nil {
+	defer func() { correctKind(tc.Kind, tc.Title) }() // before the note above, with the title filled in
+	noTitle := tc.Title == nil || *tc.Title == ""
+	if explicitKind && tc.RawInput != nil && !noTitle {
 		return
 	}
 	call, ok := s.recordedCall(tc.ToolCallId, !explicitKind)
@@ -96,7 +122,7 @@ func (s *session) mergeRecorded(tc *acpsdk.ToolCallUpdate) {
 	if tc.RawInput == nil {
 		tc.RawInput = call.rawInput
 	}
-	if (tc.Title == nil || *tc.Title == "") && call.title != "" {
+	if noTitle && call.title != "" {
 		tc.Title = &call.title
 	}
 }

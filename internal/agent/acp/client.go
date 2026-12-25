@@ -35,8 +35,10 @@ type session struct {
 	mu      sync.Mutex
 	text    strings.Builder
 	suspend string
-	// refused is the reason of the last permission agentd refused.
-	refused string
+	// refused is the reason of the last permission agentd refused, for the call
+	// refusedCall, until the agent has carried on past it (noteToolCall).
+	refused     string
+	refusedCall acpsdk.ToolCallId
 	// calls are the tool calls, by their latest kind and status: ACP lets a
 	// later update replace either, so evidence uses both as last reported.
 	// title and rawInput fill a permission request that omits them.
@@ -136,9 +138,13 @@ func (c *client) SessionUpdate(_ context.Context, n acpsdk.SessionNotification) 
 		s.mu.Unlock()
 	}
 	if call := n.Update.ToolCall; call != nil {
+		correctKind(&call.Kind, &call.Title)
+		correctStatus(&call.Status, call.RawOutput)
 		s.noteToolCall(call.ToolCallId, &call.Kind, &call.Status, &call.Title, call.RawInput)
 	}
 	if call := n.Update.ToolCallUpdate; call != nil {
+		correctKind(call.Kind, call.Title)
+		correctStatus(call.Status, call.RawOutput)
 		s.noteToolCall(call.ToolCallId, call.Kind, call.Status, call.Title, call.RawInput)
 	}
 	if s.req.OnUpdate != nil {
@@ -175,7 +181,7 @@ func (c *client) RequestPermission(_ context.Context, p acpsdk.RequestPermission
 		slog.Info("acp: permission refused", "session", p.SessionId, "kind", perm.Kind, "tool", perm.Tool,
 			"suspend", v.Suspend, "reason", v.Reason)
 		s.mu.Lock()
-		s.refused = v.Reason
+		s.refused, s.refusedCall = v.Reason, p.ToolCall.ToolCallId
 		if s.refused == "" {
 			s.refused = "a permission check refused a call"
 		}

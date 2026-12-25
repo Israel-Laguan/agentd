@@ -3,6 +3,8 @@
 package sandbox
 
 import (
+	"errors"
+	"os"
 	"os/exec"
 	"strconv"
 	"time"
@@ -17,3 +19,5 @@ func terminateProcessGroup(pid int, _ time.Duration) error {
 func withResourceLimits(command string, _ ResourceLimits, _ bool) string {
 	return command
 }
+
+func tryLock(*os.File) error { return errors.New("file locks are not supported on Windows") }

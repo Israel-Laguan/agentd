@@ -2,6 +2,7 @@ package sandbox
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -32,21 +33,31 @@ type EgressRun struct {
 // executable (the agent's binary). endpoint, when set, is the one host:port on
 // the host's loopback the jail reaches, at JailModelAddr.
 func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, executable, endpoint string) (EgressRun, error) {
-	dir, err := os.MkdirTemp("", "agentd-acp-")
+	dir, err := os.MkdirTemp("", egressRunPrefix)
 	if err != nil {
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
-	home := filepath.Join(dir, "home")
+	lock, err := lockRunDir(dir)
+	if err != nil { // the mark only serves a later start's sweep, so the run goes on
+		slog.Warn("agent run directory not marked; if this agentd is killed, remove it by hand", "dir", dir, "error", err)
+	}
+	home := filepath.Join(dir, egressRunHome)
+	remove := func() {
+		if os.RemoveAll(home) == nil { // the login first: while the mark is there, the next start tries again
+			_ = os.RemoveAll(dir)
+		}
+		_ = lock.Close()
+	}
 	socket := filepath.Join(dir, "egress.sock")
 	ln, err := listenRun(home, socket)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		remove()
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
 	modelSocket, closeModel, err := serveModel(dir, endpoint)
 	if err != nil {
 		_ = ln.Close()
-		_ = os.RemoveAll(dir)
+		remove()
 		return EgressRun{}, fmt.Errorf("egress run: %w", err)
 	}
 	proxy := &egress.Proxy{Allow: allow}
@@ -57,7 +68,7 @@ func (e *BashExecutor) StartEgressRun(allow []string, mcpSocket, forwarder, exec
 		_ = proxy.Close()
 		_ = ln.Close()
 		closeModel()
-		_ = os.RemoveAll(dir)
+		remove()
 	})}, nil
 }
 

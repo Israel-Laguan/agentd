@@ -124,6 +124,7 @@ internal/sandbox/executor.go containsSudo
 internal/sandbox/interface.go (EnvironmentAdapter).CleanupZombie
 internal/sandbox/limits.go (*headTailBuffer).WriteString
 internal/sandbox/platform_unix.go configureProcess
+internal/sandbox/platform_windows.go tryLock
 internal/sandbox/platform_windows.go terminateProcessGroup
 internal/sandbox/platform_windows.go withResourceLimits
 internal/sandbox/workspace.go (*FSWorkspaceManager).ProjectDir

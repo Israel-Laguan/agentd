@@ -10,7 +10,7 @@ COVERPKG ?= ./...
 GOMODCACHE ?= $(HOME)/go/pkg/mod
 # Workspace-local GOCACHE for all compile/lint/test paths to avoid stale-build
 # artefacts when switching branches or when the global cache becomes inconsistent.
-GO_ENV = env GOCACHE=$(CURDIR)/.gocache GOMODCACHE=$(GOMODCACHE) GOTOOLCHAIN=go1.26.2+auto
+GO_ENV = env GOCACHE=$(CURDIR)/.gocache GOMODCACHE=$(GOMODCACHE) GOTOOLCHAIN=go1.26.12+auto
 
 build:
 	$(GO_ENV) $(GO) build -o bin/agentd ./cmd/agentd

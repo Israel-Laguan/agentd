@@ -4,6 +4,7 @@ package sandbox
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"syscall"
 	"time"
@@ -19,6 +20,15 @@ func terminateProcessGroup(pid int, grace time.Duration) error {
 		time.Sleep(grace)
 	}
 	return syscall.Kill(-pid, syscall.SIGKILL)
+}
+
+// tryLock takes f's lock without waiting. The kernel frees it when the process
+// that holds f ends, however it ends.
+func tryLock(f *os.File) error {
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
+		return fmt.Errorf("lock %s: %w", f.Name(), err)
+	}
+	return nil
 }
 
 // withResourceLimits sets the limits in the shell that then runs command, so

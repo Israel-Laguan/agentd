@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | ready |
+| Status | done |
 | Priority | P2 |
 | Sprint | backlog (found by SP-030, S23) |
 | Severity | minor |
@@ -30,3 +30,11 @@ The reason is the refusal only when the agent stopped because of it.
 
 - `session.refused` is cleared only when a turn starts. `turn` reads it whenever the stop reason is `cancelled`.
 - opencode does end its turn on a refusal, so that case must keep its message (`TestTurnEndedAfterARefusalFails`).
+
+## Resolution
+
+Done on `feat/s24-pr03`. A refusal is forgotten when the agent starts another call after it reported the refused one failed.
+
+- cline reports the refused call failed at once and goes on.
+- opencode ends its turn on the refusal, but with a Claude model it can still start the other calls of the same answer first. It reports the refused call failed only as the turn ends, so the turn keeps its reason.
+- Both orders were seen on the real cline 3.0.77 and opencode 2.3.0 with a scripted model and no network, opencode over Anthropic Messages and chat completions. For OpenAI Responses, opencode's code was only read.

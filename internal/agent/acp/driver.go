@@ -29,8 +29,9 @@ var ErrProtocolVersion = errors.New("acp: protocol version mismatch")
 var ErrSuspended = stage.ErrSuspended
 
 // ErrPermissionRefused is returned when the agent ended its turn cancelled
-// after agentd refused one of its permissions, as opencode does: the turn
-// stopped short of its work, though the agent reported no error.
+// because agentd refused one of its permissions, as opencode does: the turn
+// stopped short of its work, though the agent reported no error. An agent that
+// carried on past the refusal and stopped later does not get it.
 var ErrPermissionRefused = errors.New("acp: turn ended on a refused permission")
 
 // ErrAccessMismatch names a call that asks for a different workspace access level than the process started with.

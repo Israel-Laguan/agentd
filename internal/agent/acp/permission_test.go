@@ -2,6 +2,7 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -268,6 +269,127 @@ func TestTurnEndedAfterARefusalFails(t *testing.T) {
 	_, err = call(t, d, Request{}, fakeagent.Step{Stop: acpsdk.StopReasonCancelled})
 	if err == nil || errors.Is(err, ErrPermissionRefused) {
 		t.Fatalf("agent cancelled with no refusal: err = %v; want a plain failure", err)
+	}
+}
+
+// Both orders are from the real agents (B-117). cline reports the refused call
+// failed and goes on, so a later stop is not the refusal's. opencode finishes the
+// answer's other calls first and reports the refused one failed as the turn ends.
+func TestARefusalIsForgottenOnlyOnceTheAgentCarriedOn(t *testing.T) {
+	t.Parallel()
+	next := acpsdk.StartToolCall("next", "read")
+	failed := acpsdk.UpdateToolCall("refused", acpsdk.WithUpdateStatus(acpsdk.ToolCallStatusFailed))
+	for agent, tc := range map[string]struct {
+		updates []acpsdk.SessionUpdate
+		want    string
+	}{
+		"cline":    {[]acpsdk.SessionUpdate{failed, next}, ""},
+		"opencode": {[]acpsdk.SessionUpdate{next, failed}, "not allowed"},
+	} {
+		c := &client{sessions: map[acpsdk.SessionId]*session{}}
+		s := c.open(context.Background(), "s", Request{Permit: (&recorder{verdict: Verdict{Reason: "not allowed"}}).permit})
+		ask := acpsdk.ToolCallUpdate{ToolCallId: "refused", Kind: acpsdk.Ptr(acpsdk.ToolKindExecute), RawInput: goTest}
+		if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: ask}); err != nil {
+			t.Fatal(err)
+		}
+		for _, u := range tc.updates {
+			_ = c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: u})
+		}
+		if got := s.refusal(); got != tc.want {
+			t.Errorf("%s: refusal = %q, want %q", agent, got, tc.want)
+		}
+	}
+}
+
+// cline's answer to an edit whose old text is not in the file (cline 3.0.77).
+func TestAnEditThatFailedInsideACompletedCallIsNoEvidence(t *testing.T) {
+	t.Parallel()
+	c := &client{sessions: map[acpsdk.SessionId]*session{}}
+	var seen acpsdk.ToolCallStatus
+	s := c.open(context.Background(), "s", Request{OnUpdate: func(u acpsdk.SessionUpdate) { seen = *u.ToolCallUpdate.Status }})
+	for success, want := range map[bool]acpsdk.ToolCallStatus{false: acpsdk.ToolCallStatusFailed, true: acpsdk.ToolCallStatusCompleted} {
+		done := acpsdk.UpdateToolCall("edit", acpsdk.WithUpdateKind(acpsdk.ToolKindEdit), acpsdk.WithUpdateStatus(acpsdk.ToolCallStatusCompleted),
+			acpsdk.WithUpdateRawOutput(map[string]any{"error": "text not found", "success": success}))
+		_ = c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: done})
+		if seen != want || (s.evidence() == 1) != success {
+			t.Errorf("success %v: status = %q, evidence = %d; want %q, and evidence only for a success", success, seen, s.evidence(), want)
+		}
+	}
+}
+
+// cline 3.0.77 asks this way for a GPT model's edits (B-139).
+func TestAPatchIsCheckedAsAWriteOfEveryFileItNames(t *testing.T) {
+	t.Parallel()
+	patch := "*** Begin Patch\n*** Add File: new.txt\n+*** Add File: text.txt\n*** Update File: a.go\r\n*** Move to: ../b.go\n@@\n-x\n+y\n*** Delete File: c.go\n*** End Patch"
+	for _, tc := range []struct {
+		input    any
+		readOnly bool
+		paths    []string
+		refused  string
+	}{
+		{input: map[string]any{"input": patch}, paths: []string{"new.txt", "a.go", "../b.go", "c.go"}},
+		{input: patch, paths: []string{"new.txt", "a.go", "../b.go", "c.go"}},
+		{input: map[string]any{"input": patch}, readOnly: true, refused: "the session is read-only"},
+		{input: "*** Delete File: \ufeff/etc/x\ufeff\n*** Delete File: a\ufeffb\n*** Delete File: \u0085c", paths: []string{"/etc/x", "a\ufeffb", "\u0085c"}},
+		{input: map[string]any{"input": "no header"}, refused: "the path is unknown"},
+		{input: "no header", refused: "the path is unknown"},
+		{input: map[string]any{"input": "*** Add File: a.go\n+x\n*** Add File: \n+y"}, paths: []string{"a.go"}, refused: "the path is unknown"},
+	} {
+		c := &client{sessions: map[acpsdk.SessionId]*session{}}
+		hooks := &recorder{verdict: Verdict{Allow: true}}
+		s := c.open(context.Background(), "s", Request{Permit: hooks.permit, ReadOnly: tc.readOnly})
+		ask := acpsdk.ToolCallUpdate{ToolCallId: "p", Kind: acpsdk.Ptr(acpsdk.ToolKindOther), Title: acpsdk.Ptr("apply_patch: {...}"), RawInput: tc.input}
+		if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: ask}); err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, p := range hooks.calls() {
+			var args struct{ Path, Content string }
+			if err := json.Unmarshal([]byte(p.Args), &args); err != nil || p.Tool != "write" || args.Content != patchOf(tc.input) {
+				t.Errorf("hooks saw %+v (%v); want a write with the patch as its content", p, err)
+			}
+			paths = append(paths, args.Path)
+		}
+		if !slices.Equal(paths, tc.paths) || s.refusal() != tc.refused {
+			t.Errorf("%v: hooks checked %q, refusal %q; want %q, %q", tc.input, paths, s.refusal(), tc.paths, tc.refused)
+		}
+	}
+}
+
+func patchOf(input any) any {
+	if in, ok := input.(map[string]any); ok {
+		return in["input"]
+	}
+	return input
+}
+
+func TestAPatchIsAWriteWhateverKindOrTitleTheRequestGives(t *testing.T) {
+	t.Parallel()
+	title, input := "apply_patch: {...}", map[string]any{"input": "*** Delete File: a.go"}
+	for _, tc := range []struct {
+		kind  acpsdk.ToolKind
+		title *string
+		input any
+		tool  string
+	}{
+		{acpsdk.ToolKindOther, nil, input, "write"}, // the title is only in the call's start
+		{acpsdk.ToolKindRead, &title, input, "write"},
+		{acpsdk.ToolKindExecute, &title, map[string]any{"command": "ls"}, "bash"},
+	} {
+		c := &client{sessions: map[acpsdk.SessionId]*session{}}
+		hooks := &recorder{verdict: Verdict{Allow: true}}
+		c.open(context.Background(), "s", Request{Permit: hooks.permit})
+		start := acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{ToolCallId: "p", Kind: tc.kind, Title: title}}
+		if err := c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: start}); err != nil {
+			t.Fatal(err)
+		}
+		ask := acpsdk.ToolCallUpdate{ToolCallId: "p", Kind: &tc.kind, Title: tc.title, RawInput: tc.input}
+		if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: ask}); err != nil {
+			t.Fatal(err)
+		}
+		if got := hooks.calls(); len(got) != 1 || got[0].Tool != tc.tool {
+			t.Errorf("hooks saw %+v; want one %s call", got, tc.tool)
+		}
 	}
 }
 

@@ -35,7 +35,9 @@ const repairPrompt = "You ended your turn without reporting an outcome. Call rep
 // change the workspace needs evidence of work, as the builtin's B-082 gate does.
 type ACPAgent struct {
 	Driver *acp.Driver
-	Store  models.KanbanStore
+	// Tools is how the agent names a call's input fields.
+	Tools acp.ToolNames
+	Store models.KanbanStore
 	// ProjectID is the task's project, the only one the board reads see.
 	ProjectID string
 	// Sessions serves each session's MCP server, and MCPURL is where the
@@ -73,7 +75,7 @@ func (a ACPAgent) Call(ctx context.Context, req stage.StageRequest) (stage.Stage
 	path, remove := a.Sessions.Add(session.HTTPHandler())
 	defer remove()
 	repaired := false
-	var evidence acpAttemptEvidence
+	evidence := acpAttemptEvidence{tools: a.Tools}
 	onUpdate := evidence.record
 	var onRefusal func(acp.Permission, acp.Verdict)
 	if a.Timeline != nil {

@@ -22,7 +22,8 @@ export function useChatSession(
   draftPlan: DraftPlan | null,
   setDraftPlan: React.Dispatch<React.SetStateAction<DraftPlan | null>>,
   setActiveTab: (tab: string) => void,
-  onMaterialized?: (result: MaterializeResult) => void | Promise<void>
+  onMaterialized?: (result: MaterializeResult) => void | Promise<void>,
+  intakeRef?: React.RefObject<number>
 ) {
   const [pendingScopeOptions, setPendingScopeOptions] = useState<ChatScopeOption[]>([]);
   const [showIntentActions, setShowIntentActions] = useState(false);
@@ -74,16 +75,32 @@ export function useChatSession(
           content: "Sorry, I couldn't get a response — please try again.",
         };
 
-  const runChat = useCallback(
-    async (message: string, approvedScopes?: string[]) => {
-      const data = await sendChat(message, chatSettings, approvedScopes);
+  const runChat = async (message: string, setIsTyping: (v: boolean) => void, scope?: ChatScopeOption) => {
+    const intake = intakeRef?.current;
+    const left = () => intakeRef?.current !== intake; // NEW INTAKE was pressed: the reply belongs to no chat
+    setIsTyping(true);
+    clearStructuredUi();
+    try {
+      const data = await sendChat(message, chatSettings, scope && [scope.id], scope?.label);
+      if (left()) return;
       const assistant = assistantFromResponse(data);
       setMessages((p) => [...p, assistant]);
       applyChatResponse(data);
-      return data;
-    },
-    [chatSettings, setMessages, applyChatResponse]
-  );
+    } catch (error) {
+      console.error("Failed to send message:", error);
+      if (left()) return;
+      setMessages((p) => [
+        ...p,
+        {
+          id: createMessageId(),
+          role: "assistant",
+          content: "Sorry, I encountered an error processing your request. Please try again.",
+        },
+      ]);
+    } finally {
+      if (!left()) setIsTyping(false);
+    }
+  };
 
   const handleSend = async (input: string, setInput: (v: string) => void, setIsTyping: (v: boolean) => void) => {
     if (!input.trim()) return;
@@ -93,27 +110,10 @@ export function useChatSession(
 
     setMessages((p) => [...p, userMsg]);
     setInput("");
-    setIsTyping(true);
-    clearStructuredUi();
-
-    try {
-      await runChat(userMsg.content);
-    } catch (error) {
-      console.error("Failed to send message:", error);
-      setMessages((p) => [
-        ...p,
-        {
-          id: createMessageId(),
-          role: "assistant",
-          content: "Sorry, I encountered an error processing your request. Please try again.",
-        },
-      ]);
-    } finally {
-      setIsTyping(false);
-    }
+    await runChat(input, setIsTyping);
   };
 
-  const handleScopeSelect = async (scopeId: string, setIsTyping: (v: boolean) => void) => {
+  const handleScopeSelect = async (scope: ChatScopeOption, setIsTyping: (v: boolean) => void) => {
     setPendingScopeOptions([]);
     const originalMessage = lastUserMessageRef.current;
     if (!originalMessage) return;
@@ -121,51 +121,17 @@ export function useChatSession(
     const userMsg = {
       id: createMessageId(),
       role: "user" as const,
-      content: `[Scope selected: ${scopeId}]`,
+      content: `[Scope selected: ${scope.id}]`,
     };
     setMessages((p) => [...p, userMsg]);
-    setIsTyping(true);
-    clearStructuredUi();
-
-    try {
-      await runChat(originalMessage, [scopeId]);
-    } catch (error) {
-      console.error("Failed to send scope selection:", error);
-      setMessages((p) => [
-        ...p,
-        {
-          id: createMessageId(),
-          role: "assistant",
-          content: "Sorry, I encountered an error processing your request. Please try again.",
-        },
-      ]);
-    } finally {
-      setIsTyping(false);
-    }
+    await runChat(originalMessage, setIsTyping, scope);
   };
 
   const sendSuggested = async (text: string, setIsTyping: (v: boolean) => void) => {
     lastUserMessageRef.current = text;
     const userMsg = { id: createMessageId(), role: "user" as const, content: text };
     setMessages((p) => [...p, userMsg]);
-    setIsTyping(true);
-    clearStructuredUi();
-
-    try {
-      await runChat(text);
-    } catch (error) {
-      console.error("Failed to send suggested message:", error);
-      setMessages((p) => [
-        ...p,
-        {
-          id: createMessageId(),
-          role: "assistant",
-          content: "Sorry, I encountered an error processing your request. Please try again.",
-        },
-      ]);
-    } finally {
-      setIsTyping(false);
-    }
+    await runChat(text, setIsTyping);
   };
 
   // The ref, not the state, guards re-entry: a double click lands before React

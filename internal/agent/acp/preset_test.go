@@ -149,9 +149,14 @@ func TestClinePresetWritesItsSettingsAndRulesIntoTheHome(t *testing.T) {
 		t.Fatalf("preset = %+v", p)
 	}
 	got := files(t, home)
-	want := []string{".cline/data/settings/cline_mcp_settings.json", ".cline/data/settings/providers.json", ".cline/rules/agentd.md"}
+	want := []string{".cline/data/settings/cline_mcp_settings.json", ".cline/data/settings/global-settings.json", ".cline/data/settings/providers.json", ".cline/rules/agentd.md"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("home files = %q, want %q", got, want)
+	}
+	// B-124: no permission request covers the provider's web search, so it is off.
+	tools, _ := readJSON(t, filepath.Join(config, "data/settings/global-settings.json"))["tools"].(map[string]any)
+	if search, _ := tools["web_search"].(map[string]any); search["enabled"] != false {
+		t.Fatalf("global-settings.json tools = %v, want web_search off", tools)
 	}
 	server := readJSON(t, settings)["mcpServers"].(map[string]any)["agentd"].(map[string]any)
 	if server["type"] != "streamableHttp" || server["url"] != "http://127.0.0.1:3129/mcp/abc" {
@@ -282,3 +287,15 @@ func TestPresetConfigStartsTheHomesArgvWithTheSessionsMCPURL(t *testing.T) {
 }
 
 func keys(m map[string]any) []string { return slices.Sorted(maps.Keys(m)) }
+
+// cline reports an edit it could not make as completed (B-118).
+func TestACallThatStartsCompletedButFailedCountsAsFailed(t *testing.T) {
+	t.Parallel()
+	c := &client{sessions: map[acpsdk.SessionId]*session{}}
+	var got acpsdk.ToolCallStatus
+	c.open(context.Background(), "s", Request{OnUpdate: func(u acpsdk.SessionUpdate) { got = u.ToolCall.Status }})
+	call := acpsdk.SessionUpdateToolCall{ToolCallId: "p", Kind: acpsdk.ToolKindEdit, Status: acpsdk.ToolCallStatusCompleted, RawOutput: map[string]any{"success": false}}
+	if err := c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: acpsdk.SessionUpdate{ToolCall: &call}}); err != nil || got != acpsdk.ToolCallStatusFailed {
+		t.Fatalf("status = %q (%v), want failed", got, err)
+	}
+}
