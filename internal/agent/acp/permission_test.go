@@ -345,13 +345,50 @@ func TestAPatchIsCheckedAsAWriteOfEveryFileItNames(t *testing.T) {
 		var paths []string
 		for _, p := range hooks.calls() {
 			var args struct{ Path, Content string }
-			if err := json.Unmarshal([]byte(p.Args), &args); err != nil || p.Tool != "write" || !strings.Contains(args.Content, "*** ") {
+			if err := json.Unmarshal([]byte(p.Args), &args); err != nil || p.Tool != "write" || args.Content != patchOf(tc.input) {
 				t.Errorf("hooks saw %+v (%v); want a write with the patch as its content", p, err)
 			}
 			paths = append(paths, args.Path)
 		}
 		if !slices.Equal(paths, tc.paths) || s.refusal() != tc.refused {
 			t.Errorf("%v: hooks checked %q, refusal %q; want %q, %q", tc.input, paths, s.refusal(), tc.paths, tc.refused)
+		}
+	}
+}
+
+func patchOf(input any) any {
+	if in, ok := input.(map[string]any); ok {
+		return in["input"]
+	}
+	return input
+}
+
+func TestAPatchIsAWriteWhateverKindOrTitleTheRequestGives(t *testing.T) {
+	t.Parallel()
+	title, input := "apply_patch: {...}", map[string]any{"input": "*** Delete File: a.go"}
+	for _, tc := range []struct {
+		kind  acpsdk.ToolKind
+		title *string
+		input any
+		tool  string
+	}{
+		{acpsdk.ToolKindOther, nil, input, "write"}, // the title is only in the call's start
+		{acpsdk.ToolKindRead, &title, input, "write"},
+		{acpsdk.ToolKindExecute, &title, map[string]any{"command": "ls"}, "bash"},
+	} {
+		c := &client{sessions: map[acpsdk.SessionId]*session{}}
+		hooks := &recorder{verdict: Verdict{Allow: true}}
+		c.open(context.Background(), "s", Request{Permit: hooks.permit})
+		start := acpsdk.SessionUpdate{ToolCall: &acpsdk.SessionUpdateToolCall{ToolCallId: "p", Kind: tc.kind, Title: title}}
+		if err := c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: start}); err != nil {
+			t.Fatal(err)
+		}
+		ask := acpsdk.ToolCallUpdate{ToolCallId: "p", Kind: &tc.kind, Title: tc.title, RawInput: tc.input}
+		if _, err := c.RequestPermission(context.Background(), acpsdk.RequestPermissionRequest{SessionId: "s", ToolCall: ask}); err != nil {
+			t.Fatal(err)
+		}
+		if got := hooks.calls(); len(got) != 1 || got[0].Tool != tc.tool {
+			t.Errorf("hooks saw %+v; want one %s call", got, tc.tool)
 		}
 	}
 }

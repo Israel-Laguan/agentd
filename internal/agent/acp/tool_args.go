@@ -139,8 +139,7 @@ func isPatch(title *string) bool {
 	if title == nil {
 		return false
 	}
-	name, _, _ := strings.Cut(*title, ": ")
-	return name == "apply_patch"
+	return strings.HasPrefix(*title, "apply_patch: ")
 }
 
 // patchHeader is a line of a patch that names a file. cline reads one only at

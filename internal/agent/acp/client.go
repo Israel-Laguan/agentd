@@ -139,11 +139,12 @@ func (c *client) SessionUpdate(_ context.Context, n acpsdk.SessionNotification) 
 	}
 	if call := n.Update.ToolCall; call != nil {
 		correctKind(&call.Kind, &call.Title)
+		correctStatus(&call.Status, call.RawOutput)
 		s.noteToolCall(call.ToolCallId, &call.Kind, &call.Status, &call.Title, call.RawInput)
 	}
 	if call := n.Update.ToolCallUpdate; call != nil {
 		correctKind(call.Kind, call.Title)
-		correctStatus(call)
+		correctStatus(call.Status, call.RawOutput)
 		s.noteToolCall(call.ToolCallId, call.Kind, call.Status, call.Title, call.RawInput)
 	}
 	if s.req.OnUpdate != nil {
@@ -168,7 +169,6 @@ func (c *client) RequestPermission(_ context.Context, p acpsdk.RequestPermission
 	// reach the driver instead of being refused as unknown.
 	// The same holds for the title and the input the hooks check (a write's
 	// path and content): an omitted one is taken from the call's start.
-	correctKind(p.ToolCall.Kind, p.ToolCall.Title)
 	s.mergeRecorded(&p.ToolCall)
 	perms := newPermissions(p.ToolCall, c.tools)
 	perm := perms[0]

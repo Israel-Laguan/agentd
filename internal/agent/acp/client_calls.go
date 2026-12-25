@@ -80,19 +80,20 @@ func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, stat
 }
 
 // correctKind makes cline's apply_patch an edit: cline offers it in place of its
-// editor to a GPT or Codex model, and reports it as kind other (B-139).
+// editor to a GPT or Codex model, and reports it as kind other (B-139). A
+// command stays one, whatever its title: the command policy must see it.
 func correctKind(kind *acpsdk.ToolKind, title *string) {
-	if kind != nil && *kind == acpsdk.ToolKindOther && isPatch(title) {
+	if kind != nil && *kind != acpsdk.ToolKindExecute && isPatch(title) {
 		*kind = acpsdk.ToolKindEdit
 	}
 }
 
 // correctStatus marks a call failed when its output says so: cline reports an
 // edit it could not make as completed, with success false.
-func correctStatus(call *acpsdk.SessionToolCallUpdate) {
-	out, ok := call.RawOutput.(map[string]any)
-	if ok && out["success"] == false && call.Status != nil && *call.Status == acpsdk.ToolCallStatusCompleted {
-		call.Status = acpsdk.Ptr(acpsdk.ToolCallStatusFailed)
+func correctStatus(status *acpsdk.ToolCallStatus, output any) {
+	out, ok := output.(map[string]any)
+	if ok && out["success"] == false && status != nil && *status == acpsdk.ToolCallStatusCompleted {
+		*status = acpsdk.ToolCallStatusFailed
 	}
 }
 
@@ -106,7 +107,9 @@ func (s *session) mergeRecorded(tc *acpsdk.ToolCallUpdate) {
 	if explicitKind {
 		defer s.noteToolCall(tc.ToolCallId, tc.Kind, nil, nil, nil)
 	}
-	if explicitKind && tc.RawInput != nil {
+	defer func() { correctKind(tc.Kind, tc.Title) }() // before the note above, with the title filled in
+	noTitle := tc.Title == nil || *tc.Title == ""
+	if explicitKind && tc.RawInput != nil && !noTitle {
 		return
 	}
 	call, ok := s.recordedCall(tc.ToolCallId, !explicitKind)
@@ -119,7 +122,7 @@ func (s *session) mergeRecorded(tc *acpsdk.ToolCallUpdate) {
 	if tc.RawInput == nil {
 		tc.RawInput = call.rawInput
 	}
-	if (tc.Title == nil || *tc.Title == "") && call.title != "" {
+	if noTitle && call.title != "" {
 		tc.Title = &call.title
 	}
 }

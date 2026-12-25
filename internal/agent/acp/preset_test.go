@@ -287,3 +287,15 @@ func TestPresetConfigStartsTheHomesArgvWithTheSessionsMCPURL(t *testing.T) {
 }
 
 func keys(m map[string]any) []string { return slices.Sorted(maps.Keys(m)) }
+
+// cline reports an edit it could not make as completed (B-118).
+func TestACallThatStartsCompletedButFailedCountsAsFailed(t *testing.T) {
+	t.Parallel()
+	c := &client{sessions: map[acpsdk.SessionId]*session{}}
+	var got acpsdk.ToolCallStatus
+	c.open(context.Background(), "s", Request{OnUpdate: func(u acpsdk.SessionUpdate) { got = u.ToolCall.Status }})
+	call := acpsdk.SessionUpdateToolCall{ToolCallId: "p", Kind: acpsdk.ToolKindEdit, Status: acpsdk.ToolCallStatusCompleted, RawOutput: map[string]any{"success": false}}
+	if err := c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: acpsdk.SessionUpdate{ToolCall: &call}}); err != nil || got != acpsdk.ToolCallStatusFailed {
+		t.Fatalf("status = %q (%v), want failed", got, err)
+	}
+}
