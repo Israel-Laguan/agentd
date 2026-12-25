@@ -79,6 +79,15 @@ func (s *session) noteToolCall(id acpsdk.ToolCallId, kind *acpsdk.ToolKind, stat
 	}
 }
 
+// correctStatus marks a call failed when its output says so: cline reports an
+// edit it could not make as completed, with success false.
+func correctStatus(call *acpsdk.SessionToolCallUpdate) {
+	out, ok := call.RawOutput.(map[string]any)
+	if ok && out["success"] == false && call.Status != nil && *call.Status == acpsdk.ToolCallStatusCompleted {
+		call.Status = acpsdk.Ptr(acpsdk.ToolCallStatusFailed)
+	}
+}
+
 // mergeRecorded fills what a permission request omitted from the call's
 // start: the kind, the title and the input the hooks check. Only a request
 // without a kind waits for the start; with one, the call can be checked as

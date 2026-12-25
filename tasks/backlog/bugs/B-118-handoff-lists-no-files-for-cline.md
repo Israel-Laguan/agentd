@@ -34,3 +34,7 @@ The files the attempt edited.
 ## Resolution
 
 Done on `feat/s24-pr03`. With no `locations` or diff, the paths come from the call's input, read with the adapter's field names.
+
+- cline reports an edit it could not make as `completed`, with `success: false` in the output. The driver now records it as failed, so the note lists it under the failed calls and not as a touched file.
+- That closes a gap left by B-123: such an edit counted as evidence of work, so a task that requires a change could complete with nothing changed.
+- Checked on the real cline 3.0.77 with a scripted model and no network.

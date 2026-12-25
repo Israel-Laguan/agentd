@@ -300,6 +300,22 @@ func TestARefusalIsForgottenOnlyOnceTheAgentCarriedOn(t *testing.T) {
 	}
 }
 
+// cline's answer to an edit whose old text is not in the file (cline 3.0.77).
+func TestAnEditThatFailedInsideACompletedCallIsNoEvidence(t *testing.T) {
+	t.Parallel()
+	c := &client{sessions: map[acpsdk.SessionId]*session{}}
+	var seen acpsdk.ToolCallStatus
+	s := c.open(context.Background(), "s", Request{OnUpdate: func(u acpsdk.SessionUpdate) { seen = *u.ToolCallUpdate.Status }})
+	for success, want := range map[bool]acpsdk.ToolCallStatus{false: acpsdk.ToolCallStatusFailed, true: acpsdk.ToolCallStatusCompleted} {
+		done := acpsdk.UpdateToolCall("edit", acpsdk.WithUpdateKind(acpsdk.ToolKindEdit), acpsdk.WithUpdateStatus(acpsdk.ToolCallStatusCompleted),
+			acpsdk.WithUpdateRawOutput(map[string]any{"error": "text not found", "success": success}))
+		_ = c.SessionUpdate(context.Background(), acpsdk.SessionNotification{SessionId: "s", Update: done})
+		if seen != want || (s.evidence() == 1) != success {
+			t.Errorf("success %v: status = %q, evidence = %d; want %q, and evidence only for a success", success, seen, s.evidence(), want)
+		}
+	}
+}
+
 // reject_always could let the agent refuse a later call itself, one the hooks
 // would allow, so a refusal without reject_once cancels the request.
 func TestRefusalNeverPicksRejectAlways(t *testing.T) {

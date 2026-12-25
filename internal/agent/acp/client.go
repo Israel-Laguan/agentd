@@ -141,6 +141,7 @@ func (c *client) SessionUpdate(_ context.Context, n acpsdk.SessionNotification) 
 		s.noteToolCall(call.ToolCallId, &call.Kind, &call.Status, &call.Title, call.RawInput)
 	}
 	if call := n.Update.ToolCallUpdate; call != nil {
+		correctStatus(call)
 		s.noteToolCall(call.ToolCallId, call.Kind, call.Status, call.Title, call.RawInput)
 	}
 	if s.req.OnUpdate != nil {
