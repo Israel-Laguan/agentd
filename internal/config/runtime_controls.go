@@ -1,11 +1,14 @@
 package config
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"agentd/internal/gateway/route"
 	"agentd/internal/paths"
 
 	"github.com/spf13/viper"
@@ -128,30 +131,26 @@ func loadBreakerConfig(v *viper.Viper) BreakerConfig {
 }
 
 const (
-	HealingStrategyIncreaseEffort    = "increase_effort"
-	HealingStrategyMinimizeVariables = "minimize_variables"
+	HealingStepRetry        = "retry"
+	HealingStepUpgradeModel = "upgrade_model"
+	HealingStepSplitTask    = "split_task"
+	HealingStepHumanHandoff = "human_handoff"
 )
 
 type HealingConfig struct {
 	Enabled              bool
-	Strategy             string
 	Steps                []string
 	MaxAdjustments       int
-	UpgradeModel         string
-	UpgradeProvider      string
-	ContextMultiplier    float64
+	UpgradeModel         string // the acp agent, by its name under agents, that the upgrade_model step runs
 	MaxHealingTasks      int
 	OutageHandoffEnabled bool
 }
 
 func setHealingDefaults(v *viper.Viper) {
 	v.SetDefault("healing.enabled", true)
-	v.SetDefault("healing.strategy", HealingStrategyIncreaseEffort)
 	v.SetDefault("healing.steps", []string{})
 	v.SetDefault("healing.max_adjustments", 0)
 	v.SetDefault("healing.upgrade_model", "")
-	v.SetDefault("healing.upgrade_provider", "")
-	v.SetDefault("healing.context_multiplier", 2.0)
 	v.SetDefault("healing.max_healing_tasks", 0)
 	v.SetDefault("healing.outage_handoff_enabled", true)
 }
@@ -159,13 +158,31 @@ func setHealingDefaults(v *viper.Viper) {
 func loadHealingConfig(v *viper.Viper) HealingConfig {
 	return HealingConfig{
 		Enabled:              v.GetBool("healing.enabled"),
-		Strategy:             v.GetString("healing.strategy"),
 		Steps:                v.GetStringSlice("healing.steps"),
 		MaxAdjustments:       v.GetInt("healing.max_adjustments"),
-		UpgradeModel:         v.GetString("healing.upgrade_model"),
-		UpgradeProvider:      v.GetString("healing.upgrade_provider"),
-		ContextMultiplier:    v.GetFloat64("healing.context_multiplier"),
+		UpgradeModel:         strings.TrimSpace(v.GetString("healing.upgrade_model")),
 		MaxHealingTasks:      v.GetInt("healing.max_healing_tasks"),
 		OutageHandoffEnabled: v.GetBool("healing.outage_handoff_enabled"),
 	}
+}
+
+// validateHealing refuses a ladder that could not do what it says: an unknown
+// step, or an upgrade to something that cannot run a task.
+func validateHealing(cfg HealingConfig, routes route.Table) error {
+	if cfg.UpgradeModel != "" && routes.Agents[cfg.UpgradeModel].Kind != route.KindACP {
+		return fmt.Errorf("healing.upgrade_model: %q is not an acp agent; give the name of one under agents", cfg.UpgradeModel)
+	}
+	for _, step := range cfg.Steps {
+		switch strings.TrimSpace(step) {
+		case HealingStepRetry, HealingStepSplitTask, HealingStepHumanHandoff:
+		case HealingStepUpgradeModel:
+			if cfg.UpgradeModel == "" {
+				return errors.New("healing.steps: the upgrade_model step needs healing.upgrade_model")
+			}
+		default:
+			return fmt.Errorf("healing.steps: unknown step %q (want %s, %s, %s or %s)", step,
+				HealingStepRetry, HealingStepUpgradeModel, HealingStepSplitTask, HealingStepHumanHandoff)
+		}
+	}
+	return nil
 }

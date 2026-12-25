@@ -14,7 +14,8 @@ import (
 
 const splitInstruction = "This task has failed several times as one unit. Break it into smaller subtasks " +
 	"that can each be run and checked on their own, listed in the order they should run. " +
-	"If it cannot be split usefully, return an empty subtasks list.\n"
+	"If it cannot be split usefully, or the last failure is one that smaller tasks would hit too " +
+	"(a wrong key, an unknown model, a missing program), return an empty subtasks list.\n"
 
 // SplitSubtask is one piece of a task the split stage proposes.
 type SplitSubtask struct {
@@ -48,11 +49,15 @@ func (SplitResult) SchemaHint() string {
 		`{"subtasks":[{"title":"short imperative title","description":"what to do and how to tell it is done"}]}`
 }
 
-// SplitMessages is the stage's context: the instruction with the contract, and
-// the task to split. Callers add memories and feedback around it.
-func SplitMessages(task models.Task) []gateway.PromptMessage {
+// SplitMessages is the stage's context: the instruction with the contract, the
+// task to split and its last failure, if known. Callers add memories and feedback around it.
+func SplitMessages(task models.Task, failure string) []gateway.PromptMessage {
+	content := fmt.Sprintf("Task: %s\nDescription: %s", task.Title, task.Description)
+	if failure != "" {
+		content += "\nLast failure: " + failure
+	}
 	return []gateway.PromptMessage{
 		{Role: "system", Content: splitInstruction + SplitResult{}.SchemaHint()},
-		{Role: "user", Content: fmt.Sprintf("Task: %s\nDescription: %s", task.Title, task.Description)},
+		{Role: "user", Content: content},
 	}
 }

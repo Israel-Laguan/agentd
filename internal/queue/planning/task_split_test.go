@@ -48,7 +48,7 @@ func TestSplitResultSchemaHintNamesItsFields(t *testing.T) {
 func TestSplitMessagesCarryTheTaskAndTheContract(t *testing.T) {
 	t.Parallel()
 	task := models.Task{Title: "Build the report", Description: "collect host facts"}
-	msgs := SplitMessages(task)
+	msgs := SplitMessages(task, "")
 	if len(msgs) != 2 || msgs[0].Role != "system" || msgs[1].Role != "user" {
 		t.Fatalf("messages = %+v, want system then user", msgs)
 	}

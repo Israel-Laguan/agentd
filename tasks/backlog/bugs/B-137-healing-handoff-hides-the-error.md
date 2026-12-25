@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | backlog |
+| Status | done |
 | Priority | P2 |
 | Sprint | backlog (found by the agenth end-to-end test, 2026-12-24) |
 | Severity | minor |
@@ -33,3 +33,7 @@ After five attempts, "Last failure" says only `split stage returned no subtasks`
 - `SplitMessages` sends only the title and description, so the split model cannot know that the key is wrong and splitting is useless.
 - Fix: pass the last agent failure to both. Keep the split stage's own result next to it.
 - That a 401 uses every attempt is a separate, known limit. B-131 covers the tune steps.
+
+## Resolution
+
+Done on `feat/s24-pr02`. The human task and the split prompt both hold the agent's last error. The split's own result is the handoff's reason.

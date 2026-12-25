@@ -1,23 +1,22 @@
-Feature: Self-Healing Parameter Tuning
-  Goal: Retry failing tasks through a deterministic healing ladder before human handoff.
+Feature: Self-Healing Ladder
+  Goal: Retry a failing task, then try a stronger agent and a split, before human handoff.
 
-  Scenario: First retry lowers temperature
+  Scenario: First failures are retried
     Given a task that has failed 1 time with self-healing enabled
     When the worker applies the healing ladder for retry 1
-    Then the healing action should be "tune" with step "lower_temperature"
-    And a TUNE event should be emitted
+    Then the healing action should be "retry" with step "retry"
 
-  Scenario: Healing ladder escalates through steps
-    Given a task that has failed 4 times with self-healing enabled
-    When the worker applies the healing ladder for retry 4
-    Then the healing action should be "tune" with step "upgrade_model"
+  Scenario: The configured stronger agent gets one attempt
+    Given a task that has failed 3 times with self-healing enabled
+    When the worker applies the healing ladder for retry 3
+    Then the healing action should be "upgrade" with step "upgrade_model"
 
   Scenario: Split escalation triggers task breakdown
-    Given a task that has failed 5 times with self-healing enabled
-    When the worker applies the healing ladder for retry 5
+    Given a task that has failed 4 times with self-healing enabled
+    When the worker applies the healing ladder for retry 4
     Then the healing action should be "split" with step "split_task"
 
   Scenario: Healing exhaustion creates HUMAN handoff
-    Given a task that has failed 6 times with self-healing enabled
-    When the worker applies the healing ladder for retry 6
+    Given a task that has failed 5 times with self-healing enabled
+    When the worker applies the healing ladder for retry 5
     Then the healing action should be "human" with step "human_handoff"

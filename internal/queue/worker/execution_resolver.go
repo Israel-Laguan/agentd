@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"log/slog"
 
-	"agentd/internal/gateway"
 	"agentd/internal/gateway/route"
 	"agentd/internal/models"
 	"agentd/internal/queue/hostreport"
@@ -117,7 +116,7 @@ func (w *Worker) resolveExecutionAgent(ctx context.Context, task models.Task, pr
 }
 
 func (w *Worker) resolveExecutionRoute(task models.Task) executionResolution {
-	if d, a, ok := w.acpRoute(gateway.PurposeExecTurn, task.AgentID, taskRouteAttrs(task)); ok {
+	if d, a, ok := w.execRoute(task); ok {
 		return executionResolution{kind: executionAgentACP, route: d, agent: a}
 	}
 	return executionResolution{kind: executionAgentMissingRoute}

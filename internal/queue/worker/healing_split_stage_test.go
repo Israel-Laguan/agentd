@@ -3,6 +3,7 @@ package worker
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"agentd/internal/gateway"
@@ -18,7 +19,7 @@ func TestHealingSplitMakesOneTaskCreationCall(t *testing.T) {
 	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
 	w.stageAgent = agent
 
-	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile)
+	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key")
 
 	if len(agent.reqs) != 1 {
 		t.Fatalf("agent calls = %d, want exactly 1", len(agent.reqs))
@@ -32,6 +33,9 @@ func TestHealingSplitMakesOneTaskCreationCall(t *testing.T) {
 	}
 	if req.Temperature != 0.4 || req.MaxTokens != 900 || req.Provider != "ollama" || req.Model != "llama3" {
 		t.Errorf("temperature %v max %d model %s/%s, want the profile's", req.Temperature, req.MaxTokens, req.Provider, req.Model)
+	}
+	if prompt := renderContext(req.Context); !strings.Contains(prompt, "401 invalid api key") {
+		t.Errorf("split prompt = %q, want the agent's last failure (B-137)", prompt)
 	}
 	if agent.taskIDs[0] != "task-split-stage" {
 		t.Errorf("task id in ctx = %q, want the split task", agent.taskIDs[0])
@@ -48,7 +52,7 @@ func TestHealingSplitRecordsTokensOfAFailedCall(t *testing.T) {
 	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, opts)
 	w.stageAgent = agent
 
-	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile)
+	w.handleHealingSplit(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key")
 
 	if got := ts.totalTokens(); got != 42 {
 		t.Fatalf("recorded tokens = %d, want 42: a failed split still cost them", got)
@@ -68,7 +72,7 @@ func TestHealingSplitChildrenInheritRequiresWorkspaceChange(t *testing.T) {
 		w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
 		w.stageAgent = agent
 
-		w.handleHealingSplit(context.Background(), store.task, store.project, store.profile)
+		w.handleHealingSplit(context.Background(), store.task, store.project, store.profile, "agent error: 401 invalid api key")
 
 		store.mu.Lock()
 		if len(store.subtasks) != 2 {

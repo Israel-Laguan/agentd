@@ -93,7 +93,7 @@ func TestHealingSplitNeedsHumanCreatesClarificationSubtask(t *testing.T) {
 	w := NewWorker(store, nil, &routingTestSandbox{}, nil, &legacyHandoffSink{}, legacyCapOptions())
 	w.stageAgent = &stageRecorder{outcome: stage.OutcomeNeedsHuman}
 
-	w.handleHealingSplit(context.Background(), task, project, profile)
+	w.handleHealingSplit(context.Background(), task, project, profile, "agent error")
 
 	if clarifications, others := clarificationChildren(t, store, task.ID); clarifications != 1 || others != 0 {
 		t.Fatalf("children: clarification=%d other=%d, want one clarification and nothing else", clarifications, others)

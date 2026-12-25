@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -97,60 +98,30 @@ func TestHeartbeatConfig_Custom(t *testing.T) {
 	}
 }
 
-func TestHealingConfig_Defaults(t *testing.T) {
-	cfg := HealingConfig{
-		Enabled:           true,
-		Strategy:          HealingStrategyIncreaseEffort,
-		Steps:             []string{},
-		MaxAdjustments:    0,
-		UpgradeModel:      "",
-		UpgradeProvider:   "",
-		ContextMultiplier: 2.0,
+const acpAgentYAML = "agents:\n  strong: {kind: acp, preset: opencode, model: opencode/big-pickle}\n  chat: {kind: model, provider: openai}\n"
+
+func TestLoadHealingUpgradeModel(t *testing.T) {
+	cfg, err := loadConfigBody(t, acpAgentYAML+"healing:\n  upgrade_model: strong\n  steps: [retry, upgrade_model, split_task, human_handoff]\n")
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
 	}
-	if !cfg.Enabled {
-		t.Error("Enabled should be true by default")
-	}
-	if cfg.Strategy != HealingStrategyIncreaseEffort {
-		t.Errorf("Strategy = %v, want increase_effort", cfg.Strategy)
-	}
-	if cfg.ContextMultiplier != 2.0 {
-		t.Errorf("ContextMultiplier = %v, want 2.0", cfg.ContextMultiplier)
+	if !cfg.Healing.Enabled || cfg.Healing.UpgradeModel != "strong" || len(cfg.Healing.Steps) != 4 {
+		t.Fatalf("healing = %+v", cfg.Healing)
 	}
 }
 
-func TestHealingConfig_Custom(t *testing.T) {
-	cfg := HealingConfig{
-		Enabled:           false,
-		Strategy:          HealingStrategyMinimizeVariables,
-		Steps:             []string{"retry", "upgrade"},
-		MaxAdjustments:    3,
-		UpgradeModel:      "gpt-4",
-		UpgradeProvider:   "openai",
-		ContextMultiplier: 3.0,
-	}
-	if cfg.Enabled {
-		t.Error("Enabled should be false")
-	}
-	if cfg.Strategy != HealingStrategyMinimizeVariables {
-		t.Errorf("Strategy = %v, want minimize_variables", cfg.Strategy)
-	}
-	if len(cfg.Steps) != 2 {
-		t.Errorf("Steps length = %v, want 2", len(cfg.Steps))
-	}
-	if cfg.MaxAdjustments != 3 {
-		t.Errorf("MaxAdjustments = %v, want 3", cfg.MaxAdjustments)
-	}
-	if cfg.UpgradeModel != "gpt-4" {
-		t.Errorf("UpgradeModel = %v, want gpt-4", cfg.UpgradeModel)
-	}
-}
-
-func TestHealingStrategy_Constants(t *testing.T) {
-	if HealingStrategyIncreaseEffort != "increase_effort" {
-		t.Errorf("HealingStrategyIncreaseEffort = %v", HealingStrategyIncreaseEffort)
-	}
-	if HealingStrategyMinimizeVariables != "minimize_variables" {
-		t.Errorf("HealingStrategyMinimizeVariables = %v", HealingStrategyMinimizeVariables)
+func TestLoadRefusesAHealingLadderThatCannotWork(t *testing.T) {
+	for name, tc := range map[string]struct{ body, want string }{
+		"upgrade to an unknown agent": {"healing:\n  upgrade_model: gpt-4\n", "healing.upgrade_model"},
+		"upgrade to a model agent":    {"healing:\n  upgrade_model: chat\n", "healing.upgrade_model"},
+		"upgrade step with no agent":  {"healing:\n  steps: [upgrade_model]\n", "needs healing.upgrade_model"},
+		"a removed step":              {"healing:\n  steps: [lower_temperature]\n", `unknown step "lower_temperature"`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := loadConfigBody(t, acpAgentYAML+tc.body); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("Load() error = %v, want it to name %q", err, tc.want)
+			}
+		})
 	}
 }
 

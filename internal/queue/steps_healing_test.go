@@ -2,7 +2,6 @@ package queue
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 
 	"github.com/cucumber/godog"
@@ -18,7 +17,6 @@ func registerHealingSteps(sc *godog.ScenarioContext, state *healingScenario) {
 	sc.Step(`^a task that has failed (\d+) times? with self-healing enabled$`, state.taskFailedNTimes)
 	sc.Step(`^the worker applies the healing ladder for retry (\d+)$`, state.applyHealingLadder)
 	sc.Step(`^the healing action should be "([^"]*)" with step "([^"]*)"$`, state.healingActionShouldBe)
-	sc.Step(`^a TUNE event should be emitted$`, state.tuneEventEmitted)
 
 	// Phase planning
 	sc.Step(`^a task titled "([^"]*)"$`, state.taskTitled)
@@ -31,7 +29,6 @@ func registerHealingSteps(sc *godog.ScenarioContext, state *healingScenario) {
 
 type healingScenario struct {
 	tuner         *ParameterTuner
-	profile       models.AgentProfile
 	lastAction    HealingAction
 	taskTitle     string
 	retitledTasks []models.DraftTask
@@ -40,14 +37,9 @@ type healingScenario struct {
 func newHealingScenario() *healingScenario {
 	return &healingScenario{
 		tuner: NewParameterTuner(config.HealingConfig{
-			Enabled:           true,
-			Strategy:          config.HealingStrategyIncreaseEffort,
-			ContextMultiplier: 2,
+			Enabled:      true,
+			UpgradeModel: "strong",
 		}),
-		profile: models.AgentProfile{
-			ID: "default", Temperature: 0.5, Model: "gpt-4",
-			SystemPrompt: sql.NullString{String: "Return JSON.", Valid: true},
-		},
 	}
 }
 
@@ -56,7 +48,7 @@ func (s *healingScenario) taskFailedNTimes(_ context.Context, _ int) error {
 }
 
 func (s *healingScenario) applyHealingLadder(_ context.Context, retryCount int) error {
-	s.lastAction = s.tuner.ForAttempt(retryCount, s.profile)
+	s.lastAction = s.tuner.ForAttempt(retryCount)
 	return nil
 }
 
@@ -66,13 +58,6 @@ func (s *healingScenario) healingActionShouldBe(_ context.Context, actionType, s
 	}
 	if s.lastAction.StepName != stepName {
 		return fmt.Errorf("step name = %q, want %q", s.lastAction.StepName, stepName)
-	}
-	return nil
-}
-
-func (s *healingScenario) tuneEventEmitted(context.Context) error {
-	if s.lastAction.Type != HealingActionTune {
-		return fmt.Errorf("last action type = %q, not tune", s.lastAction.Type)
 	}
 	return nil
 }

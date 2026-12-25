@@ -17,6 +17,7 @@ import (
 	"agentd/internal/gateway/spec"
 	agentmcp "agentd/internal/mcp"
 	"agentd/internal/models"
+	"agentd/internal/queue/planning"
 	"agentd/internal/queue/runaudit"
 	"agentd/internal/sandbox"
 	"agentd/internal/stage"
@@ -72,6 +73,21 @@ func (w *Worker) acpRoute(purpose spec.Purpose, agentID string, attrs spec.TaskA
 	d := w.routes.Resolve(purpose, agentID, attrs)
 	a, ok := w.routes.Agents[d.Agent]
 	return d, a, ok && d.Rule != route.RulePin && a.Kind == route.KindACP
+}
+
+// execRoute is the agent that runs task's exec.turn: the upgrade agent on the
+// healing ladder's upgrade step, else the acp agent the task's profile is named
+// after, else the stage's route. Any other profile is no pin here, because
+// exec.turn has no model path to pin it to (B-136).
+func (w *Worker) execRoute(task models.Task) (route.Decision, route.Agent, bool) {
+	d := w.routes.Resolve(spec.PurposeExecTurn, "", taskRouteAttrs(task))
+	if action := w.tuner.ForAttempt(task.RetryCount); action.Type == planning.HealingActionUpgrade {
+		d.Agent, d.Rule = action.Agent, action.StepName
+	} else if route.IsPin(task.AgentID) && w.routes.Agents[task.AgentID].Kind == route.KindACP {
+		d.Agent, d.Rule = task.AgentID, route.RulePin
+	}
+	a := w.routes.Agents[d.Agent]
+	return d, a, a.Kind == route.KindACP
 }
 
 // routedStageAgent picks the stage agent per call: the acp agent a route names,

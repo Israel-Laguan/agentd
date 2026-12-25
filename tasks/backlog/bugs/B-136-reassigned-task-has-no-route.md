@@ -3,7 +3,7 @@
 | Field | Value |
 | --- | --- |
 | Type | bug |
-| Status | backlog |
+| Status | done |
 | Priority | P1 |
 | Sprint | backlog (found by the agenth end-to-end test, 2026-12-24) |
 | Severity | major |
@@ -32,3 +32,7 @@ The assignment is accepted and the wait ends. The task then goes to `FAILED_REQU
 - Any `AgentID` other than `default` is a pin. A pin wins over every route, and the ACP routing refuses pins. So no other profile can run an `exec.turn` task.
 - Two ways to fix it: let a profile name an ACP agent from `routing.agents`, or refuse the assignment. The first makes the handoff's advice true. With the second, change the advice too.
 - `docs/acp-adapters.md` says that assigning another agent ends the wait. It does not say that the task then fails.
+
+## Resolution
+
+Done on `feat/s24-pr02`. For `exec.turn`, a profile named after an ACP agent under `agents` runs on that agent. Any other profile takes the stage's route. No database change.

@@ -12,27 +12,26 @@ import (
 	"agentd/internal/sandbox"
 )
 
-// A failed attempt takes the tuner's next step. The step the coordinator can
-// still apply is the requeue and the TUNE event: the model override itself went
-// with the builtin loop (docs/harness-extraction.md, "What agentd loses").
-func TestWorkerTuneStepRequeuesAndEmitsTune(t *testing.T) {
-	store := newACPWorkerStore(t)
-	store.task.RetryCount = 1
-	scriptTask(store, fakeagent.Step{Error: "tool crashed"})
-	sink := &recordingSink{}
-	tuner := NewParameterTuner(config.HealingConfig{
-		Enabled: true,
-		Steps:   []string{HealingStepLowerTemperature, HealingStepLowerTemperature},
-	})
-	worker := newACPWorker(t, store, &fakeGateway{}, &fakeSandbox{}, sink, WorkerOptions{Tuner: tuner})
+// Only a step that changes the next attempt emits TUNE; a plain retry is just
+// requeued (B-131).
+func TestWorkerHealingRetryAndUpgradeRequeue(t *testing.T) {
+	for step, wantTune := range map[string]bool{HealingStepRetry: false, HealingStepUpgradeModel: true} {
+		t.Run(step, func(t *testing.T) {
+			store := newACPWorkerStore(t)
+			scriptTask(store, fakeagent.Step{Error: "tool crashed"})
+			sink := &recordingSink{}
+			tuner := NewParameterTuner(config.HealingConfig{Enabled: true, Steps: []string{step}, UpgradeModel: "coder"})
+			worker := newACPWorker(t, store, &fakeGateway{}, &fakeSandbox{}, sink, WorkerOptions{Tuner: tuner})
 
-	worker.Process(context.Background(), store.task)
+			worker.Process(context.Background(), store.task)
 
-	if store.task.RetryCount != 2 || store.task.State != models.TaskStateReady {
-		t.Fatalf("retries=%d state=%s", store.task.RetryCount, store.task.State)
-	}
-	if !sink.hasEvent("TUNE") {
-		t.Fatalf("events = %#v, want TUNE", sink.events)
+			if store.task.RetryCount != 1 || store.task.State != models.TaskStateReady {
+				t.Fatalf("retries=%d state=%s, want 1 and READY", store.task.RetryCount, store.task.State)
+			}
+			if got := sink.hasEvent("TUNE"); got != wantTune {
+				t.Fatalf("TUNE emitted = %v, want %v", got, wantTune)
+			}
+		})
 	}
 }
 

@@ -8,6 +8,10 @@ func hydrateChecked(cfg *Config, v *viper.Viper) error {
 	if err := validateSandboxConfig(cfg.Sandbox); err != nil {
 		return err
 	}
+	cfg.Healing = loadHealingConfig(v)
+	if err := validateHealing(cfg.Healing, cfg.Gateway.Routing); err != nil {
+		return err
+	}
 	var err error
 	if cfg.AIUsage, err = loadAIUsageConfig(v); err != nil {
 		return err

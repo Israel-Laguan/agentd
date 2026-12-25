@@ -87,7 +87,7 @@ task["id"], task["project_id"], task["state"]
 
 | Feature | Description | Feature File |
 | --- | --- | --- |
-| Self-healing retry | Worker retries run through a deterministic healing ladder (lower temperature, increase context, compress, upgrade model, force split) before human handoff. | [`self_healing.feature`](../internal/queue/features/self_healing.feature) |
+| Self-healing retry | Worker retries run through a deterministic healing ladder (retry, a stronger agent when one is configured, split) before human handoff. | [`self_healing.feature`](../internal/queue/features/self_healing.feature) |
 | AI Horde provider | Provider fallback can cascade through OpenAI, Ollama, and opt-in AI Horde before creating a HUMAN task on exhaustion. | [`ai_gateway_resilience_fallback.feature`](../internal/gateway/features/ai_gateway_resilience_fallback.feature) |
 | Config flag | `agentd --config <file>` loads an explicit YAML config that overrides environment variables for keys present in the file. | [`config_flag.feature`](../cmd/agentd/features/config_flag.feature) |
 | Phase planning cap | Plans are capped at `gateway.max_tasks_per_phase` tasks. Oversized plans are trimmed with a `Plan Phase N` continuation task. | [`phase_planning.feature`](../internal/queue/features/phase_planning.feature) |
@@ -146,7 +146,7 @@ task["id"], task["project_id"], task["state"]
 | `RECOVERY_WORKSPACE_RESET` | Daemon | `recovery.clean_workspace_on_recover` emptied the project workspace of a task recovered at startup, before its re-run. |
 | `RECOVERY_RESET_REFUSED` | Daemon | The reset was refused or failed (project not started empty, or another task that shares the workspace has begun or sits in a state outside PENDING/READY/QUEUED with no `started_at`); the recovered task is FAILED_REQUIRES_HUMAN. |
 | `DISK_SPACE_CRITICAL` | Watchdog | Free disk space below configured threshold. |
-| `TUNE` | Worker | Model parameters changed for a retry attempt. |
+| `TUNE` | Worker | The next attempt runs on the `healing.upgrade_model` agent. |
 | `HEALING_SPLIT` | Worker | Repeated-failure task forced into the breakdown path. |
 | `HEALING_HANDOFF` | Worker | Self-healing exhausted; HUMAN review task created. |
 | `POISON_PILL_HANDOFF` | Worker | Task evicted after max retries; moved to FAILED_REQUIRES_HUMAN. The worker also comments on the task with the last error, the retry count and how to retry. |
@@ -172,14 +172,11 @@ task["id"], task["project_id"], task["state"]
 | `recovery.clean_workspace_on_recover` | `false` | At boot, empty the workspace of a recovered task's project before the task re-runs. Applies only to projects created with `start_empty_workspace` and no `source_path` and not since hand-seeded (`POST /workspace/ready` clears the bit); refuses (and fails the task as FAILED_REQUIRES_HUMAN) otherwise, when any other task in the project is not untouched (PENDING/READY/QUEUED with no `started_at`, which also covers a QUEUED sibling that has not begun), or when a recovered task is no longer READY because it was claimed elsewhere. A refused task whose state cannot be persisted aborts boot rather than leaving it claimable. Stale-heartbeat recoveries are never reset. See [recovery-rerun.md](architecture/recovery-rerun.md). |
 | `disk.free_threshold_percent` | `10.0` | Minimum acceptable free disk percentage. There is deliberately **no** `disk.check_interval`: the watchdog's cadence comes from the `disk-watchdog` line in `<AGENTD_HOME>/agentd.crontab` (see the cron row above), and the key is not read by any config struct. Set the interval there. |
 | `healing.enabled` | `true` | Self-healing ladder and provider-exhaustion HUMAN handoffs. When `false`, failures terminate without healing subtasks (product HITL gates unchanged). |
-| `healing.strategy` | `increase_effort` | Built-in healing ladder (`increase_effort` or `minimize_variables`). |
-| `healing.steps` | _(empty)_ | Optional custom healing step list overriding the preset ladder. |
+| `healing.steps` | _(empty)_ | Steps after each failed attempt, in order: `retry`, `upgrade_model`, `split_task`, `human_handoff`. Empty means `retry`, `retry`, `upgrade_model` (only when `healing.upgrade_model` is set), `split_task`, `human_handoff`. |
 | `healing.max_adjustments` | `0` | Maximum healing steps before HUMAN handoff; `0` means full ladder. |
 | `healing.max_healing_tasks` | `0` | Max HUMAN handoff subtasks per parent before failing; `0` means unlimited. |
 | `healing.outage_handoff_enabled` | `true` | When `false`, skip `_system` "System Offline" tasks when the global breaker stays open. |
-| `healing.upgrade_model` | _(empty)_ | Model override used by the upgrade healing step. |
-| `healing.upgrade_provider` | _(empty)_ | Provider override used by the upgrade healing step. |
-| `healing.context_multiplier` | `2.0` | Multiplier for increasing retry context budget. |
+| `healing.upgrade_model` | _(empty)_ | Name of an ACP agent under `agents`. The attempt after the `upgrade_model` step runs on it, whatever agent the task is assigned to. |
 | `gateway.horde.base_url` | `https://aihorde.net/api` | AI Horde endpoint URL. |
 | `gateway.horde.api_key` | `0000000000` | Optional AI Horde API key (anonymous default). |
 | `gateway.horde.model` | _(empty)_ | AI Horde model selection. |
