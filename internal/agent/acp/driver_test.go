@@ -181,7 +181,7 @@ func TestCancelMidPromptReachesTheAgentAndKeepsTheProcess(t *testing.T) {
 }
 
 // An agent's quota or rate-limit failure is the gateway's: errors.Is
-// ErrLLMQuotaExceeded sends it down the breaker and defer path.
+// ErrLLMQuotaExceeded makes its task wait.
 func TestQuotaErrorsMapToTheBreakerPath(t *testing.T) {
 	t.Parallel()
 	d := fakeDriver(t, Config{})
@@ -193,9 +193,58 @@ func TestQuotaErrorsMapToTheBreakerPath(t *testing.T) {
 			t.Errorf("agent error %q: err = %v; want ErrLLMQuotaExceeded", msg, err)
 		}
 	}
-	_, err := call(t, d, Request{}, fakeagent.Step{Error: "tool crashed"})
-	if err == nil || errors.Is(err, models.ErrLLMQuotaExceeded) {
-		t.Fatalf("other agent error: err = %v; want a plain failure", err)
+	// A path is no evidence: a project may be about quotas.
+	for _, msg := range []string{"tool crashed", "open /work/quota-service/429: no such file or directory"} {
+		_, err := call(t, d, Request{}, fakeagent.Step{Error: msg})
+		if err == nil || errors.Is(err, models.ErrLLMQuotaExceeded) || errors.Is(err, models.ErrLLMUnreachable) {
+			t.Fatalf("agent error %q: err = %v; want a plain failure", msg, err)
+		}
+	}
+}
+
+// A provider that is down behind the agent is an outage (B-128), but an
+// agent that cannot start its session is broken, and no wait repairs that.
+func TestOutagesBehindTheAgentAreRecognized(t *testing.T) {
+	t.Parallel()
+	d := fakeDriver(t, Config{})
+	for _, msg := range []string{
+		"model API: 500 Internal Server Error: boom", "model API: 503 Service Unavailable: the API gave no reason",
+		`Post "http://127.0.0.1:1/v1/chat/completions": dial tcp 127.0.0.1:1: connect: connection refused`,
+		"the model API sent nothing for 4m0s", "request failed with status code 502", "connect ECONNREFUSED 127.0.0.1:1", "Overloaded",
+	} {
+		if _, err := call(t, d, Request{}, fakeagent.Step{Error: msg}); !errors.Is(err, models.ErrLLMUnreachable) {
+			t.Errorf("agent error %q: err = %v; want ErrLLMUnreachable", msg, err)
+		}
+	}
+	// JSON-RPC calls every failure "Internal error"; 500 can be any number.
+	for _, msg := range []string{"model API: 401 Unauthorized", "Internal error", "stopped after 500 lines"} {
+		if _, err := call(t, d, Request{}, fakeagent.Step{Error: msg}); err == nil || errors.Is(err, models.ErrLLMUnreachable) {
+			t.Errorf("agent error %q: err = %v; want a plain failure", msg, err)
+		}
+	}
+	p := &process{exited: make(chan struct{}), conn: d.procs[""].conn, stderr: &stderrTail{}}
+	if err := p.fail(context.Background(), "session/new", errors.New("MCP server: connection refused")); errors.Is(err, models.ErrLLMUnreachable) {
+		t.Errorf("session/new: err = %v; want a plain failure", err)
+	}
+}
+
+func TestRetryAfterIsReadFromTheAgentsText(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]time.Duration{
+		"429 Too Many Requests: refused (retry after 1h0m0s)": time.Hour,
+		"Retry-After: 30":                                30 * time.Second,
+		`{"retry_after": 12.5}`:                          12500 * time.Millisecond,
+		"Please try again in 6m30.5s. Visit example.org": 6*time.Minute + 30*time.Second + 500*time.Millisecond,
+		"try again in 5 minutes":                         5 * time.Minute,
+		"try again in 20 seconds or 3 requests":          20 * time.Second,
+		"retry in 800ms":                                 800 * time.Millisecond,
+		"Rate limit reached":                             0,
+		"try again later":                                0,
+		"retry after 99999999999999999999999h":           1000 * 24 * time.Hour,
+	} {
+		if got := RetryAfter(text); got != want {
+			t.Errorf("RetryAfter(%q) = %s; want %s", text, got, want)
+		}
 	}
 }
 
