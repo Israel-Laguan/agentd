@@ -56,6 +56,7 @@ type Daemon struct {
 	scheduler                *Scheduler
 	schedulerTickEvery       time.Duration
 	lastRollingLedgerRefresh time.Time
+	wake                     Waker
 	wg                       sync.WaitGroup
 }
 
@@ -94,6 +95,8 @@ type DaemonOptions struct {
 	// WorkspaceReset, when non-nil, makes boot reconcile reset recovered tasks'
 	// workspaces (recovery.clean_workspace_on_recover). Nil leaves them as is.
 	WorkspaceReset recovery.WorkspaceResetter
+	// Wake starts a dispatch tick early when a task becomes ready (T-089).
+	Wake Waker
 }
 
 func NewDaemon(
@@ -131,6 +134,7 @@ func NewDaemon(
 		scheduler:               opts.Scheduler,
 		schedulerTickEvery:      opts.SchedulerTickInterval,
 		workspaceReset:          opts.WorkspaceReset,
+		wake:                    opts.Wake,
 	}
 }
 
@@ -196,6 +200,9 @@ func normalizeDaemonOptions(opts DaemonOptions) DaemonOptions {
 	normalizeSchedulerOptions(&opts)
 	if opts.Probe == nil {
 		opts.Probe = safety.GopsutilProbe{}
+	}
+	if opts.Wake == nil {
+		opts.Wake = make(Waker, 1)
 	}
 	return opts
 }

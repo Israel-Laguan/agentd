@@ -75,6 +75,7 @@ func (s *Store) MarkCommentProcessed(ctx context.Context, taskID, commentEventID
 		models.TaskAssigneeSystem, formatTime(now), taskID); err != nil {
 		return fmt.Errorf("release comment task to system: %w", err)
 	}
+	_, _ = s.notifyTask(s.GetTask(ctx, taskID))
 	return nil
 }
 

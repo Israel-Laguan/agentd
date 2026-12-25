@@ -90,6 +90,9 @@ func (s *Store) EnsureProjectTask(ctx context.Context, projectID string, draft m
 	if err != nil {
 		return nil, false, err
 	}
+	if r.created {
+		s.notify(*r.task)
+	}
 	return r.task, r.created, nil
 }
 

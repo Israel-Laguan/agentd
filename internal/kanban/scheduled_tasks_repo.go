@@ -123,7 +123,7 @@ func (s *Store) insertReadyTaskInTx(
 	scheduleID string,
 	slot time.Time,
 ) (*models.Task, error) {
-	return retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
+	return s.notifyTask(retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
 		tx, err := beginImmediate(ctx, s.db)
 		if err != nil {
 			return nil, fmt.Errorf("begin insert ready task: %w", err)
@@ -153,7 +153,7 @@ func (s *Store) insertReadyTaskInTx(
 			}
 		}
 		return &task, commitTx(tx, "insert ready task")
-	})
+	}))
 }
 
 type scheduledTaskScanner interface {

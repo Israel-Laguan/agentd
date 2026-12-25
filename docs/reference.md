@@ -80,7 +80,7 @@ task["id"], task["project_id"], task["state"]
 | Disk-space watchdog | A cron-driven loop creates a de-duplicated HUMAN task when free disk space falls below the configured threshold. | [`disk_watchdog.feature`](../internal/queue/features/disk_watchdog.feature) |
 | Sandbox hardening | Sandbox output is capped and redacted, command paths are jailed, env vars are allow-listed, and Unix guardrails apply kill grace and resource limits. | [`sandbox_hardening.feature`](../internal/sandbox/features/sandbox_hardening.feature) |
 | Task deadline reaper | Each dispatched worker goroutine runs under a `queue.task_deadline` wall-clock timeout. Stuck workers are cancelled and their semaphore slots released. | [`task_deadline.feature`](../internal/queue/features/task_deadline.feature) |
-| Adaptive backoff polling | The dispatch loop doubles its polling interval when no tasks are found, capped at `queue.poll_max_interval`, and resets to the base interval on a successful claim. | [`adaptive_backoff.feature`](../internal/queue/features/adaptive_backoff.feature) |
+| Adaptive backoff polling | The dispatch loop doubles its polling interval when no tasks are found, capped at `queue.poll_max_interval`, and resets to the base interval on a successful claim. A task that becomes ready wakes the loop, so polling is only the fallback. | [`adaptive_backoff.feature`](../internal/queue/features/adaptive_backoff.feature) |
 | Dispatch panic safety | An outer `recover` in each dispatch goroutine prevents worker panics from crashing the daemon and guarantees the semaphore slot is released. | [`dispatch_panic_safety.feature`](../internal/queue/features/dispatch_panic_safety.feature) |
 
 ### Journey 4: Human Loop and Automation
@@ -189,7 +189,7 @@ task["id"], task["project_id"], task["state"]
 | `queue.golden_cycle_cap` | `5` | Failed golden-check cycles before a task goes to `FAILED_REQUIRES_HUMAN`. |
 | `queue.golden_stall_cap` | `2` | Consecutive failed cycles without more passing checks before `FAILED_REQUIRES_HUMAN`. |
 | `queue.queued_reconcile_after` | `10m` | Minimum age of a QUEUED claim before orphan recovery resets it to READY. Independent of `task_deadline`. Set to `0` to disable. |
-| `queue.poll_max_interval` | `10s` | Adaptive backoff ceiling when no tasks are available. |
+| `queue.poll_max_interval` | `10s` | Adaptive backoff ceiling when no tasks are available. A task that becomes ready starts without waiting for a poll; one whose provider wait ends starts at the next poll. |
 | `agentic.approval_gates.enabled` | `false` | Gate the tools in `agentic.approval_gates.tools` on every profile. It switches only that global list: a profile's `gated_tools` (agents API) always gate, even when this is `false`. |
 | `agentic.approval_gates.tools` | `[]` | Tool names whose calls wait for a HUMAN approval subtask before they run. Names match ignoring case. |
 | `agentic.approval_gates.timeout` | `30m` | How long the human has to decide; then the task moves to `FAILED_REQUIRES_HUMAN`. |

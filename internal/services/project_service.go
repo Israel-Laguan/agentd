@@ -46,7 +46,8 @@ func (s *ProjectService) MaterializePlan(
 ) (*models.Project, []models.Task, error) {
 	sourcePath := strings.TrimSpace(plan.SourcePath)
 	needsExplicitReady := sourcePath == "" && !plan.StartEmptyWorkspace
-	plan.WorkspacePending = sourcePath != "" || !plan.StartEmptyWorkspace
+	// A ready task starts at once, so none may be ready before its workspace exists.
+	plan.WorkspacePending = true
 	plan.SourcePath = sourcePath
 
 	staged, err := s.stageSeed(ctx, plan.SourcePath)
@@ -82,7 +83,7 @@ func (s *ProjectService) MaterializePlan(
 		return project, tasks, nil
 	}
 
-	// source_path was provided and copied; unlock root tasks to READY.
+	// The workspace is complete; unlock root tasks to READY.
 	unlocked, err := s.store.MarkProjectTasksReady(ctx, project.ID)
 	if err != nil {
 		slog.Error("unlock tasks after workspace seed failed", "project_id", project.ID, "error", err)

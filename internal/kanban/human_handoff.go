@@ -36,7 +36,8 @@ func (s *Store) ResolveHumanHandoff(
 		slog.Warn("resolve human handoff: result exceeds max bytes", "task_id", taskID, "bytes", len(result), "max", maxHumanResolutionResult)
 		return nil, fmt.Errorf("%w: human result exceeds %d bytes", models.ErrHumanHandoffInvalid, maxHumanResolutionResult)
 	}
-	return retryOnBusy(ctx, func(ctx context.Context) (*models.HumanHandoffResolution, error) {
+	var changed []models.Task
+	resolution, err := retryOnBusy(ctx, func(ctx context.Context) (*models.HumanHandoffResolution, error) {
 		tx, err := beginImmediate(ctx, s.db)
 		if err != nil {
 			slog.Error("resolve human handoff: begin transaction failed", "task_id", taskID, "error", err)
@@ -51,19 +52,7 @@ func (s *Store) ResolveHumanHandoff(
 		}
 
 		now := utcNow()
-		if err := completeHumanHandoffTask(ctx, tx, *child, now); err != nil {
-			return nil, err
-		}
-		if err := completeHumanHandoffParent(ctx, tx, parent, now); err != nil {
-			return nil, err
-		}
-		if err := finishTaskResultSideEffects(ctx, tx, parent.ID, models.TaskResult{Success: true}, now); err != nil {
-			return nil, err
-		}
-		if err := insertHumanResolutionEvent(ctx, tx, *child, parent.ID, result, now); err != nil {
-			return nil, err
-		}
-		if err := insertHumanResultEvent(ctx, tx, parent, result, now.Add(time.Nanosecond)); err != nil {
+		if err := writeHumanResolution(ctx, tx, *child, parent, result, now); err != nil {
 			return nil, err
 		}
 
@@ -77,11 +66,34 @@ func (s *Store) ResolveHumanHandoff(
 			slog.Error("resolve human handoff: reload parent task failed", "parent_id", parent.ID, "error", err)
 			return nil, err
 		}
+		if changed, err = selectProjectTasksChangedAt(ctx, tx, child.ProjectID, now); err != nil {
+			return nil, err
+		}
 		slog.Info("human handoff resolved", "child_task_id", child.ID, "parent_task_id", parent.ID, "project_id", child.ProjectID)
 		return &models.HumanHandoffResolution{
 			Task: resolvedChild, Parent: resolvedParent, Result: result,
 		}, commitTx(tx, "human handoff resolution")
 	})
+	_, _ = s.notifyTasks(changed, err)
+	return resolution, err
+}
+
+// writeHumanResolution completes the handoff and its parent, and records the
+// person's result.
+func writeHumanResolution(ctx context.Context, tx *immediateTx, child, parent models.Task, result string, now time.Time) error {
+	if err := completeHumanHandoffTask(ctx, tx, child, now); err != nil {
+		return err
+	}
+	if err := completeHumanHandoffParent(ctx, tx, parent, now); err != nil {
+		return err
+	}
+	if err := finishTaskResultSideEffects(ctx, tx, parent.ID, models.TaskResult{Success: true}, now); err != nil {
+		return err
+	}
+	if err := insertHumanResolutionEvent(ctx, tx, child, parent.ID, result, now); err != nil {
+		return err
+	}
+	return insertHumanResultEvent(ctx, tx, parent, result, now.Add(time.Nanosecond))
 }
 
 func loadHandoffForResolution(

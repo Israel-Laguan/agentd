@@ -107,3 +107,39 @@ func TestProjectServiceMaterializeSetsWorkspacePath(t *testing.T) {
 		t.Fatalf("task state = %q, want PENDING", tasks[0].State)
 	}
 }
+
+// claimableWorkspace counts the tasks a dispatcher could claim while the
+// project's directory is still being made.
+type claimableWorkspace struct {
+	stubWorkspace
+	store   models.KanbanStore
+	claimed int
+}
+
+func (w *claimableWorkspace) EnsureProjectDir(ctx context.Context, projectID string) (string, error) {
+	tasks, err := w.store.ClaimNextReadyTasks(ctx, 10)
+	w.claimed = len(tasks)
+	if err != nil {
+		return "", err
+	}
+	return w.stubWorkspace.EnsureProjectDir(ctx, projectID)
+}
+
+// T-089: a ready task starts at once, so it must not be ready before its
+// workspace exists.
+func TestProjectServiceUnlocksTasksAfterTheWorkspaceExists(t *testing.T) {
+	store := testutil.NewFakeStore()
+	store.SetProjectsDir("/workspaces")
+	ws := &claimableWorkspace{store: store}
+	_, tasks, err := services.NewProjectService(store, ws).MaterializePlan(context.Background(), models.DraftPlan{
+		ProjectName: "empty", StartEmptyWorkspace: true, Tasks: []models.DraftTask{{Title: "A"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ws.claimed != 0 {
+		t.Fatalf("%d tasks were claimable before the workspace existed", ws.claimed)
+	}
+	if tasks[0].State != models.TaskStateReady {
+		t.Fatalf("state = %s, want READY", tasks[0].State)
+	}
+}

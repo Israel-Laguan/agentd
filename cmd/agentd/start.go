@@ -49,7 +49,7 @@ func runStartCommand(cmd *cobra.Command, opts *rootOptions, startOpts *startOpti
 		return err
 	}
 
-	store = withLiveTaskNotifier(store.WithCanceller(deps.canceller), deps.bus)
+	store, deps = daemonStore(cfg, store, deps)
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

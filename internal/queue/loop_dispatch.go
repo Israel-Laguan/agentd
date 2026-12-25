@@ -241,6 +241,8 @@ func (d *Daemon) runDispatchedTask(ctx context.Context, task models.Task, semSlo
 	d.wg.Add(1)
 	go func(task models.Task, semSlots int) {
 		defer d.wg.Done()
+		// A task may have become ready while this one still held the slot.
+		defer d.wake.Wake()
 		defer d.releaseGlobalProbe(probeHeld)
 		defer func() {
 			for i := 0; i < semSlots; i++ {
@@ -266,6 +268,8 @@ func (d *Daemon) runDispatchedBatch(ctx context.Context, tasks []models.Task, se
 	cp := append([]models.Task(nil), tasks...)
 	go func(tasks []models.Task, semSlots int) {
 		defer d.wg.Done()
+		// A task may have become ready while this one still held the slot.
+		defer d.wake.Wake()
 		defer d.releaseGlobalProbe(probeHeld)
 		defer func() {
 			for i := 0; i < semSlots; i++ {
