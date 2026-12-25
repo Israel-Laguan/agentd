@@ -156,7 +156,7 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 		model += noUsageMarker
 	}
 	started := time.Now()
-	driver, stop, err := w.acpDriver(preset, a, project.WorkspacePath, req.Access != stage.AccessWrite)
+	driver, stop, err := w.acpDriver(preset, a, project.WorkspacePath, req.Access != stage.AccessWrite, slog.With("task_id", task.ID, "agent", d.Agent))
 	if err != nil {
 		err = fmt.Errorf("worker: acp agent %q: %w", d.Agent, err)
 		w.recordACP(task, d, model, started, stage.StageResult{}, err) // a start that failed is still a call
@@ -189,8 +189,9 @@ func (w *Worker) callACP(ctx context.Context, task models.Task, project models.P
 }
 
 // acpDriver starts one run's jail for a and returns its driver. stop closes
-// the driver, which waits for the agent to exit, then the run.
-func (w *Worker) acpDriver(preset acp.Preset, a route.Agent, cwd string, readOnly bool) (*acp.Driver, func(), error) {
+// the driver, which waits for the agent to exit, then the run. At debug level
+// the agent's stderr goes to log.
+func (w *Worker) acpDriver(preset acp.Preset, a route.Agent, cwd string, readOnly bool, log *slog.Logger) (*acp.Driver, func(), error) {
 	exe, err := preset.Executable(a.Executable)
 	if err != nil {
 		return nil, nil, err
@@ -205,8 +206,16 @@ func (w *Worker) acpDriver(preset acp.Preset, a route.Agent, cwd string, readOnl
 		creds = filepath.Join(home, preset.Credentials)
 	}
 	launch := acp.Launch{Home: run.Home, Executable: exe, Model: a.Model, Credentials: creds, UserHome: home, ModelURL: "http://" + sandbox.JailModelAddr}
-	driver := acp.NewDriver(preset.Config(launch, cwd, readOnly, run.Command))
-	return driver, func() { _ = driver.Close(); run.Close() }, nil
+	stderr := &stderrLog{log: log, scrub: w.sandboxScrubber}
+	command := func(ctx context.Context, cwd string, argv []string, readOnly bool) (*exec.Cmd, error) {
+		cmd, err := run.Command(ctx, cwd, argv, readOnly)
+		if err == nil && cmd.Stderr == nil && log.Enabled(ctx, slog.LevelDebug) {
+			cmd.Stderr = stderr
+		}
+		return cmd, err
+	}
+	driver := acp.NewDriver(preset.Config(launch, cwd, readOnly, command))
+	return driver, func() { _ = driver.Close(); stderr.flush(); run.Close() }, nil
 }
 
 // Close ends the ACP runtime's MCP server and removes its socket directory,

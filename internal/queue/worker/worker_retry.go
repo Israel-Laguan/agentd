@@ -1,6 +1,7 @@
 package worker
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -79,6 +80,7 @@ func (w *Worker) handleAgentFailure(ctx context.Context, task models.Task, paylo
 	if w.sandboxScrubber != nil { // it goes to events, the split stage's provider and human tasks
 		payload = w.sandboxScrubber.Scrub(payload)
 	}
+	attemptOf(ctx).err = payload
 	retried, err := w.store.IncrementRetryCount(ctx, task.ID, task.UpdatedAt)
 	if err != nil {
 		w.Emit(ctx, task, "ERROR", err.Error())
@@ -124,7 +126,12 @@ func (w *Worker) requeue(ctx context.Context, task models.Task, payload string) 
 		// The row opens the next attempt; free it before READY lets a dispatch claim it (T-087).
 		w.endTimeline(ctx, task)
 	}
+	attempt := attemptOf(ctx)
+	attempt.err = cmp.Or(payload, attempt.err)
 	err := RequeueTask(ctx, w.store, task, models.TaskStateRunning, models.TaskStateQueued)
+	if err == nil {
+		attempt.result = attemptRetried
+	}
 	if err != nil && !errors.Is(err, models.ErrStateConflict) {
 		w.Emit(ctx, task, "ERROR", err.Error())
 	}

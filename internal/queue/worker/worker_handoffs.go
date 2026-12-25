@@ -45,6 +45,7 @@ func FormatForHuman(msg HITLMessage) string {
 func (w *Worker) HandleGatewayError(ctx context.Context, task models.Task, err error) {
 	ctx, cancel := pastDeadline(ctx)
 	defer cancel()
+	attemptOf(ctx).err = err.Error()
 	if errors.Is(err, acp.ErrProvider) {
 		w.waitForProvider(ctx, task, err)
 		return

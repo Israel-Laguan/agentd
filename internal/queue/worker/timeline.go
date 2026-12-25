@@ -200,17 +200,9 @@ func (r *timelineRecorder) write(kind, correlation, summary string) bool {
 		kind, correlation, summary = "truncated", "", fmt.Sprintf("timeline capped at %d rows", maxTimelineRows)
 	}
 	r.seq++
-	payload, _ := json.Marshal(TimelineEvent{Kind: kind, Attempt: r.attempt, Agent: r.agent, Seq: r.seq, Summary: r.clip(summary), CorrelationID: correlation})
+	payload, _ := json.Marshal(TimelineEvent{Kind: kind, Attempt: r.attempt, Agent: r.agent, Seq: r.seq, Summary: scrubAndCap(r.scrub, summary, maxTimelineSummary), CorrelationID: correlation})
 	r.emit(models.EventTypeTimeline, string(payload))
 	return !r.capped
-}
-
-// clip redacts, then caps, so a secret cut by the cap cannot survive it.
-func (r *timelineRecorder) clip(s string) string {
-	if r.scrub != nil {
-		s = r.scrub.Scrub(s)
-	}
-	return truncateToMax(s, maxTimelineSummary)
 }
 
 func (r *timelineRecorder) emit(t models.EventType, payload string) {

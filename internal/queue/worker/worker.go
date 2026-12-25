@@ -143,6 +143,7 @@ func (w *Worker) RecordTaskTokenUsage(ctx context.Context, task models.Task, tok
 	if tokens <= 0 {
 		return
 	}
+	attemptOf(ctx).tokens += tokens
 	if w.tokenUsageHook != nil {
 		w.tokenUsageHook(tokens)
 	}
