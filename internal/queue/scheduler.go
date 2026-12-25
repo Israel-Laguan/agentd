@@ -99,7 +99,7 @@ func (s *Scheduler) tickEntry(ctx context.Context, entry models.ScheduledTask, s
 		if !runAfterDue(entry, slot) {
 			return nil
 		}
-		return s.fireRequeue(ctx, entry)
+		return s.store.FireDeferredRequeue(ctx, entry)
 	}
 	if !s.cronDue(entry, slot) && !runAfterDue(entry, slot) {
 		return nil
@@ -143,25 +143,6 @@ func runAfterDue(entry models.ScheduledTask, slot time.Time) bool {
 		return false
 	}
 	return !entry.RunAfter.After(slot)
-}
-
-func (s *Scheduler) fireRequeue(ctx context.Context, entry models.ScheduledTask) error {
-	if entry.TargetTaskID == "" {
-		return s.store.DeleteScheduledTask(ctx, entry.ID)
-	}
-	current, err := s.store.GetTask(ctx, entry.TargetTaskID)
-	if err != nil {
-		if errors.Is(err, models.ErrTaskNotFound) {
-			return s.store.DeleteScheduledTask(ctx, entry.ID)
-		}
-		return err
-	}
-	if current.State == models.TaskStateQueued {
-		if _, err := s.store.UpdateTaskState(ctx, entry.TargetTaskID, current.UpdatedAt, models.TaskStateReady); err != nil {
-			return err
-		}
-	}
-	return s.store.DeleteScheduledTask(ctx, entry.ID)
 }
 
 func (s *Scheduler) fireDispatch(ctx context.Context, entry models.ScheduledTask, slot time.Time) error {

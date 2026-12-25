@@ -121,7 +121,8 @@ func (s *Store) DeleteAgentProfile(ctx context.Context, id string) error {
 
 // AssignTaskAgent updates tasks.agent_id with optimistic locking. It refuses
 // to retarget a task that is currently RUNNING; the caller should pause the
-// task via AddCommentAndPause first if a live swap is intended.
+// task via AddCommentAndPause first if a live swap is intended. A READY task
+// stops waiting: the wait was for the old agent's provider.
 func (s *Store) AssignTaskAgent(
 	ctx context.Context,
 	taskID string,
@@ -132,8 +133,13 @@ func (s *Store) AssignTaskAgent(
 		return nil, err
 	}
 	return retryOnBusy(ctx, func(ctx context.Context) (*models.Task, error) {
+		tx, err := beginImmediate(ctx, s.db)
+		if err != nil {
+			return nil, fmt.Errorf("begin assign task agent: %w", err)
+		}
+		defer func() { _ = tx.Rollback() }()
 		now := utcNow()
-		result, err := s.db.ExecContext(ctx, `
+		result, err := tx.ExecContext(ctx, `
 			UPDATE tasks
 			SET agent_id = ?, updated_at = ?
 			WHERE id = ? AND updated_at = ? AND state != ?`,
@@ -145,7 +151,18 @@ func (s *Store) AssignTaskAgent(
 		if err := requireRowsAffected(result, 1, models.ErrStateConflict); err != nil {
 			return nil, err
 		}
-		return s.GetTask(ctx, taskID)
+		task, err := selectTaskByID(ctx, tx, taskID)
+		if err != nil {
+			return nil, err
+		}
+		// A QUEUED task keeps its row: that is what moves it back to READY.
+		if task.State == models.TaskStateReady {
+			if _, err := tx.ExecContext(ctx, `
+				DELETE FROM scheduled_tasks WHERE kind = 'requeue' AND target_task_id = ?`, taskID); err != nil {
+				return nil, fmt.Errorf("drop the wait of a reassigned task: %w", err)
+			}
+		}
+		return task, commitTx(tx, "assign task agent")
 	})
 }
 

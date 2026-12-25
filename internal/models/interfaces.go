@@ -195,8 +195,7 @@ type ScheduledTaskStore interface {
 	InsertReadyTask(ctx context.Context, projectID string, draft DraftTask) (*Task, error)
 	InsertReadyTaskAndRecordDispatch(ctx context.Context, projectID string, draft DraftTask, scheduleID string, slot time.Time) (*Task, error)
 	EnsureSystemProject(ctx context.Context) (*Project, error)
-	GetTask(ctx context.Context, id string) (*Task, error)
-	UpdateTaskState(ctx context.Context, id string, expectedUpdatedAt time.Time, next TaskState) (*Task, error)
+	FireDeferredRequeue(ctx context.Context, wait ScheduledTask) error
 }
 
 // ProjectMemoryStore persists agentd-owned project lessons written via remember.
