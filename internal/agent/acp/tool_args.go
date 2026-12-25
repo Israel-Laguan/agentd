@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	acpsdk "github.com/coder/acp-go-sdk"
 )
@@ -156,7 +157,7 @@ func patchFiles(raw any) []fileRef {
 	var files []fileRef
 	for _, header := range patchHeader.FindAllStringSubmatch(patch, -1) {
 		// JavaScript's trim drops U+FEFF too, TrimSpace does not.
-		path := strings.TrimSpace(strings.ReplaceAll(header[1], "\ufeff", ""))
+		path := strings.TrimFunc(header[1], func(r rune) bool { return r == '\ufeff' || unicode.IsSpace(r) })
 		files = append(files, fileRef{path: path, entry: map[string]any{"content": patch}})
 	}
 	return files

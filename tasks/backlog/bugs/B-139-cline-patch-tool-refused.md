@@ -25,3 +25,5 @@ Done on `feat/s24-pr03`. The owner chose to check the call, not to keep refusing
 - A patch that names no file, or has a header with no path, is refused. So is any patch in a read-only session.
 - A completed patch counts as work, and its files are in the note to the next attempt.
 - **Checked** on the real cline 3.0.77 under agentd's driver, with a scripted model named `openai/gpt-oss-120b` and no network: a patch that adds, changes and moves files was applied, and one for a missing file was recorded as failed. Not checked with a real GPT model.
+
+**Left open:** with `write` behind the approval gate, a patch of several files cannot finish. Each file needs its own approval, and a resumed turn has only one. The gate also matches an approval by tool name, not by the call the human saw. That is older than this ticket and true of every write.

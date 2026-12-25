@@ -330,7 +330,7 @@ func TestAPatchIsCheckedAsAWriteOfEveryFileItNames(t *testing.T) {
 		{input: map[string]any{"input": patch}, paths: []string{"new.txt", "a.go", "../b.go", "c.go"}},
 		{input: patch, paths: []string{"new.txt", "a.go", "../b.go", "c.go"}},
 		{input: map[string]any{"input": patch}, readOnly: true, refused: "the session is read-only"},
-		{input: "*** Delete File: \ufeff/etc/x", paths: []string{"/etc/x"}},
+		{input: "*** Delete File: \ufeff/etc/x\ufeff\n*** Delete File: a\ufeffb", paths: []string{"/etc/x", "a\ufeffb"}},
 		{input: map[string]any{"input": "no header"}, refused: "the path is unknown"},
 		{input: "no header", refused: "the path is unknown"},
 		{input: map[string]any{"input": "*** Add File: a.go\n+x\n*** Add File: \n+y"}, paths: []string{"a.go"}, refused: "the path is unknown"},
