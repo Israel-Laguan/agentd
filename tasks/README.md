@@ -58,7 +58,7 @@ this README/backlog before the sprint folder is cleared.
 | Series | Next free (seeded) |
 | --- | --- |
 | US- | US-012 |
-| T- | T-094 |
+| T- | T-095 |
 | B- | B-138 |
 | SP- | SP-031 |
 

@@ -1,0 +1,43 @@
+name: CI (Vulnerabilities)
+
+# Report only: a finding is a warning on the run and never blocks a PR (T-093).
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-vuln-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    name: Go dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: govulncheck
+        run: |
+          go run golang.org/x/vuln/cmd/govulncheck@v1.1.4 ./agentkit/... ./cmd/... ./internal/... ./tools/... \
+            || echo "::warning::govulncheck failed or found vulnerabilities; see this step's log."
+
+  npm:
+    name: npm dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: web/.nvmrc
+      - name: npm audit
+        run: |
+          for dir in web .; do
+            npm --prefix "$dir" audit || echo "::warning::npm audit failed or found vulnerabilities in $dir; see this step's log."
+          done
