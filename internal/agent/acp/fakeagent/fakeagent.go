@@ -48,7 +48,14 @@ func Serve(args []string, in io.Reader, out io.Writer) error {
 		return err
 	}
 	a := &agent{protocol: *protocol, model: *model, mcp: map[acp.SessionId]string{}, next: map[acp.SessionId][]Step{}}
-	a.conn = acp.NewAgentSideConnection(a, out, in)
+	// The connection handles requests as soon as it is created, so it gets its
+	// input only once a.conn, which the handlers use, is set.
+	gated, feed := io.Pipe()
+	a.conn = acp.NewAgentSideConnection(a, out, gated)
+	go func() {
+		_, err := io.Copy(feed, in)
+		_ = feed.CloseWithError(err)
+	}()
 	<-a.conn.Done()
 	return nil
 }
