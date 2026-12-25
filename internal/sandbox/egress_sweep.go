@@ -47,22 +47,26 @@ func SweepEgressRuns() {
 		return
 	}
 	for _, entry := range entries {
-		if entry.IsDir() && strings.HasPrefix(entry.Name(), egressRunPrefix) {
-			sweepRunDir(filepath.Join(os.TempDir(), entry.Name()), entry)
+		if !entry.IsDir() || !strings.HasPrefix(entry.Name(), egressRunPrefix) {
+			continue
+		}
+		if listed, err := entry.Info(); err == nil {
+			sweepRunDir(filepath.Join(os.TempDir(), entry.Name()), listed)
 		}
 	}
 }
 
-func sweepRunDir(dir string, entry os.DirEntry) {
+// sweepRunDir removes dir if no daemon holds it. listed is what dir was, itself
+// and not a link's target, before it is opened here.
+func sweepRunDir(dir string, listed os.FileInfo) {
 	root, err := os.OpenRoot(dir) // follows no link inside dir, which another user may have planted
 	if err != nil {
 		return
 	}
 	defer root.Close() //nolint:errcheck // nothing was written
 	// OpenRoot does follow a link put in dir's own place since it was listed.
-	listed, listErr := entry.Info()
 	opened, err := root.Stat(".")
-	if listErr != nil || err != nil || !os.SameFile(listed, opened) {
+	if err != nil || !os.SameFile(listed, opened) {
 		return
 	}
 	f, err := root.OpenFile(egressRunLock, os.O_RDWR, 0)

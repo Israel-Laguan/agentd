@@ -98,9 +98,9 @@ func TestSweepLeavesTheTargetOfALinkPutInPlaceOfADirectory(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(target, egressRunLock), nil, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	entries, err := os.ReadDir(os.TempDir())
-	if err != nil || len(entries) != 2 {
-		t.Fatalf("entries = %v (%v)", entries, err)
+	listed, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
 	}
 	if err := os.Remove(dir); err != nil {
 		t.Fatal(err)
@@ -108,9 +108,17 @@ func TestSweepLeavesTheTargetOfALinkPutInPlaceOfADirectory(t *testing.T) {
 	if err := os.Symlink(target, dir); err != nil {
 		t.Fatal(err)
 	}
-	sweepRunDir(dir, entries[0])
+	sweepRunDir(dir, listed)
 	if _, err := os.Stat(filepath.Join(target, egressRunHome)); err != nil {
 		t.Fatalf("the sweep followed the link: %v", err)
+	}
+	// The link itself may be what was looked at; it is not its target either.
+	if listed, err = os.Lstat(dir); err != nil {
+		t.Fatal(err)
+	}
+	sweepRunDir(dir, listed)
+	if _, err := os.Stat(filepath.Join(target, egressRunHome)); err != nil {
+		t.Fatalf("the sweep followed a link it had looked at: %v", err)
 	}
 }
 
